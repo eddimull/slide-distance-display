@@ -124,9 +124,8 @@ P = dict(
                         # it is part of the cover and meets its face above the switch opening
     BACK_ROUND=8.0,     # the saddle's top-back edge, rounded about the groove's bend (the
                         # brace groove turning into the tube groove, CORNER_R) instead of a
-                        # square corner over the brace. The wings' back ends curve in to the
-                        # brace rail's width (radius = wing overhang); all three rounds are
-                        # made in one fillet so they blend at the corners.
+                        # square corner over the brace. The back end otherwise mirrors the
+                        # front: full-width wings, the same slopes, one continuous round.
 
     # tube saddle along Z: runs the pod's full length (brace face to front face) unless
     # SADDLE_L is set, in which case it ends SADDLE_FRONT_SETBACK behind the front face.
@@ -413,32 +412,26 @@ def build(p):
     ys0 = oy1 - 0.5                                      # saddle underside
     lid_in = x_board + p['BOARD_T'] + p['USB_HT'] + p['LID_CLR']
     lid_out = lid_in + p['LID_T']
-    wr = hx - max(-x_out, lid_out)          # wing overhang: the wings' back ends curve in
     body = body.fuse(rbox(-hx, hx, ys0, horn_top, sz0, sz1,
                           [(RT, 'z', {'x': -hx, 'y': horn_top}),
                            (RT, 'z', {'x': hx, 'y': horn_top}),
                            ] + ([] if p['GUSSET'] > 0 else
                                 [(R, 'z', {'x': hx, 'y': ys0}), (R, 'z', {'x': -hx, 'y': ys0})])
-                          + ([(wr, 'y', {'x': -hx, 'z': sz0}), (wr, 'y', {'x': hx, 'z': sz0}),
-                              (p['BACK_ROUND'], 'x', {'y': horn_top, 'z': sz0})]
+                          + ([(p['BACK_ROUND'], 'x', {'y': horn_top, 'z': sz0})]
                              if full else [])))
     # brace rail: the pod's own outline (tray floor to the cover's face) carried back over
     # the brace, so the sides run straight to the back with no step
     rd = -p['BRACE_RAIL_D']
     body = body.fuse(rbox(x_out, lid_out, oy0, ys0 + 0.01 if full else oy1, rd, 0.01,
-                          [(R, 'z', {'x': x_out, 'y': oy0}), (R, 'z', {'x': lid_out, 'y': oy0}),
-                           (R, 'y', {'x': x_out, 'z': rd}), (R, 'y', {'x': lid_out, 'z': rd}),
-                           (R, 'x', {'y': oy0, 'z': rd})]))
+                          [(R, 'z', {'x': x_out, 'y': oy0}), (R, 'z', {'x': lid_out, 'y': oy0})]))
+    # (its back end is rounded with the rest of the back outline: round_front below)
     # gussets: slope the saddle's underside down onto the body instead of a flat overhang
     cv = p['GUSSET']
     if cv > 0 and full:
         for sg, xe in ((-1, x_out), (1, lid_out)):
             xt = sg * hx                           # out to the wing tip
             tri = [(xe, ys0, sz0), (xt, ys0, sz0), (xe, ys0 - cv, sz0)]   # flush: no sliver
-            # trimmed to the wings' plan outline, so it curves in with them at the back
-            plan = rbox(-hx, hx, ys0 - cv - 1, ys0 + 0.02, sz0, sz1,
-                        [(wr, 'y', {'x': -hx, 'z': sz0}), (wr, 'y', {'x': hx, 'z': sz0})])
-            g = prism(tri, (0, 0, sz1 - sz0)).common(plan)
+            g = prism(tri, (0, 0, sz1 - sz0))
             if sg < 0:
                 body = body.fuse(g)
             else:   # the cover carries this one; the mount keeps only the part behind it
@@ -547,6 +540,11 @@ def build(p):
     lid = round_front(lid.removeSplitter(), L, R, horn_top - RT, on_cover_seam)
 
     body = round_front(body.removeSplitter(), sz1, R, horn_top - RT, on_cover_seam)
+    if full:   # the back end the same way; the brace groove's edges stay square
+        def in_brace_groove(e):
+            bb = e.BoundBox
+            return (bb.YMin > ys0 + 0.5 and bb.XLength > 1e-3) or                 (bb.XLength < 1e-6 and abs(bb.XMin) < min(-x_out, lid_out) - 0.1)
+        body = round_front(body, sz0, R, horn_top - RT, in_brace_groove)
 
     # --- reference bodies ------------------------------------------------------
     bzc = -(brace_r + clr)
