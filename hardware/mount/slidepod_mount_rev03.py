@@ -98,6 +98,20 @@ P = dict(
     # stands ~4 mm proud of the rim, reached through the open side. Reference body only.
     SW_Z=9.45, SW_Y=-19.75, SW_L=8.5, SW_W=3.6, SW_HT=5.5,
 
+    # cover over the open (+X) side: sits on the rim, clears the tallest front part (the
+    # USB-C, 3.2 mm), tucks a tongue into a slot under the saddle and snaps under the bottom
+    # wall with two latch arms. Openings for the switch lever, the LEDs and the USB-C plug.
+    LID_T=1.0,          # cover plate
+    LID_CLR=0.3,        # over the tallest front part
+    USB_HT=3.2,         # USB-C receptacle height above the board (HRO TYPE-C-31-M-12)
+    TONGUE=(3.0, 23.0), TONGUE_D=0.8,       # z range, depth into the saddle
+    LATCHES=((19.5, 7.0), (36.0, 2.8)),     # (z centre, width): clear of the USB and snap
+    ARM_L=7.0, ARM_T=1.0, NUB=0.5,          # latch arm under the bottom wall (~1.5 % strain)
+    LEDS=(15.25, 12.25, 9.25, 3.85), LED_Y=-24.4, LED_HOLE=1.4,   # LED1-3, D3 (z)
+    # rounded outer edges
+    ROUND=1.2,          # tray, cover and saddle side edges
+    ROUND_TOP=0.8,      # saddle top edges (the V-groove leaves a ~1 mm strip there)
+
     # tube saddle along Z: runs the pod's full length (brace face to front face) unless
     # SADDLE_L is set, in which case it ends SADDLE_FRONT_SETBACK behind the front face.
     # It wraps the tube past the slide lock (~22 mm out on rev 0.2), so check the outer
@@ -150,6 +164,28 @@ def cyl(a, b, r):
     return Part.makeCylinder(r, d.Length, a, d)
 
 
+def rbox(x0, x1, y0, y1, z0, z1, rounds):
+    """Box with some edges filleted. rounds: [(radius, axis, {coord: value, ...}), ...];
+    picks the edges parallel to axis ('x'/'y'/'z') lying on the given planes."""
+    b = box(x0, x1, y0, y1, z0, z1)
+    for r in sorted({t[0] for t in rounds}, reverse=True):
+        es = []
+        for _, axis, fixed in [t for t in rounds if t[0] == r]:
+            k = 'xyz'.index(axis)
+            for e in b.Edges:
+                v = [(q.Point.x, q.Point.y, q.Point.z) for q in e.Vertexes]
+                if len(v) != 2:
+                    continue
+                d = [abs(v[0][i] - v[1][i]) for i in range(3)]
+                if d[k] < 1e-6 or any(d[i] > 1e-6 for i in range(3) if i != k):
+                    continue
+                if all(abs(v[0]['xyz'.index(c)] - val) < 1e-6 for c, val in fixed.items()):
+                    es.append(e)
+        if es:
+            b = b.makeFillet(r, es)
+    return b
+
+
 def prism(pts, d):
     """Closed polygon (list of 3-tuples) extruded by vector d."""
     w = Part.makePolygon([V(*p) for p in pts] + [V(*pts[0])])
@@ -193,7 +229,10 @@ def build(p):
     assert fy0 - oy0 >= 0.8, 'fin slot breaks through the bottom wall'
 
     # --- tray --------------------------------------------------------------
-    body = box(x_out, x_top, oy0, oy1, 0, L)
+    R, RT = p['ROUND'], p['ROUND_TOP']
+    body = rbox(x_out, x_top, oy0, oy1, 0, L,
+                [(R, 'z', {'x': x_out, 'y': oy0}), (R, 'y', {'x': x_out, 'z': L}),
+                 (R, 'x', {'y': oy0, 'z': L})])
     body = body.cut(box(x_board, x_top + 1, py0, py1, pz0, pz1))               # board
     body = body.cut(box(bat_x0 - p['BAT_FIT'], x_board + 0.01, by0, by1, bz0, bz1))  # battery
     body = body.cut(box(bat_x1, x_board + 0.01, py0 + p['LEDGE'], py1 - p['LEDGE'],
@@ -249,7 +288,13 @@ def build(p):
     sz1 = L - p['SADDLE_FRONT_SETBACK']
     full = p['SADDLE_L'] is None
     sz0 = -p['BRACE_RAIL_D'] if full else sz1 - p['SADDLE_L']
-    body = body.fuse(box(-hx, hx, oy1 - 0.5, horn_top, sz0, sz1))
+    ys0 = oy1 - 0.5                                      # saddle underside
+    body = body.fuse(rbox(-hx, hx, ys0, horn_top, sz0, sz1,
+                          [(RT, 'z', {'x': -hx, 'y': horn_top}),
+                           (RT, 'z', {'x': hx, 'y': horn_top}),
+                           (R, 'z', {'x': hx, 'y': ys0}), (R, 'y', {'x': -hx, 'z': sz1}),
+                           (R, 'y', {'x': hx, 'z': sz1}),
+                           (RT, 'x', {'y': horn_top, 'z': sz1})]))
     body = body.fuse(box(-rw, rw, oy0, horn_top if full else oy1, -p['BRACE_RAIL_D'], 0.01))
 
     Ra = p['CORNER_R']
@@ -304,6 +349,41 @@ def build(p):
         body = body.fuse(cyl((x0 - sg * 0.5, byy, bz), (x1, byy, bz), p['BPEG_R']))
         body = body.fuse(cyl((x1, byy, bz), (x1 + sg * p['BPEG_HEAD_L'], byy, bz), p['BPEG_HEAD_R']))
 
+    # --- cover -------------------------------------------------------------------
+    lid_in = x_board + p['BOARD_T'] + p['USB_HT'] + p['LID_CLR']
+    lid_out = lid_in + p['LID_T']
+    lid = rbox(x_top, lid_out, oy0, ys0, 0.02, L,      # the brace rail is fused to z 0.01
+               [(R, 'z', {'x': lid_out, 'y': oy0}), (R, 'y', {'x': lid_out, 'z': L}),
+                (R, 'x', {'y': oy0, 'z': L})])
+    lid = lid.cut(box(x_top - 0.01, lid_in, py0, py1, pz0, pz1))          # over the board
+    lid = lid.cut(box(x_top - 1, lid_out + 1, oy0 - 2, py0 + 0.3,           # USB-C plug
+                      p['USB_Z'] - p['USB_HALF'], p['USB_Z'] + p['USB_HALF']))
+    lid = lid.cut(box(x_top - 1, lid_out + 1, p['SW_Y'] - p['SW_W'] / 2 - 0.4,  # switch lever
+                      p['SW_Y'] + p['SW_W'] / 2 + 0.4, p['SW_Z'] - p['SW_L'] / 2 - 0.4,
+                      p['SW_Z'] + p['SW_L'] / 2 + 0.4))
+    for lz in p['LEDS']:
+        lid = lid.cut(cyl((x_top - 1, p['LED_Y'], lz), (lid_out + 1, p['LED_Y'], lz),
+                          p['LED_HOLE'] / 2))
+    # tongue along the top edge, into a slot under the saddle (clear of the strap tunnel)
+    t0, t1 = p['TONGUE']
+    if p['ANCHOR'] == 'velcro':
+        assert t1 + 0.2 < zc - sw / 2, 'cover tongue runs into the strap tunnel'
+    lid = lid.fuse(box(x_top + 0.4, x_top + 1.6, ys0 - 0.01, ys0 + p['TONGUE_D'], t0, t1))
+    body = body.cut(box(x_top + 0.2, x_top + 1.8, ys0 - 0.01, ys0 + p['TONGUE_D'] + 0.2,
+                        t0 - 0.2, t1 + 0.2))
+    # latch arms under the bottom wall; the nub's ramp leads as the cover closes (-X)
+    xa = x_top - p['ARM_L']
+    for lz, lw in p['LATCHES']:
+        za, zb = lz - lw / 2, lz + lw / 2
+        lid = lid.fuse(box(x_top, lid_out - R, oy0 - p['ARM_T'], oy0 + 0.01, za, zb))
+        lid = lid.fuse(box(xa, x_top + 0.01, oy0 - p['ARM_T'], oy0, za, zb))
+        nub = [(xa, oy0 - 0.01, za), (xa + 1.2, oy0 - 0.01, za), (xa + 1.2, oy0 + p['NUB'], za),
+               (xa + 0.7, oy0 + p['NUB'], za)]
+        lid = lid.fuse(prism(nub, (0, 0, lw)))
+        body = body.cut(box(xa - 0.2, xa + 1.4, oy0 - 0.01, oy0 + p['NUB'] + 0.1,
+                            za - 0.2, zb + 0.2))
+    lid = lid.removeSplitter()
+
     body = body.removeSplitter()
 
     # --- reference bodies ------------------------------------------------------
@@ -330,6 +410,9 @@ def build(p):
                     p['TAIL_END_Z'], fz0 + ff + p['FIN_T']),
         'caps': box(p['CAPS'][0], p['CAPS'][1], p['CAPS'][2], p['CAPS'][3],
                     sens_z0, sens_z0 + p['CAPS_T']),
+        'lid': lid,
+        'usb': box(x_board + p['BOARD_T'], x_board + p['BOARD_T'] + p['USB_HT'], py0 - 0.4,
+                   py0 - 0.4 + 7.3, p['USB_Z'] - 4.47, p['USB_Z'] + 4.47),
         'switch': box(x_board + p['BOARD_T'], x_board + p['BOARD_T'] + p['SW_HT'],
                       p['SW_Y'] - p['SW_W'] / 2, p['SW_Y'] + p['SW_W'] / 2,
                       p['SW_Z'] - p['SW_L'] / 2, p['SW_Z'] + p['SW_L'] / 2),
@@ -362,18 +445,30 @@ def main():
         print('  gap %.0f mm at 1st -> reads %.1f mm' % (g, g - info['sensor_face']))
     for name, r in refs.items():
         if name in ('board', 'battery', 'fin', 'tail', 'caps', 'switch', 'sensor', 'module',
-                    'tube', 'brace'):
+                    'usb', 'lid', 'tube', 'brace'):
             hit = body.common(r).Volume
             if hit > 0.01:
                 print('  WARNING: %s overlaps the mount by %.2f mm3' % (name, hit))
+        if name in ('board', 'fin', 'caps', 'sensor', 'module', 'usb', 'switch', 'tube',
+                    'brace'):
+            hit = refs['lid'].common(r).Volume
+            if hit > 0.01:
+                print('  WARNING: %s overlaps the cover by %.2f mm3' % (name, hit))
+    lb = refs['lid'].BoundBox
+    print('cover x %.1f..%.1f, y %.1f..%.1f, valid %s'
+          % (lb.XMin, lb.XMax, lb.YMin, lb.YMax, refs['lid'].isValid()))
 
     out = os.path.join(HERE, 'slidepod_mount_rev03')
     body.exportStep(out + '.step')
     mesh = __import__('MeshPart').meshFromShape(Shape=body, LinearDeflection=0.02,
                                                AngularDeflection=0.2)
     mesh.write(out + '.stl')
-    Part.makeCompound(list(refs.values())).exportStep(out + '_refs.step')
-    print('wrote %s.step, .stl, _refs.step' % out)
+    lid = refs['lid']
+    lid.exportStep(out + '_cover.step')
+    __import__('MeshPart').meshFromShape(Shape=lid, LinearDeflection=0.02,
+                                         AngularDeflection=0.2).write(out + '_cover.stl')
+    Part.makeCompound([r for k, r in refs.items() if k != 'lid']).exportStep(out + '_refs.step')
+    print('wrote %s.step, .stl, _cover.step, _cover.stl, _refs.step' % out)
 
     if App.GuiUp:
         doc = App.newDocument('SlidePod_rev03')

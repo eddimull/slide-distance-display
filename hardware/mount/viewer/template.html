@@ -82,6 +82,7 @@ h2 { font-size: 1rem; margin: 0 0 6px; font-weight: 600; }
 <div class="bar" role="group" aria-label="Parts">
   <span class="lbl">Show</span>
   <button class="chip" id="t-mount" data-group="mount" aria-pressed="true"><span class="sw" style="background:#c9cfcc"></span>Mount</button>
+  <button class="chip" id="t-lid" data-group="lid" aria-pressed="false"><span class="sw" style="background:#9fb0a9"></span>Cover</button>
   <button class="chip" id="t-ghost" data-ghost aria-pressed="false">See-through mount</button>
   <button class="chip" id="t-elec" data-group="elec" aria-pressed="true"><span class="sw" style="background:#1b8f74"></span>Board, module, fin</button>
   <button class="chip" id="t-bat" data-group="battery" aria-pressed="true"><span class="sw" style="background:#4d5fb8"></span>Battery</button>
@@ -132,9 +133,9 @@ h2 { font-size: 1rem; margin: 0 0 6px; font-weight: 600; }
   fill.position.set(-70, -30, -50);
   scene.add(fill);
 
-  const groups = { mount: [], elec: [], battery: [], horn: [] };
-  const groupOf = { mount: 'mount', board: 'elec', module: 'elec', fin: 'elec', sensor: 'elec', tail: 'elec', caps: 'elec', switch: 'elec', battery: 'battery' };
-  const colorOf = { mount: 0xc9cfcc, board: 0x1b8f74, module: 0xb8bcc2, fin: 0x1b8f74, sensor: 0x151515, tail: 0xd9a441, caps: 0x8a6d3b, switch: 0x2b2b2b, battery: 0x4d5fb8 };
+  const groups = { mount: [], lid: [], elec: [], battery: [], horn: [] };
+  const groupOf = { mount: 'mount', lid: 'lid', board: 'elec', module: 'elec', fin: 'elec', sensor: 'elec', tail: 'elec', caps: 'elec', switch: 'elec', battery: 'battery' };
+  const colorOf = { mount: 0xc9cfcc, lid: 0x9fb0a9, board: 0x1b8f74, module: 0xb8bcc2, fin: 0x1b8f74, sensor: 0x151515, tail: 0xd9a441, caps: 0x8a6d3b, switch: 0x2b2b2b, battery: 0x4d5fb8 };
 
   let mountMat, mountEdges;
   for (const [name, m] of Object.entries(data.parts)) {
@@ -154,6 +155,7 @@ h2 { font-size: 1rem; margin: 0 0 6px; font-weight: 600; }
     mesh.renderOrder = isHorn ? 2 : 1;
     scene.add(mesh);
     groups[grp].push(mesh);
+    if (grp === 'lid') mesh.visible = false;   // off at first, so the board shows
     if (name === 'mount') {
       mountMat = mat;
       mountEdges = new THREE.LineSegments(new THREE.EdgesGeometry(g, 25),
