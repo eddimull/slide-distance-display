@@ -126,7 +126,7 @@ P = dict(
     TUBE_HORN_TOP=-4.0,
 
     # brace saddle rail on the back
-    BRACE_RAIL_W=24.0,  # ends carry a band peg (ANCHOR='bands')
+    BRACE_RAIL_W=24.0,  # band peg spacing (ANCHOR='bands'); the rail itself follows the pod
     BRACE_RAIL_D=3.5,
     # radius of the groove's turn where the brace joins the tube (on the V's apex line);
     # bigger clears a bigger solder fillet or collar at the joint
@@ -307,8 +307,18 @@ def build(p):
                            (RT, 'z', {'x': hx, 'y': horn_top}),
                            (R, 'z', {'x': hx, 'y': ys0}), (R, 'y', {'x': -hx, 'z': sz1}),
                            (R, 'y', {'x': hx, 'z': sz1}),
-                           (RT, 'x', {'y': horn_top, 'z': sz1})]))
-    body = body.fuse(box(-rw, rw, oy0, horn_top if full else oy1, -p['BRACE_RAIL_D'], 0.01))
+                           (RT, 'x', {'y': horn_top, 'z': sz1})]
+                          + ([(R, 'y', {'x': -hx, 'z': sz0}), (R, 'y', {'x': hx, 'z': sz0}),
+                              (RT, 'x', {'y': horn_top, 'z': sz0})] if full else [])))
+    # brace rail: the pod's own outline (tray floor to the cover's face) carried back over
+    # the brace, so the sides run straight to the back with no step
+    lid_in = x_board + p['BOARD_T'] + p['USB_HT'] + p['LID_CLR']
+    lid_out = lid_in + p['LID_T']
+    rd = -p['BRACE_RAIL_D']
+    body = body.fuse(rbox(x_out, lid_out, oy0, ys0 + 0.01 if full else oy1, rd, 0.01,
+                          [(R, 'z', {'x': x_out, 'y': oy0}), (R, 'z', {'x': lid_out, 'y': oy0}),
+                           (R, 'y', {'x': x_out, 'z': rd}), (R, 'y', {'x': lid_out, 'z': rd}),
+                           (R, 'x', {'y': oy0, 'z': rd})]))
 
     Ra = p['CORNER_R']
     ya, za = tube_apex, brace_apex
@@ -348,11 +358,11 @@ def build(p):
         x1 = x0 + sg * p['PEG_L']
         body = body.fuse(cyl((x0 - sg * 0.5, py, pz), (x1, py, pz), p['PEG_R']))
         body = body.fuse(cyl((x1, py, pz), (x1 + sg * p['PEG_HEAD_L'], py, pz), p['PEG_HEAD_R']))
-        # brace pegs: +X on the rail's end face (the rail reaches past the open side);
+        # brace pegs: +X on the rail's end face (flush with the cover's face);
         # -X on the tray floor near the back, since the rail ends inside the floor's width
         byy = oy0 + p['BPEG_HEAD_R'] + 0.5
         if sg > 0:
-            bz, x0 = -p['BRACE_RAIL_D'] / 2, rw
+            bz, x0 = -p['BRACE_RAIL_D'] / 2, lid_out
         else:
             bz, x0 = p['BPEG_HEAD_R'] + 0.3, x_out
         x1 = x0 + sg * p['BPEG_L']
@@ -360,8 +370,6 @@ def build(p):
         body = body.fuse(cyl((x1, byy, bz), (x1 + sg * p['BPEG_HEAD_L'], byy, bz), p['BPEG_HEAD_R']))
 
     # --- cover -------------------------------------------------------------------
-    lid_in = x_board + p['BOARD_T'] + p['USB_HT'] + p['LID_CLR']
-    lid_out = lid_in + p['LID_T']
     lid = rbox(x_top, lid_out, oy0, ys0, 0.02, L,      # the brace rail is fused to z 0.01
                [(R, 'z', {'x': lid_out, 'y': oy0}), (R, 'y', {'x': lid_out, 'z': L}),
                 (R, 'x', {'y': oy0, 'z': L})])
