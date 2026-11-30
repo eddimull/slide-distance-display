@@ -236,7 +236,7 @@ h2 { font-size: 1rem; margin: 0 0 6px; font-weight: 600; }
     ['Bottom edge below the tube centre', f1(-info.oy0)],
     ['Top of tray below the tube centre', f1(-info.oy1)],
     ['Tube saddle along the slide', info.saddle[0].toFixed(1) + '–' + info.saddle[1].toFixed(1) + ' mm'],
-    ['Battery pocket (block)', '18 × 18 × 35 mm'],
+    ['Battery pocket', info.battery || ''],
   ];
   document.getElementById('dims').innerHTML = rows.map(r => '<tr><td>' + r[0] + '</td><td class="v">' + r[1] + '</td></tr>').join('');
   const fit = info.gaps.map(g => ['Reading at 1st on a ' + g + ' mm gap', (g - info.sensor_face).toFixed(1) + ' mm']);

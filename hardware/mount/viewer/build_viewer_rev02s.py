@@ -32,6 +32,8 @@ meta = {
     'oy0': round(info['oy0'], 2), 'oy1': round(info['oy1'], 2),
     'saddle': [round(-ns['P']['BRACE_RAIL_D'], 1), round(info['sz1'], 1)],
     'sensor_face': round(info['sensor_face'], 2), 'gaps': list(ns['P']['GAPS']),
+    'battery': '%g × %g × %g mm (502025 pouch)' % (ns['P']['BAT_W'], ns['P']['BAT_H'],
+                                                   ns['P']['BAT_T']),
 }
 models = json.dumps({'parts': parts, 'info': meta}, separators=(',', ':'))
 assert '</' not in models
@@ -50,7 +52,8 @@ SWAP = [
      'The tube saddle runs forward past the cover to hold the strap tunnel, past the slide '
      'lock. On each horn, check that the outer slide closes over it at 1st.'),
     ('Board, module, fin', 'Board, module, parts'),
-    ('Length, brace face to front face', 'Length, brace face to the saddle\'s front end'),
+    # (no apostrophes: these labels sit inside single-quoted JS strings)
+    ('Length, brace face to front face', 'Length, brace face to the front of the saddle'),
     ('Tray width across the slide (back wall to rim)', 'Body width across the slide'),
     ('const target = new THREE.Vector3(-2, -22, 18);', 'const target = new THREE.Vector3(4, -22, 14);'),
 ]

@@ -31,6 +31,7 @@ for k, s in refs.items():
 meta = {k: (round(v, 2) if isinstance(v, float) else v) for k, v in info.items()}
 meta['saddle'] = [round(x, 1) for x in info['saddle']]
 meta['gaps'] = list(ns['P']['GAPS'])
+meta['battery'] = '%g × %g × %g mm' % (ns['P']['BAT_T'], ns['P']['BAT_H'], ns['P']['BAT_L'])
 models = json.dumps({'parts': parts, 'info': meta}, separators=(',', ':'))
 assert '</' not in models
 
