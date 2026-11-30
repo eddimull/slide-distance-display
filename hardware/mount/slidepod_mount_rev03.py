@@ -116,6 +116,8 @@ P = dict(
     # rounded outer edges
     ROUND=1.2,          # tray, cover and saddle side edges
     ROUND_TOP=0.8,      # saddle top edges (the V-groove leaves a ~1 mm strip there)
+    COVE=2.5,           # concave fillet where the body meets the saddle's underside, both
+                        # sides (on +X it meets the cover's face; it stays above the switch)
 
     # tube saddle along Z: runs the pod's full length (brace face to front face) unless
     # SADDLE_L is set, in which case it ends SADDLE_FRONT_SETBACK behind the front face.
@@ -322,6 +324,13 @@ def build(p):
                           [(R, 'z', {'x': x_out, 'y': oy0}), (R, 'z', {'x': lid_out, 'y': oy0}),
                            (R, 'y', {'x': x_out, 'z': rd}), (R, 'y', {'x': lid_out, 'z': rd}),
                            (R, 'x', {'y': oy0, 'z': rd})]))
+    # coves: fill the inside corners under the saddle with a radius instead of a hard 90
+    cv = p['COVE']
+    if cv > 0 and full:
+        for sg, xe in ((-1, x_out), (1, lid_out)):
+            xc = xe + sg * cv                      # arc centre, out from the body face
+            sq = box(xe, xc, ys0 - cv, ys0 + 0.01, sz0, sz1)
+            body = body.fuse(sq.cut(cyl((xc, ys0 - cv, sz0 - 1), (xc, ys0 - cv, sz1 + 1), cv)))
 
     Ra = p['CORNER_R']
     ya, za = tube_apex, brace_apex
