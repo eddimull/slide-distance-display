@@ -118,6 +118,8 @@ P = dict(
     ROUND_TOP=0.8,      # saddle top edges (the V-groove leaves a ~1 mm strip there)
     COVE=2.5,           # concave fillet where the body meets the saddle's underside, both
                         # sides (on +X it meets the cover's face; it stays above the switch)
+    SADDLE_TAPER=6.0,   # the saddle's wings narrow to the brace rail's width over this
+                        # length at the back, instead of ending in a flat face
 
     # tube saddle along Z: runs the pod's full length (brace face to front face) unless
     # SADDLE_L is set, in which case it ends SADDLE_FRONT_SETBACK behind the front face.
@@ -331,6 +333,14 @@ def build(p):
             xc = xe + sg * cv                      # arc centre, out from the body face
             sq = box(xe, xc, ys0 - cv, ys0 + 0.01, sz0, sz1)
             body = body.fuse(sq.cut(cyl((xc, ys0 - cv, sz0 - 1), (xc, ys0 - cv, sz1 + 1), cv)))
+    # taper the wings' back ends down to the rail (top saddle into the brace saddle)
+    tl = p['SADDLE_TAPER']
+    if tl > 0 and full:
+        for xe, xo in ((x_out, -hx - 1), (lid_out, hx + 1)):
+            k = abs(xo - xe) / (hx - abs(xe))       # past the wing tip at the same slope
+            tri = [(xe, ys0 - cv - 1, sz0 - 0.01), (xo, ys0 - cv - 1, sz0 - 0.01),
+                   (xo, ys0 - cv - 1, sz0 + tl * k)]
+            body = body.cut(prism(tri, (0, horn_top - ys0 + cv + 3, 0)))
 
     Ra = p['CORNER_R']
     ya, za = tube_apex, brace_apex
