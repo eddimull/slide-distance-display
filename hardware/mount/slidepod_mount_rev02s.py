@@ -31,7 +31,7 @@ import Part
 
 HERE = os.path.dirname(os.path.abspath(__file__)) if '__file__' in globals() else os.getcwd()
 sys.path.insert(0, HERE)
-from mountlib import V, box, cyl, prism, rbox, round_outline  # noqa: E402
+from mountlib import V, box, cyl, fillet_edges, prism, rbox, round_outline  # noqa: E402
 
 P = dict(
     TUBE_D=22.0, BRACE_D=13.0, SADDLE_CLR=0.2, V_ANGLE=120.0, LINER_T=0.0,
@@ -61,7 +61,7 @@ P = dict(
     BRACE_RAIL_D=3.5,
     STRAP_W=13.0, STRAP_T=2.5, EAR_BAR=2.0, TUNNEL_ROOF=0.5, TUNNEL_FLOOR=1.0,
     BRACE_STRAP_Y0=3.1,     # tunnel starts 1.5 mm above the bottom wall (clear of the snaps)
-    BRACE_SLOT_WALL=0.8,    # between the brace groove and each strap slot in the back face
+    BRACE_RECESS_MARGIN=0.5,  # recess beyond the strap's width, top and bottom
 
     # cover
     LID_T=1.0, LID_CLR=0.3,
@@ -149,21 +149,21 @@ def build(p):
     # brace rail: the tray's outline carried back over the brace
     body = body.fuse(rbox(ox0, ox1, oy0, ys0 + 0.01, sz0, 0.01,
                           [(R, 'z', {'x': ox0, 'y': oy0}), (R, 'z', {'x': ox1, 'y': oy0})]))
-    # brace strap: a loop centred on the brace (the body sits off-centre, so straight-through
-    # side exits would pull unevenly). It enters the back face through a slot each side of the
-    # brace groove, crosses in front of the brace V floor in the floor, and leaves the same
-    # way: the strap wraps the brace and the pod pulls back square.
+    # brace strap: a straight tunnel across the floor, in front of the brace V floor. The
+    # body sits off-centre (-X wall 14 mm from the brace, +X 21.7), so a recess in the +X
+    # back corner, the strap's height, brings that exit in to the same distance: the strap
+    # pulls evenly on both sides of the brace.
     bt0 = brace_apex - flat_d + p['TUNNEL_ROOF']
     bty0 = oy0 + p['BRACE_STRAP_Y0']
     assert bt0 + st + 0.8 <= p['FLOOR'] + 0.01, 'floor too thin for the brace tunnel'
-    s_in = (brace_apex - sz0) * ta + p['BRACE_SLOT_WALL']   # groove half-width + wall
-    s_out = s_in + st                                                    # at the back face
-    assert s_out + 1.0 < min(-ox0, ox1), 'brace strap slots leave the rail'
-    brace_tunnel = box(-s_out, s_out, bty0, bty0 + sw, bt0, bt0 + st)
-    for sg in (-1, 1):
-        brace_tunnel = brace_tunnel.fuse(box(sg * s_in, sg * s_out, bty0, bty0 + sw,
-                                             sz0 - 1, bt0 + st))
-    body = body.cut(brace_tunnel)
+    ex = min(-ox0, ox1)                              # each exit this far from the brace
+    m = p['BRACE_RECESS_MARGIN']
+    brace_tunnel = box(-ex - 1, ex + 1, bty0, bty0 + sw, bt0, bt0 + st)
+    if ox1 > ex + 0.01:
+        recess = box(ex, ox1 + 1, bty0 - m, bty0 + sw + m, sz0 - 1, bt0 + st)
+    else:
+        recess = box(ox0 - 1, -ex, bty0 - m, bty0 + sw + m, sz0 - 1, bt0 + st)
+    body = body.cut(brace_tunnel).cut(recess)
 
     # one groove: up the brace, round CORNER_R, along the tube
     Ra = p['CORNER_R']
@@ -270,6 +270,38 @@ def build(p):
             return True                              # cover / hood seam
         return False
     body = round_outline(body, sz0, R, groove_or_seam, 'back')
+    # the strap recess's edges on the side face it opens through
+    xs = ox1 if ox1 > ex + 0.01 else ox0
+    ry = (bty0 - m, bty0 + sw + m)
+    rz = bt0 + st
+    def rec_edges(sh):
+        out = []
+        for i, e in enumerate(sh.Edges):
+            b = e.BoundBox
+            if b.XLength > 1e-6 or abs(b.XMin - xs) > 1e-4 or e.Curve.__class__.__name__ != 'Line':
+                continue
+            on_top_bot = b.YLength < 1e-6 and any(abs(b.YMin - y) < 1e-4 for y in ry)
+            on_front = b.ZLength < 1e-6 and abs(b.ZMin - rz) < 1e-4 and ry[0] - 1e-4 < b.YMin
+            if on_top_bot or on_front:
+                out.append(i + 1)
+        return out
+    rounded = fillet_edges(body, [(i, R) for i in rec_edges(body)])
+    if rounded is not None:
+        body = rounded
+    else:                                   # one edge at a time
+        left = 0
+        while True:
+            cand = rec_edges(body)
+            for i in cand:
+                nxt = fillet_edges(body, [(i, R)])
+                if nxt is not None:
+                    body = nxt
+                    break
+            else:
+                left = len(cand)
+                break
+        if left:
+            print('strap recess: %d side edge(s) left square' % left)
     body = round_outline(body, sz1, R, groove_or_seam, 'extension front')
     lid = round_outline(lid, lid_out, R, groove_or_seam, 'cover front')
 
@@ -296,7 +328,7 @@ def build(p):
         refs['crossbar %g' % g] = cyl((0, oy0 - 15, g + cr), (0, -12, g + cr), cr)
     info = dict(z_top=z_top, lid_out=lid_out, sz1=sz1, oy0=oy0, oy1=oy1, ox0=ox0, ox1=ox1,
                 y_ext0=y_ext0, sensor_face=z_front + 1.56, bty0=bty0, bt0=bt0, tz0=tz0,
-                s_in=s_in, s_out=s_out, sz0=sz0,
+                ex=ex, sz0=sz0,
                 t_y0=t_y0, hx=hx)
     return body, refs, info
 
@@ -333,13 +365,9 @@ def main():
     print('cover on straight: most snap interference %.1f mm3%s'
           % (worst, ('; WARNING: hits ' + ', '.join(sorted(hits))) if hits else ''))
     for name, z0 in (('brace', info['bt0']), ('tube', info['tz0'])):
-        if name == 'brace':   # the loop: across the floor, and out each back slot
-            ya, yb = info['bty0'] + 0.2, info['bty0'] + P['STRAP_W'] - 0.2
-            bar = box(-info['s_out'] + 0.2, info['s_out'] - 0.2, ya, yb,
+        if name == 'brace':   # straight through, out to the exits
+            bar = box(-40, 40, info['bty0'] + 0.2, info['bty0'] + P['STRAP_W'] - 0.2,
                       z0 + 0.2, z0 + P['STRAP_T'] - 0.2)
-            for sg in (-1, 1):
-                bar = bar.fuse(box(sg * (info['s_in'] + 0.2), sg * (info['s_out'] - 0.2), ya, yb,
-                                   info['sz0'] - 5, z0 + P['STRAP_T'] - 0.2))
         else:
             bar = box(-40, 40, info['t_y0'] + 0.2, info['t_y0'] + P['STRAP_T'] - 0.2,
                       z0 + 0.2, z0 + P['STRAP_W'] - 0.2)
