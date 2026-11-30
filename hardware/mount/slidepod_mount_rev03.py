@@ -121,9 +121,9 @@ P = dict(
                         # flat overhang; on +X it meets the cover's face above the switch opening
     BACK_ROUND=8.0,     # the saddle's top-back edge, rounded about the groove's bend (the
                         # brace groove turning into the tube groove, CORNER_R) instead of a
-                        # square corner over the brace
-    SADDLE_TAPER=6.0,   # the saddle's wings narrow to the brace rail's width over this
-                        # length at the back, instead of ending in a flat face
+                        # square corner over the brace. The wings' back ends curve in to the
+                        # brace rail's width (radius = wing overhang); all three rounds are
+                        # made in one fillet so they blend at the corners.
 
     # tube saddle along Z: runs the pod's full length (brace face to front face) unless
     # SADDLE_L is set, in which case it ends SADDLE_FRONT_SETBACK behind the front face.
@@ -179,25 +179,49 @@ def cyl(a, b, r):
     return Part.makeCylinder(r, d.Length, a, d)
 
 
+def _box_edges(b, axis, fixed):
+    """Indices (1-based) of b's straight edges parallel to axis on the given planes."""
+    k = 'xyz'.index(axis)
+    out = []
+    for i, e in enumerate(b.Edges):
+        v = [(q.Point.x, q.Point.y, q.Point.z) for q in e.Vertexes]
+        if len(v) != 2:
+            continue
+        d = [abs(v[0][j] - v[1][j]) for j in range(3)]
+        if d[k] < 1e-6 or any(d[j] > 1e-6 for j in range(3) if j != k):
+            continue
+        if all(abs(v[0]['xyz'.index(c)] - val) < 1e-6 for c, val in fixed.items()):
+            out.append(i + 1)
+    return out
+
+
 def rbox(x0, x1, y0, y1, z0, z1, rounds):
     """Box with some edges filleted. rounds: [(radius, axis, {coord: value, ...}), ...];
-    picks the edges parallel to axis ('x'/'y'/'z') lying on the given planes."""
+    picks the edges parallel to axis ('x'/'y'/'z') lying on the given planes. All radii go
+    into one fillet (a Part::Fillet with per-edge radii), so rounds that meet at a corner
+    blend there; if OCC can't, it falls back to one radius at a time."""
     b = box(x0, x1, y0, y1, z0, z1)
-    for r in sorted({t[0] for t in rounds}, reverse=True):
-        es = []
-        for _, axis, fixed in [t for t in rounds if t[0] == r]:
-            k = 'xyz'.index(axis)
-            for e in b.Edges:
-                v = [(q.Point.x, q.Point.y, q.Point.z) for q in e.Vertexes]
-                if len(v) != 2:
-                    continue
-                d = [abs(v[0][i] - v[1][i]) for i in range(3)]
-                if d[k] < 1e-6 or any(d[i] > 1e-6 for i in range(3) if i != k):
-                    continue
-                if all(abs(v[0]['xyz'.index(c)] - val) < 1e-6 for c, val in fixed.items()):
-                    es.append(e)
-        if es:
-            b = b.makeFillet(r, es)
+    edges = [(i, r) for r, axis, fixed in rounds for i in _box_edges(b, axis, fixed)]
+    if not edges:
+        return b
+    doc = App.newDocument('rbox_tmp')
+    try:
+        base = doc.addObject('Part::Feature', 'Base')
+        base.Shape = b
+        fl = doc.addObject('Part::Fillet', 'Fillet')
+        fl.Base = base
+        fl.Edges = [(i, r, r) for i, r in edges]
+        doc.recompute()
+        out = fl.Shape.copy()
+    finally:
+        App.closeDocument(doc.Name)
+    if not out.isNull() and out.isValid() and out.Volume > 0:
+        return out
+    print('rbox: one-shot fillet failed, rounding one radius at a time')
+    for r in sorted({t[0] for t in rounds}, reverse=True):     # fallback
+        idx = [i for r_, axis, fixed in rounds if r_ == r for i in _box_edges(b, axis, fixed)]
+        if idx:
+            b = b.makeFillet(r, [b.Edges[i - 1] for i in idx])
     return b
 
 
@@ -312,6 +336,9 @@ def build(p):
     full = p['SADDLE_L'] is None
     sz0 = -p['BRACE_RAIL_D'] if full else sz1 - p['SADDLE_L']
     ys0 = oy1 - 0.5                                      # saddle underside
+    lid_in = x_board + p['BOARD_T'] + p['USB_HT'] + p['LID_CLR']
+    lid_out = lid_in + p['LID_T']
+    wr = hx - max(-x_out, lid_out)          # wing overhang: the wings' back ends curve in
     body = body.fuse(rbox(-hx, hx, ys0, horn_top, sz0, sz1,
                           [(RT, 'z', {'x': -hx, 'y': horn_top}),
                            (RT, 'z', {'x': hx, 'y': horn_top}),
@@ -319,13 +346,11 @@ def build(p):
                            (R, 'y', {'x': -hx, 'z': sz1}),
                            (R, 'y', {'x': hx, 'z': sz1}),
                            (RT, 'x', {'y': horn_top, 'z': sz1})]
-                          + ([(R, 'y', {'x': -hx, 'z': sz0}), (R, 'y', {'x': hx, 'z': sz0}),
+                          + ([(wr, 'y', {'x': -hx, 'z': sz0}), (wr, 'y', {'x': hx, 'z': sz0}),
                               (p['BACK_ROUND'], 'x', {'y': horn_top, 'z': sz0})]
                              if full else [])))
     # brace rail: the pod's own outline (tray floor to the cover's face) carried back over
     # the brace, so the sides run straight to the back with no step
-    lid_in = x_board + p['BOARD_T'] + p['USB_HT'] + p['LID_CLR']
-    lid_out = lid_in + p['LID_T']
     rd = -p['BRACE_RAIL_D']
     body = body.fuse(rbox(x_out, lid_out, oy0, ys0 + 0.01 if full else oy1, rd, 0.01,
                           [(R, 'z', {'x': x_out, 'y': oy0}), (R, 'z', {'x': lid_out, 'y': oy0}),
@@ -337,15 +362,10 @@ def build(p):
         for sg, xe in ((-1, x_out), (1, lid_out)):
             xt = sg * (hx - R)                     # where the edge round ends on the underside
             tri = [(xe, ys0 + 0.01, sz0), (xt, ys0 + 0.01, sz0), (xe, ys0 - cv, sz0)]
-            body = body.fuse(prism(tri, (0, 0, sz1 - sz0)))
-    # taper the wings' back ends down to the rail (top saddle into the brace saddle)
-    tl = p['SADDLE_TAPER']
-    if tl > 0 and full:
-        for xe, xo in ((x_out, -hx - 1), (lid_out, hx + 1)):
-            k = abs(xo - xe) / (hx - abs(xe))       # past the wing tip at the same slope
-            tri = [(xe, ys0 - cv - 1, sz0 - 0.01), (xo, ys0 - cv - 1, sz0 - 0.01),
-                   (xo, ys0 - cv - 1, sz0 + tl * k)]
-            body = body.cut(prism(tri, (0, horn_top - ys0 + cv + 3, 0)))
+            # trimmed to the wings' plan outline, so it curves in with them at the back
+            plan = rbox(-hx, hx, ys0 - cv - 1, ys0 + 0.02, sz0, sz1,
+                        [(wr, 'y', {'x': -hx, 'z': sz0}), (wr, 'y', {'x': hx, 'z': sz0})])
+            body = body.fuse(prism(tri, (0, 0, sz1 - sz0)).common(plan))
 
     Ra = p['CORNER_R']
     ya, za = tube_apex, brace_apex
