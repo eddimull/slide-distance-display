@@ -51,15 +51,17 @@ P = dict(
     LEDGE=1.2,          # board rests on ledges this wide around the cavity
     MODULE_INSET=1.2,   # ESP32-S3-MINI-1 top edge below the board's top edge, clear of the lip
 
-    # battery: rectangular block, length set by the gap. BAT_T = 12.8 brings the tray floor
-    # to x = -13.5, the tube saddle's -X face, so the pod is symmetric about the tube and
-    # sensor centreline (x = 0). Fits two 6 mm pouch cells (e.g. 601730) or one 8 mm cell
-    # (801730) with a shim; BAT_T = 18 takes two 8 mm cells but sticks out 5.2 mm on -X.
-    BAT_T=12.8,         # along X
+    # battery: rectangular block, length set by the gap. BAT_T = 8.0 brings the tray floor
+    # to x = -8.7, a mirror of the cover's face (+8.7), so the pod is symmetric about the
+    # tube and sensor centreline (x = 0): a 17.4 mm body under the 27 mm tube saddle.
+    # Fits one 8 mm pouch cell (801730, ~350-400 mAh; some sellers list 8.5 mm, which
+    # still fits the 8.6 mm pocket). 12.8 takes two 6 mm cells (the tray floor then flush
+    # with the saddle's -X face); 18 takes two 8 mm cells but sticks out 5.2 mm on -X.
+    BAT_T=8.0,          # along X
     BAT_H=18.0,         # along Y
     BAT_L=35.0,         # along Z, including the protection PCB at the lead end
     BAT_TOP_Y=-17.0,
-    BAT_X1=1.2,         # battery's +X face (toward the board); spans x -11.6 .. 1.2
+    BAT_X1=1.2,         # battery's +X face (toward the board); spans x -6.8 .. 1.2
     BAT_FIT=0.3,
 
     # fin + sensor (rev03/fin: flex on a 0.6 mm FR4 stiffener, ~0.75 mm)
@@ -305,7 +307,8 @@ def build(p):
     body = body.fuse(rbox(-hx, hx, ys0, horn_top, sz0, sz1,
                           [(RT, 'z', {'x': -hx, 'y': horn_top}),
                            (RT, 'z', {'x': hx, 'y': horn_top}),
-                           (R, 'z', {'x': hx, 'y': ys0}), (R, 'y', {'x': -hx, 'z': sz1}),
+                           (R, 'z', {'x': hx, 'y': ys0}), (R, 'z', {'x': -hx, 'y': ys0}),
+                           (R, 'y', {'x': -hx, 'z': sz1}),
                            (R, 'y', {'x': hx, 'z': sz1}),
                            (RT, 'x', {'y': horn_top, 'z': sz1})]
                           + ([(R, 'y', {'x': -hx, 'z': sz0}), (R, 'y', {'x': hx, 'z': sz0}),
