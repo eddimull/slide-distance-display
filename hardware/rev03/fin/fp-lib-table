@@ -1,0 +1,4 @@
+(fp_lib_table
+  (version 7)
+  (lib (name "SlidePod")(type "KiCad")(uri "${KIPRJMOD}/../slidepod.pretty")(options "")(descr "SlidePod rev 0.3 custom footprints"))
+)

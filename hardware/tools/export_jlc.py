@@ -21,6 +21,7 @@ from collections import OrderedDict
 import pcbnew
 
 sys.path.insert(0, "/work/tools")
+import board  # noqa: E402
 import circuit  # noqa: E402
 
 # Rotation offsets (degrees, CCW-positive) added to the kicad-cli CPL rotation.
@@ -58,7 +59,7 @@ def xy_offset(ref, rot):
     return dx * c - dy * s, dx * s + dy * c
 
 parts = {p.ref: p for p in circuit.PARTS}
-b = pcbnew.LoadBoard("/work/slidepod.kicad_pcb")
+b = pcbnew.LoadBoard(board.f("kicad_pcb"))
 
 # Group by LCSC part number so each physical part gets exactly one BOM line.
 lcsc_groups = OrderedDict()  # lcsc_key -> {value, footprint, refs}
@@ -80,14 +81,14 @@ for fp in sorted(b.GetFootprints(), key=lambda f: f.GetReference()):
     lcsc_groups[key]["refs"].append(ref)
     placed.add(ref)
 
-with open("/work/fab/slidepod-bom.csv", "w", newline="") as f:
+with open(f"{board.DIR}/fab/{board.NAME}-bom.csv", "w", newline="") as f:
     w = csv.writer(f)
     w.writerow(["Comment", "Designator", "Footprint", "LCSC Part #"])
     for key, g in lcsc_groups.items():
         lcsc = "" if key.startswith("_NO_LCSC_") else key
         w.writerow([g["value"], ",".join(g["refs"]), g["footprint"], lcsc])
 
-with open("/work/fab/slidepod-pos.csv") as f, open("/work/fab/slidepod-cpl.csv", "w", newline="") as g:
+with open(f"{board.DIR}/fab/{board.NAME}-pos.csv") as f, open(f"{board.DIR}/fab/{board.NAME}-cpl.csv", "w", newline="") as g:
     w = csv.writer(g)
     w.writerow(["Designator", "Mid X", "Mid Y", "Layer", "Rotation"])
     for row in csv.DictReader(f):

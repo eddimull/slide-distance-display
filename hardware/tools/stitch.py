@@ -15,10 +15,13 @@ import math
 import sys
 
 import pcbnew
+import sys
+sys.path.insert(0, "/work/tools")
+import board  # noqa: E402
 
 from stackup import IN2_PLANE
 
-PCB = "/work/slidepod.kicad_pcb"
+PCB = board.f("kicad_pcb")
 VIA_D, VIA_DRILL, CLR, HOLE_CLR, TRACK_W = 0.45, 0.2, 0.15, 0.25, 0.3
 SHARE_R = 1.8      # a pad joins an existing fan-out via within this distance (mm) instead of adding one
 mm = pcbnew.FromMM

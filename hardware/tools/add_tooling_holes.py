@@ -6,8 +6,11 @@ Run once, then `make fab` to regenerate fab outputs.
   tools/kicad.sh python3 tools/add_tooling_holes.py
 """
 import pcbnew
+import sys
+sys.path.insert(0, "/work/tools")
+import board  # noqa: E402
 
-PCB = "/work/slidepod.kicad_pcb"
+PCB = board.f("kicad_pcb")
 mm = pcbnew.FromMM
 OX, OY = 100.0, 100.0
 

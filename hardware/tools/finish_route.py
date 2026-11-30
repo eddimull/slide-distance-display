@@ -21,10 +21,13 @@ import sys
 
 import numpy as np
 import pcbnew
+import sys
+sys.path.insert(0, "/work/tools")
+import board  # noqa: E402
 
 from stackup import IN2_PLANE
 
-PCB = "/work/slidepod.kicad_pcb"
+PCB = board.f("kicad_pcb")
 RES = 0.1                      # grid pitch, mm
 CLR, HOLE_CLR, SLACK = 0.15, 0.25, 0.05
 VIA_D, VIA_DRILL = 0.45, 0.2

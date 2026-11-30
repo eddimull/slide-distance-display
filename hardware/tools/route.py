@@ -9,11 +9,14 @@ import re
 import sys
 
 import pcbnew
+import sys
+sys.path.insert(0, "/work/tools")
+import board  # noqa: E402
 
 from stackup import IN2_PLANE
 
-PCB = "/work/slidepod.kicad_pcb"
-SES = "/work/slidepod.ses"
+PCB = board.f("kicad_pcb")
+SES = board.f("ses")
 EDGE_VIA = 0.55   # board-edge clearance 0.3 + via radius 0.225
 
 
@@ -44,8 +47,8 @@ def export():
             k.AppendCorner(pcbnew.VECTOR2I(x, y), -1)
         b.Add(k)
     pcbnew.ZONE_FILLER(b).Fill(b.Zones())
-    ok = pcbnew.ExportSpecctraDSN(b, "/work/slidepod.dsn")
-    print("exported slidepod.dsn" if ok else "DSN export FAILED")
+    ok = pcbnew.ExportSpecctraDSN(b, board.f("dsn"))
+    print(f"exported {board.NAME}.dsn" if ok else "DSN export FAILED")
 
 
 def import_(lock=False):
