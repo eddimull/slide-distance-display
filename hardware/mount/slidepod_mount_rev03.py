@@ -119,6 +119,9 @@ P = dict(
     GUSSET=2.2,         # the saddle's underside slopes from its edges (inside the 1.2 mm
                         # round) down this far onto the body's sides (~31 deg), instead of a
                         # flat overhang; on +X it meets the cover's face above the switch opening
+    BACK_ROUND=8.0,     # the saddle's top-back edge, rounded about the groove's bend (the
+                        # brace groove turning into the tube groove, CORNER_R) instead of a
+                        # square corner over the brace
     SADDLE_TAPER=6.0,   # the saddle's wings narrow to the brace rail's width over this
                         # length at the back, instead of ending in a flat face
 
@@ -317,7 +320,8 @@ def build(p):
                            (R, 'y', {'x': hx, 'z': sz1}),
                            (RT, 'x', {'y': horn_top, 'z': sz1})]
                           + ([(R, 'y', {'x': -hx, 'z': sz0}), (R, 'y', {'x': hx, 'z': sz0}),
-                              (RT, 'x', {'y': horn_top, 'z': sz0})] if full else [])))
+                              (p['BACK_ROUND'], 'x', {'y': horn_top, 'z': sz0})]
+                             if full else [])))
     # brace rail: the pod's own outline (tray floor to the cover's face) carried back over
     # the brace, so the sides run straight to the back with no step
     lid_in = x_board + p['BOARD_T'] + p['USB_HT'] + p['LID_CLR']
