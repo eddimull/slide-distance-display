@@ -18,9 +18,10 @@ Coordinate frame (mm), same as slidepod_mount.py:
 Layout (see slidepod-l-shape.html, "Long L-shape"):
   The main board lies in the slide plane (a YZ plane), components facing +X. The
   battery sits behind it (-X), with the back-side parts between them. The tray is open
-  on the +X side: battery in first, then the board with the fin soldered to its lower
-  front corner. The fin drops into a slot in the front wall; the VL53L4CD looks through
-  a window in that wall. Sized for the shortest measured brace-to-crossbar gap at 1st
+  on the +X side: battery in first, then the board, its J3 already holding the fin's flex
+  tail. The fin drops into a slot in the front wall; the VL53L4CD looks through a window
+  in that wall. The tail folds back from the fin's top tab at x = 2.7, through a notch in
+  the front ledge, into the gap between board and battery (rev03/fin/gen_pcb.py). Sized for the shortest measured brace-to-crossbar gap at 1st
   (45 mm, an alto): the pod is 40 mm long, so it reads ~5 mm at 1st there and ~20 mm on
   a 60 mm gap.
 """
@@ -57,10 +58,19 @@ P = dict(
     BAT_X1=1.2,         # battery's +X face (toward the board); spans x -16.8 .. 1.2
     BAT_FIT=0.3,
 
-    # fin + sensor
+    # fin + sensor (rev03/fin: flex on a 0.6 mm FR4 stiffener, ~0.75 mm)
     FIN_W=10.0,         # along X
-    FIN_H=5.0,          # along Y
-    FIN_T=0.8,          # FR4 stiffener / fin board
+    FIN_H=5.8,          # along Y, sensor area: 2.5 below the sensor centre, 3.3 above
+    FIN_DOWN=2.5,       # sensor centre to the fin's bottom edge
+    FIN_T=0.8,          # FR4 stiffener + flex
+    TAB_X1=2.7,         # top tab spans x -FIN_W/2 .. TAB_X1 (the fold line)
+    TAB_TOP=8.3,        # tab top above the sensor centre
+    TAIL_W=4.5,         # flex tail: y SENSOR_Y + TAB_TOP - TAIL_W .. SENSOR_Y + TAB_TOP
+    TAIL_X=2.7,         # tail lies at this x, in the back-parts gap
+    TAIL_END_Z=29.45,   # tail end inside J3 (main board x 6.65 + 1.65 + 3.0 insertion)
+    # caps beside the sensor on the fin's front (C1-C3, up to 0.8 tall): their own window
+    CAPS=(-4.0, -3.0, -36.2, -30.0),   # x0, x1, y0, y1
+    CAPS_T=0.8,
     FIN_FIT=0.1,
     SENSOR_Y=-34.5,     # sensor centre; on the crossbar like rev 0.2's -30.9
     SENSOR_W=4.4, SENSOR_HT=2.4, SENSOR_T=1.56,   # VL53L4CD
@@ -79,9 +89,11 @@ P = dict(
     SNAP_W=6.0, SNAP_HOOK=0.8, SNAP_FLAT=0.4, SNAP_SLIT=0.8, SNAP_GAP=0.6,
     SNAP_LEN=9.5,       # finger length from its root to the rim (~2 % strain at 1.6 mm)
 
-    # bottom-edge cutouts (KiCad layout TBD; these are the sketch positions)
-    USB_Z=7.5, USB_HALF=5.5,      # USB-C mouth down
-    SW_Z=19.0, SW_HALF=4.5,       # slide switch, lever down
+    # bottom-edge cutout: USB-C mouth down (main board J1 at x 29.95)
+    USB_Z=7.5, USB_HALF=5.5,
+    # vertical power switch on the open face (main board SW3 at x 28.0, y 3.25); its lever
+    # stands ~4 mm proud of the rim, reached through the open side. Reference body only.
+    SW_Z=9.45, SW_Y=-19.75, SW_L=8.5, SW_W=3.6, SW_HT=5.5,
 
     # tube saddle along Z: runs the pod's full length (brace face to front face) unless
     # SADDLE_L is set, in which case it ends SADDLE_FRONT_SETBACK behind the front face.
@@ -171,8 +183,8 @@ def build(p):
 
     ff = p['FIN_FIT']
     fz0, fz1 = pz1, pz1 + p['FIN_T'] + 2 * ff  # fin slot
-    fy0 = p['SENSOR_Y'] - p['FIN_H'] / 2 - ff
-    fy1 = p['SENSOR_Y'] + p['FIN_H'] / 2 + ff
+    fy0 = p['SENSOR_Y'] - p['FIN_DOWN'] - ff
+    fy1 = p['SENSOR_Y'] + p['TAB_TOP'] + ff     # up to the top of the tab
     fx0 = -p['FIN_W'] / 2 - ff
     L = fz1 + p['FRONT_WALL']                 # front face of the pod
     assert fy0 - oy0 >= 0.8, 'fin slot breaks through the bottom wall'
@@ -183,16 +195,22 @@ def build(p):
     body = body.cut(box(bat_x0 - p['BAT_FIT'], x_board + 0.01, by0, by1, bz0, bz1))  # battery
     body = body.cut(box(bat_x1, x_board + 0.01, py0 + p['LEDGE'], py1 - p['LEDGE'],
                         pz0 + p['LEDGE'], pz1 - p['LEDGE']))                   # back parts
-    body = body.cut(box(fx0, x_top + 1, fy0, fy1, fz0 - 0.01, fz1))            # fin slot
+    # fin slot: sensor area and tab, open to +X so the fin drops in with the board
+    body = body.cut(box(fx0, x_top + 1, fy0, fy1, fz0 - 0.01, fz1))
     wx = p['SENSOR_W'] / 2 + p['WINDOW_CLR']
     wy = p['SENSOR_HT'] / 2 + p['WINDOW_CLR']
     body = body.cut(box(-wx, wx, p['SENSOR_Y'] - wy, p['SENSOR_Y'] + wy, fz1 - 0.2, L + 1))
+    c0, c1, cy0, cy1 = p['CAPS']                                               # caps window
+    body = body.cut(box(c0 - 0.3, c1 + 0.3, cy0 - 0.3, cy1 + 0.3, fz1 - 0.2, L + 1))
+    # tail notch through the front ledge, from the back-parts gap into the fin slot
+    ty1 = p['SENSOR_Y'] + p['TAB_TOP'] + 0.2
+    ty0 = ty1 - p['TAIL_W'] - 0.4
+    assert ty0 >= py0 + p['LEDGE'] and ty1 <= py1 - p['LEDGE'], 'tail notch leaves the cavity'
+    body = body.cut(box(bat_x1, x_board + 0.01, ty0, ty1, pz1 - p['LEDGE'] - 0.01, fz0 + 0.01))
 
-    # bottom-edge cutouts: USB-C plug and switch lever
+    # bottom-edge cutout: USB-C plug. The power switch is vertical, on the open face.
     body = body.cut(box(x_board - 1.5, x_top + 1, oy0 - 1, py0 + 0.01,
                         p['USB_Z'] - p['USB_HALF'], p['USB_Z'] + p['USB_HALF']))
-    body = body.cut(box(x_board, x_top + 1, oy0 - 1, py0 + 0.01,
-                        p['SW_Z'] - p['SW_HALF'], p['SW_Z'] + p['SW_HALF']))
 
     # --- board retention -----------------------------------------------------
     body = body.fuse(box(x_hook, x_top, py1 - p['TOP_LIP'], py1 + 0.01, pz0 + 1.0, pz1 - 1.0))
@@ -299,8 +317,18 @@ def build(p):
                       board_z0 + p['BOARD_L'] - 20.5, board_z0 + p['BOARD_L']),
         'battery': box(bat_x0, bat_x1, p['BAT_TOP_Y'] - p['BAT_H'], p['BAT_TOP_Y'],
                        bz0 + p['BAT_FIT'], bz0 + p['BAT_FIT'] + p['BAT_L']),
-        'fin': box(-p['FIN_W'] / 2, p['FIN_W'] / 2, p['SENSOR_Y'] - p['FIN_H'] / 2,
-                   p['SENSOR_Y'] + p['FIN_H'] / 2, fz0 + ff, fz0 + ff + p['FIN_T']),
+        'fin': box(-p['FIN_W'] / 2, p['FIN_W'] / 2, p['SENSOR_Y'] - p['FIN_DOWN'],
+                   p['SENSOR_Y'] - p['FIN_DOWN'] + p['FIN_H'], fz0 + ff, fz0 + ff + p['FIN_T'])
+               .fuse(box(-p['FIN_W'] / 2, p['TAB_X1'], p['SENSOR_Y'] - p['FIN_DOWN'] + p['FIN_H'],
+                         p['SENSOR_Y'] + p['TAB_TOP'], fz0 + ff, fz0 + ff + p['FIN_T'])),
+        'tail': box(p['TAIL_X'] - 0.06, p['TAIL_X'] + 0.06,
+                    p['SENSOR_Y'] + p['TAB_TOP'] - p['TAIL_W'], p['SENSOR_Y'] + p['TAB_TOP'],
+                    p['TAIL_END_Z'], fz0 + ff + p['FIN_T']),
+        'caps': box(p['CAPS'][0], p['CAPS'][1], p['CAPS'][2], p['CAPS'][3],
+                    sens_z0, sens_z0 + p['CAPS_T']),
+        'switch': box(x_board + p['BOARD_T'], x_board + p['BOARD_T'] + p['SW_HT'],
+                      p['SW_Y'] - p['SW_W'] / 2, p['SW_Y'] + p['SW_W'] / 2,
+                      p['SW_Z'] - p['SW_L'] / 2, p['SW_Z'] + p['SW_L'] / 2),
         'sensor': box(-p['SENSOR_W'] / 2, p['SENSOR_W'] / 2,
                       p['SENSOR_Y'] - p['SENSOR_HT'] / 2, p['SENSOR_Y'] + p['SENSOR_HT'] / 2,
                       sens_z0, sens_z0 + p['SENSOR_T']),
@@ -329,7 +357,8 @@ def main():
     for g in P['GAPS']:
         print('  gap %.0f mm at 1st -> reads %.1f mm' % (g, g - info['sensor_face']))
     for name, r in refs.items():
-        if name in ('board', 'battery', 'fin', 'sensor', 'module', 'tube', 'brace'):
+        if name in ('board', 'battery', 'fin', 'tail', 'caps', 'switch', 'sensor', 'module',
+                    'tube', 'brace'):
             hit = body.common(r).Volume
             if hit > 0.01:
                 print('  WARNING: %s overlaps the mount by %.2f mm3' % (name, hit))

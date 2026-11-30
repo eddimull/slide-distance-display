@@ -57,11 +57,31 @@ static constexpr uint16_t TOF_NO_READING = 0xFFFF;
   static constexpr int PIN_LED_B     = 27;
   static constexpr int PIN_BOOT      = 0;
 #else
-  // Real SlidePod hardware (ESP32-S3-MINI-1). Build with -DSLIDEPOD_REV=2 for rev 0.2 boards.
+  // Real SlidePod hardware (ESP32-S3-MINI-1). Build with -DSLIDEPOD_REV=2 for rev 0.2 boards,
+  // -DSLIDEPOD_REV=3 for rev 0.3.
   #ifndef SLIDEPOD_REV
     #define SLIDEPOD_REV 1
   #endif
-  #if SLIDEPOD_REV >= 2
+  #if SLIDEPOD_REV >= 3
+  // rev 0.3 (long L-shape, 36 x 20 mm main board + flex ToF fin): each group on the module
+  // pins nearest its parts, so the board could be routed. Source of truth: the `esp` map in
+  // hardware/rev03/main/circuit.py; `python hardware/tools/check_pins.py 3` checks this block.
+  // ToF (VL53L4CD on the fin, via J3) on Wire, IMU on Wire1, each with its own pull-ups.
+  // IMU_INT is on IO8, an RTC GPIO, so it can wake the chip from deep sleep.
+  static constexpr int PIN_LED_R     = 21;
+  static constexpr int PIN_LED_G     = 18;
+  static constexpr int PIN_LED_B     = 17;
+  static constexpr int PIN_SCL       = 1;    // ToF bus
+  static constexpr int PIN_SDA       = 3;
+  static constexpr int PIN_TOF_INT   = 4;
+  static constexpr int PIN_TOF_XSHUT = 5;
+  static constexpr int PIN_IMU_SCL   = 6;    // IMU (LSM6DS3TR-C, 0x6A) bus -> Wire1
+  static constexpr int PIN_IMU_SDA   = 7;
+  static constexpr int PIN_IMU_INT   = 8;    // LSM6DS3TR-C INT1
+  #if defined(SLIDEPOD_PIEZO)
+    #error "rev 0.3 has no piezo: GPIO1 (the piezo ADC input) is the ToF's SCL"
+  #endif
+  #elif SLIDEPOD_REV >= 2
   // rev 0.2 (32 x 26 mm): everything on the module's right edge; LSM6DS3TR-C IMU added.
   // NOTE: these pins were reassigned during PCB layout so the traces could be routed (the
   // order along the module edge follows the parts on the board). They are NOT the earlier

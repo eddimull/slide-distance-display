@@ -1,12 +1,18 @@
-"""Cross-check the rev 0.2 firmware pin map against the routed PCB.
+"""Cross-check a firmware pin map against the routed PCB.
 
-Reads U1's (ESP32-S3-MINI-1) pad nets from hardware/slidepod.kicad_pcb, converts module
-pin numbers to GPIOs, and checks every PIN_* constant in the SLIDEPOD_REV >= 2 block of
-src/slidepod/main.cpp lands on the net it is named for. Exit 1 on any mismatch.
+  python hardware/tools/check_pins.py [2|3]     (default 2)
+
+Reads U1's (ESP32-S3-MINI-1) pad nets from the board (rev 2: hardware/slidepod.kicad_pcb,
+rev 3: hardware/rev03/main/slidepod-main.kicad_pcb), converts module pin numbers to GPIOs,
+and checks every PIN_* constant in that revision's block of src/slidepod/main.cpp lands on
+the net it is named for. Exit 1 on any mismatch.
 """
 import re, sys, pathlib
 root = pathlib.Path(__file__).resolve().parents[2]  # repo root (hardware/tools/ -> ../..)
-pcb = (root / "hardware/slidepod.kicad_pcb").read_text(encoding="utf-8")
+REV = int(sys.argv[1]) if len(sys.argv) > 1 else 2
+PCB = {2: "hardware/slidepod.kicad_pcb", 3: "hardware/rev03/main/slidepod-main.kicad_pcb"}[REV]
+BLOCK = {2: r"#elif SLIDEPOD_REV >= 2(.*?)#else", 3: r"#if SLIDEPOD_REV >= 3(.*?)#elif"}[REV]
+pcb = (root / PCB).read_text(encoding="utf-8")
 src = (root / "src/slidepod/main.cpp").read_text(encoding="utf-8")
 
 # ESP32-S3-MINI-1 module pin -> GPIO (datasheet pin table)
@@ -26,7 +32,7 @@ for blk in re.split(r'\n\t\t\(pad ', u1)[1:]:
     m = re.match(r'"(\d+)"', blk); n = re.search(r'\(net (?:\d+ )?"([^"]+)"\)', blk)
     if m and n and int(m.group(1)) in MOD: gpio_net[MOD[int(m.group(1))]] = n.group(1)
 
-blk = re.search(r"#if SLIDEPOD_REV >= 2(.*?)#else", src, re.S).group(1)
+blk = re.search(BLOCK, src, re.S).group(1)
 consts = dict((k, int(v)) for k, v in re.findall(r"constexpr int (PIN_\w+)\s*=\s*(\d+)", blk))
 consts["PIN_BOOT"] = int(re.search(r"PIN_BOOT\s*=\s*(\d+);\n\s*// PIEZO", src).group(1))
 want = {"PIN_LED_R": "LED_R", "PIN_LED_G": "LED_G", "PIN_LED_B": "LED_B", "PIN_SCL": "TOF_SCL",
