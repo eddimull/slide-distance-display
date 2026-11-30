@@ -50,12 +50,15 @@ P = dict(
     LEDGE=1.2,          # board rests on ledges this wide around the cavity
     MODULE_INSET=1.2,   # ESP32-S3-MINI-1 top edge below the board's top edge, clear of the lip
 
-    # battery: rectangular block, 18 x 18 cross-section (an 18650's), length set by the gap
-    BAT_T=18.0,         # along X
+    # battery: rectangular block, length set by the gap. BAT_T = 12.8 brings the tray floor
+    # to x = -13.5, the tube saddle's -X face, so the pod is symmetric about the tube and
+    # sensor centreline (x = 0). Fits two 6 mm pouch cells (e.g. 601730) or one 8 mm cell
+    # (801730) with a shim; BAT_T = 18 takes two 8 mm cells but sticks out 5.2 mm on -X.
+    BAT_T=12.8,         # along X
     BAT_H=18.0,         # along Y
     BAT_L=35.0,         # along Z, including the protection PCB at the lead end
     BAT_TOP_Y=-17.0,
-    BAT_X1=1.2,         # battery's +X face (toward the board); spans x -16.8 .. 1.2
+    BAT_X1=1.2,         # battery's +X face (toward the board); spans x -11.6 .. 1.2
     BAT_FIT=0.3,
 
     # fin + sensor (rev03/fin: flex on a 0.6 mm FR4 stiffener, ~0.75 mm)
@@ -276,7 +279,8 @@ def build(p):
         # brace strap ears on both ends of the rail, slots running front to back (Z)
         ey1 = oy0 + sw + 2 * eb
         sx_neg = x_out - st                     # -X slot just outboard of the tray floor
-        sx_pos = max(rw, x_top + 6.0)           # +X slot clear of the board's open face
+        sx_pos = max(rw, x_top + 6.0, -x_out)   # +X slot clear of the open face; mirrors
+        #                                         the -X slot, so the ears are symmetric
         for xa, xb, sa_ in ((sx_neg - eb, -rw + 0.01, sx_neg),
                             (rw - 0.01, sx_pos + st + eb, sx_pos)):
             body = body.fuse(box(xa, xb, oy0, ey1, -p['BRACE_RAIL_D'], 0.01))
