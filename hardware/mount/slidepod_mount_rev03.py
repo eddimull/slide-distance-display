@@ -104,12 +104,15 @@ P = dict(
     SW_Z=9.45, SW_Y=-19.75, SW_L=8.5, SW_W=3.6, SW_HT=5.5,
 
     # cover over the open (+X) side: sits on the rim, clears the tallest front part (the
-    # USB-C, 3.2 mm), tucks a tongue into a slot under the saddle and snaps under the bottom
-    # wall with two latch arms. Openings for the switch lever, the LEDs and the USB-C plug.
+    # USB-C, 3.2 mm). It goes on straight (-X): its top edge slides in under the saddle
+    # and a bead on it clicks into a groove there; two latch arms snap under the bottom
+    # wall. It carries the +X half of the saddle's sloped underside (GUSSET), so nothing
+    # on the mount stands in its way. Openings for the switch lever, the LEDs and the plug.
     LID_T=1.0,          # cover plate
     LID_CLR=0.3,        # over the tallest front part
     USB_HT=3.2,         # USB-C receptacle height above the board (HRO TYPE-C-31-M-12)
-    TONGUE=(3.0, 23.0), TONGUE_D=0.8,       # z range, depth into the saddle
+    BEAD=(3.0, 23.0), BEAD_H=0.35, BEAD_W=1.2,  # top-edge snap bead: z range, height, base
+                                                # (30 deg ramps both ways: on and off)
     LATCHES=((19.5, 7.0), (36.0, 2.8)),     # (z centre, width): clear of the USB and snap
     ARM_L=7.0, ARM_T=1.0, NUB=0.5,          # latch arm under the bottom wall (~1.5 % strain)
     LEDS=(15.25, 12.25, 9.25, 3.85), LED_Y=-24.4, LED_HOLE=1.4,   # LED1-3, D3 (z)
@@ -238,7 +241,7 @@ def build(p):
         p[k] += dz
     p['SNAP_ZS'] = tuple(z + dz for z in p['SNAP_ZS'])
     p['LEDS'] = tuple(z + dz for z in p['LEDS'])
-    p['TONGUE'] = tuple(z + dz for z in p['TONGUE'])
+    p['BEAD'] = tuple(z + dz for z in p['BEAD'])
     p['LATCHES'] = tuple((z + dz, w) for z, w in p['LATCHES'])
     a = math.radians(p['V_ANGLE'] / 2)
     sa, ta = math.sin(a), math.tan(a)
@@ -365,7 +368,12 @@ def build(p):
             # trimmed to the wings' plan outline, so it curves in with them at the back
             plan = rbox(-hx, hx, ys0 - cv - 1, ys0 + 0.02, sz0, sz1,
                         [(wr, 'y', {'x': -hx, 'z': sz0}), (wr, 'y', {'x': hx, 'z': sz0})])
-            body = body.fuse(prism(tri, (0, 0, sz1 - sz0)).common(plan))
+            g = prism(tri, (0, 0, sz1 - sz0)).common(plan)
+            if sg < 0:
+                body = body.fuse(g)
+            else:   # the cover carries this one; the mount keeps only the part behind it
+                body = body.fuse(g.common(box(-30, 30, -60, 10, sz0 - 1, 0.02)))
+                cover_gusset = g.common(box(-30, 30, -60, ys0, 0.02, sz1 + 1))
 
     Ra = p['CORNER_R']
     ya, za = tube_apex, brace_apex
@@ -429,13 +437,18 @@ def build(p):
     for lz in p['LEDS']:
         lid = lid.cut(cyl((x_top - 1, p['LED_Y'], lz), (lid_out + 1, p['LED_Y'], lz),
                           p['LED_HOLE'] / 2))
-    # tongue along the top edge, into a slot under the saddle (clear of the strap tunnel)
-    t0, t1 = p['TONGUE']
+    if cv > 0 and full:
+        lid = lid.fuse(cover_gusset)               # the +X half of the saddle's slope
+    # snap bead along the top edge, into a groove under the saddle (clear of the tunnel)
+    t0, t1 = p['BEAD']
     if p['ANCHOR'] == 'velcro':
-        assert t1 + 0.2 < zc - sw / 2, 'cover tongue runs into the strap tunnel'
-    lid = lid.fuse(box(x_top + 0.4, x_top + 1.6, ys0 - 0.01, ys0 + p['TONGUE_D'], t0, t1))
-    body = body.cut(box(x_top + 0.2, x_top + 1.8, ys0 - 0.01, ys0 + p['TONGUE_D'] + 0.2,
-                        t0 - 0.2, t1 + 0.2))
+        assert t1 + 0.2 < zc - sw / 2, 'cover bead runs into the strap tunnel'
+    bx, bw, bh = x_top + 1.2, p['BEAD_W'], p['BEAD_H']
+    lid = lid.fuse(prism([(bx - bw / 2, ys0 - 0.01, t0), (bx + bw / 2, ys0 - 0.01, t0),
+                          (bx, ys0 + bh, t0)], (0, 0, t1 - t0)))
+    body = body.cut(prism([(bx - bw / 2 - 0.2, ys0 - 0.01, t0 - 0.2),
+                           (bx + bw / 2 + 0.2, ys0 - 0.01, t0 - 0.2),
+                           (bx, ys0 + bh + 0.12, t0 - 0.2)], (0, 0, t1 - t0 + 0.4)))
     # latch arms under the bottom wall; the nub's ramp leads as the cover closes (-X)
     xa = x_top - p['ARM_L']
     for lz, lw in p['LATCHES']:
@@ -521,6 +534,18 @@ def main():
             hit = refs['lid'].common(r).Volume
             if hit > 0.01:
                 print('  WARNING: %s overlaps the cover by %.2f mm3' % (name, hit))
+    # the cover goes on straight (-X): slide it in from 14 mm out. Only its snaps (top bead,
+    # latch nubs) may touch the mount on the way, and nothing may touch the parts inside.
+    worst, part_hits = 0.0, set()
+    for i in range(29):
+        d = 14.0 - 0.5 * i
+        m = refs['lid'].copy()
+        m.translate(V(d, 0, 0))
+        worst = max(worst, body.common(m).Volume)
+        part_hits |= {k for k in ('switch', 'module', 'usb', 'board', 'fin', 'caps')
+                      if m.common(refs[k]).Volume > 0.01}
+    print('cover on straight: most snap interference %.1f mm3%s'
+          % (worst, ('; WARNING: hits ' + ', '.join(sorted(part_hits))) if part_hits else ''))
     lb = refs['lid'].BoundBox
     print('cover x %.1f..%.1f, y %.1f..%.1f, valid %s'
           % (lb.XMin, lb.XMax, lb.YMin, lb.YMax, refs['lid'].isValid()))
