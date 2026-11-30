@@ -119,9 +119,9 @@ P = dict(
     # rounded outer edges
     ROUND=1.2,          # tray, cover and saddle side edges
     ROUND_TOP=0.8,      # saddle top edges (the V-groove leaves a ~1 mm strip there)
-    GUSSET=2.2,         # the saddle's underside slopes from its edges (inside the 1.2 mm
-                        # round) down this far onto the body's sides (~31 deg), instead of a
-                        # flat overhang; on +X it meets the cover's face above the switch opening
+    GUSSET=2.2,         # the saddle's underside slopes from the wing tips down this far
+                        # onto the body's sides (~27 deg), instead of a flat overhang; on +X
+                        # it is part of the cover and meets its face above the switch opening
     BACK_ROUND=8.0,     # the saddle's top-back edge, rounded about the groove's bend (the
                         # brace groove turning into the tube groove, CORNER_R) instead of a
                         # square corner over the brace. The wings' back ends curve in to the
@@ -228,6 +228,79 @@ def rbox(x0, x1, y0, y1, z0, z1, rounds):
     return b
 
 
+def fillet_edges(shape, edges):
+    """One fillet with per-edge radii: edges = [(edge index from 1, radius), ...]. Returns
+    None if OCC can't make it."""
+    if not edges:
+        return shape
+    doc = App.newDocument('fillet_tmp')
+    try:
+        base = doc.addObject('Part::Feature', 'Base')
+        base.Shape = shape
+        fl = doc.addObject('Part::Fillet', 'Fillet')
+        fl.Base = base
+        fl.Edges = [(i, r, r) for i, r in edges]
+        doc.recompute()
+        out = fl.Shape.copy()
+    finally:
+        App.closeDocument(doc.Name)
+    if out.isNull() or not out.isValid() or out.Volume <= 0:
+        return None
+    return out
+
+
+def round_front(shape, z, r, y_max, skip):
+    """Round the outer outline of the face(s) at z (radius r) up to y_max: the bottom, the
+    sides, the slopes and the wing sides, but not the groove or the narrow wing tops.
+    skip(edge) leaves out edges that meet another part. Tries every edge in one fillet, so
+    they blend; where OCC can't, rounds what it can one edge at a time and reports the rest."""
+    def candidates(sh):
+        out = []
+        for f in sh.Faces:
+            bb = f.BoundBox
+            if bb.ZLength > 1e-6 or abs(bb.ZMin - z) > 1e-6:
+                continue
+            for e in f.OuterWire.Edges:
+                if skip(e) or e.BoundBox.YMax > y_max + 1e-4:
+                    continue
+                # still square: its other face is a side wall (normal across the front)
+                m = e.valueAt((e.FirstParameter + e.LastParameter) / 2)
+                side = [g for g in sh.ancestorsOfType(e, Part.Face) if not g.isSame(f)]
+                if not side:
+                    continue
+                uv = side[0].Surface.parameter(m)
+                if abs(side[0].normalAt(*uv).z) > 1e-3:
+                    continue
+                for i, se in enumerate(sh.Edges):
+                    if se.isSame(e):
+                        out.append(i + 1)
+        return out
+    out = fillet_edges(shape, [(i, r) for i in candidates(shape)])
+    if out is not None:
+        return out
+    # each side of the pod as its own set (rounds that run over both wing tops clash)
+    for side in (-1, 1):
+        cand = [i for i in candidates(shape)
+                if side * shape.Edges[i - 1].BoundBox.Center.x > 0]
+        nxt = fillet_edges(shape, [(i, r) for i in cand])
+        if nxt is not None:
+            shape = nxt
+    left = 0
+    while True:
+        cand = candidates(shape)
+        for i in cand:
+            nxt = fillet_edges(shape, [(i, r)])
+            if nxt is not None:
+                shape = nxt
+                break
+        else:
+            left = len(cand)
+            break
+    if left:
+        print('round_front: %d front edge(s) left square' % left)
+    return shape
+
+
 def prism(pts, d):
     """Closed polygon (list of 3-tuples) extruded by vector d."""
     w = Part.makePolygon([V(*p) for p in pts] + [V(*pts[0])])
@@ -281,8 +354,7 @@ def build(p):
     # --- tray --------------------------------------------------------------
     R, RT = p['ROUND'], p['ROUND_TOP']
     body = rbox(x_out, x_top, oy0, oy1, 0, L,
-                [(R, 'z', {'x': x_out, 'y': oy0}), (R, 'y', {'x': x_out, 'z': L}),
-                 (R, 'x', {'y': oy0, 'z': L})])
+                [(R, 'z', {'x': x_out, 'y': oy0})])     # front end: round_front below
     body = body.cut(box(x_board, x_top + 1, py0, py1, pz0, pz1))               # board
     body = body.cut(box(bat_x0 - p['BAT_FIT'], x_board + 0.01, by0, by1, bz0, bz1))  # battery
     body = body.cut(box(bat_x1, x_board + 0.01, py0 + p['LEDGE'], py1 - p['LEDGE'],
@@ -345,10 +417,8 @@ def build(p):
     body = body.fuse(rbox(-hx, hx, ys0, horn_top, sz0, sz1,
                           [(RT, 'z', {'x': -hx, 'y': horn_top}),
                            (RT, 'z', {'x': hx, 'y': horn_top}),
-                           (R, 'z', {'x': hx, 'y': ys0}), (R, 'z', {'x': -hx, 'y': ys0}),
-                           (R, 'y', {'x': -hx, 'z': sz1}),
-                           (R, 'y', {'x': hx, 'z': sz1}),
-                           (RT, 'x', {'y': horn_top, 'z': sz1})]
+                           ] + ([] if p['GUSSET'] > 0 else
+                                [(R, 'z', {'x': hx, 'y': ys0}), (R, 'z', {'x': -hx, 'y': ys0})])
                           + ([(wr, 'y', {'x': -hx, 'z': sz0}), (wr, 'y', {'x': hx, 'z': sz0}),
                               (p['BACK_ROUND'], 'x', {'y': horn_top, 'z': sz0})]
                              if full else [])))
@@ -363,8 +433,8 @@ def build(p):
     cv = p['GUSSET']
     if cv > 0 and full:
         for sg, xe in ((-1, x_out), (1, lid_out)):
-            xt = sg * (hx - R)                     # where the edge round ends on the underside
-            tri = [(xe, ys0 + 0.01, sz0), (xt, ys0 + 0.01, sz0), (xe, ys0 - cv, sz0)]
+            xt = sg * hx                           # out to the wing tip
+            tri = [(xe, ys0, sz0), (xt, ys0, sz0), (xe, ys0 - cv, sz0)]   # flush: no sliver
             # trimmed to the wings' plan outline, so it curves in with them at the back
             plan = rbox(-hx, hx, ys0 - cv - 1, ys0 + 0.02, sz0, sz1,
                         [(wr, 'y', {'x': -hx, 'z': sz0}), (wr, 'y', {'x': hx, 'z': sz0})])
@@ -426,8 +496,7 @@ def build(p):
 
     # --- cover -------------------------------------------------------------------
     lid = rbox(x_top, lid_out, oy0, ys0, 0.02, L,      # the brace rail is fused to z 0.01
-               [(R, 'z', {'x': lid_out, 'y': oy0}), (R, 'y', {'x': lid_out, 'z': L}),
-                (R, 'x', {'y': oy0, 'z': L})])
+               [(R, 'z', {'x': lid_out, 'y': oy0})])
     lid = lid.cut(box(x_top - 0.01, lid_in, py0, py1, pz0, pz1))          # over the board
     lid = lid.cut(box(x_top - 1, lid_out + 1, oy0 - 2, py0 + 0.3,           # USB-C plug
                       p['USB_Z'] - p['USB_HALF'], p['USB_Z'] + p['USB_HALF']))
@@ -464,7 +533,20 @@ def build(p):
         lid = lid.cut(brace_tunnel)                 # the brace strap passes through it
     lid = lid.removeSplitter()
 
-    body = body.removeSplitter()
+    # front end: round the pod's whole outline (bottom, sides, up each slope, the wings and
+    # the groove) as one edge, so no round tucks under the slope. The mount and the cover
+    # each round their own part; the edges where they meet are left square.
+    def on_cover_seam(e):                  # also leaves out the groove (above the wings'
+        bb = e.BoundBox                    # underside and not a wing side)
+        if bb.YMin > ys0 + 0.5 and bb.XLength > 1e-3:
+            return True
+        if bb.XLength < 1e-6 and abs(bb.XMin - x_top) < 1e-4:            # the rim plane
+            return True
+        return (bb.YLength < 1e-6 and abs(bb.YMin - ys0) < 1e-4            # cover top /
+                and bb.XMin > x_top - 1e-4 and bb.XMax < hx + 1e-4)        # saddle underside
+    lid = round_front(lid.removeSplitter(), L, R, horn_top - RT, on_cover_seam)
+
+    body = round_front(body.removeSplitter(), sz1, R, horn_top - RT, on_cover_seam)
 
     # --- reference bodies ------------------------------------------------------
     bzc = -(brace_r + clr)
