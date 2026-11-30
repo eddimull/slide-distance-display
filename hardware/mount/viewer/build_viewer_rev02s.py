@@ -1,0 +1,62 @@
+"""Build the rev 0.2 strap mount's 3D viewer page (slidepod-rev02s-mount.html) for FreeCAD.
+
+    freecadcmd build_viewer_rev02s.py
+
+Same page as the rev 0.3 viewer (template.html): runs ../slidepod_mount_rev02s.py without
+exporting, tessellates the mount, cover and reference bodies, and swaps in rev 0.2 text.
+"""
+import json
+import os
+
+HERE = os.path.dirname(os.path.abspath(__file__)) if '__file__' in globals() else os.getcwd()
+GEN = os.path.join(HERE, '..', 'slidepod_mount_rev02s.py')
+
+ns = {'NO_MAIN': True, '__file__': GEN}
+exec(open(GEN, encoding='utf-8').read(), ns)
+body, refs, info = ns['build'](ns['P'])
+
+
+def mesh(shape, tol):
+    v, f = shape.tessellate(tol)
+    pos = []
+    for p in v:
+        pos += [round(p.x, 2), round(p.y, 2), round(p.z, 2)]
+    return {'p': pos, 'i': [i for t in f for i in t]}
+
+
+parts = {'mount': mesh(body, 0.05)}
+for k, s in refs.items():
+    parts[k] = mesh(s, 0.1)
+meta = {
+    'L': round(info['sz1'], 2), 'x_out': round(info['ox0'], 2), 'x_top': round(info['ox1'], 2),
+    'oy0': round(info['oy0'], 2), 'oy1': round(info['oy1'], 2),
+    'saddle': [round(-ns['P']['BRACE_RAIL_D'], 1), round(info['sz1'], 1)],
+    'sensor_face': round(info['sensor_face'], 2), 'gaps': list(ns['P']['GAPS']),
+}
+models = json.dumps({'parts': parts, 'info': meta}, separators=(',', ':'))
+assert '</' not in models
+
+tpl = open(os.path.join(HERE, 'template.html'), encoding='utf-8').read()
+SWAP = [
+    ('<title>SlidePod Rev 0.3 Mount</title>', '<title>SlidePod Rev 0.2 Mount</title>'),
+    ('SlidePod · rev 0.3 · long L-shape', 'SlidePod · rev 0.2 · strap mount'),
+    ('<h1>SlidePod Rev 0.3 Mount</h1>', '<h1>SlidePod Rev 0.2 Mount</h1>'),
+    ('The FreeCAD-generated mount with the board, battery and fin in place, on the inner tube '
+     'and brace.',
+     'The FreeCAD-generated strap mount for the rev 0.2 board: the board stands upright facing '
+     'the crossbar, the cell behind it, the snap-on cover in front (turn it on with Cover).'),
+    ('The saddle wraps the tube along the pod\'s full length, past the slide lock. On each horn, '
+     'check that the outer slide\'s end at 1st stops short of the pod\'s front face.',
+     'The tube saddle runs forward past the cover to hold the strap tunnel, past the slide '
+     'lock. On each horn, check that the outer slide closes over it at 1st.'),
+    ('Board, module, fin', 'Board, module, parts'),
+    ('Length, brace face to front face', 'Length, brace face to the saddle\'s front end'),
+    ('Tray width across the slide (back wall to rim)', 'Body width across the slide'),
+    ('const target = new THREE.Vector3(-2, -22, 18);', 'const target = new THREE.Vector3(4, -22, 14);'),
+]
+for a, b in SWAP:
+    assert a in tpl, a[:50]
+    tpl = tpl.replace(a, b)
+out = os.path.join(HERE, 'slidepod-rev02s-mount.html')
+open(out, 'w', encoding='utf-8').write(tpl.replace('__MODELS__', models))
+print('wrote %s (%d bytes)' % (out, os.path.getsize(out)))

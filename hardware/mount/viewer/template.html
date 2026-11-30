@@ -134,8 +134,8 @@ h2 { font-size: 1rem; margin: 0 0 6px; font-weight: 600; }
   scene.add(fill);
 
   const groups = { mount: [], lid: [], elec: [], battery: [], horn: [] };
-  const groupOf = { mount: 'mount', lid: 'lid', board: 'elec', module: 'elec', fin: 'elec', sensor: 'elec', tail: 'elec', caps: 'elec', switch: 'elec', battery: 'battery' };
-  const colorOf = { mount: 0xc9cfcc, lid: 0x9fb0a9, board: 0x1b8f74, module: 0xb8bcc2, fin: 0x1b8f74, sensor: 0x151515, tail: 0xd9a441, caps: 0x8a6d3b, switch: 0x2b2b2b, battery: 0x4d5fb8 };
+  const groupOf = { mount: 'mount', lid: 'lid', board: 'elec', module: 'elec', fin: 'elec', sensor: 'elec', tail: 'elec', caps: 'elec', switch: 'elec', usb: 'elec', battery: 'battery' };
+  const colorOf = { mount: 0xc9cfcc, lid: 0x9fb0a9, board: 0x1b8f74, module: 0xb8bcc2, fin: 0x1b8f74, sensor: 0x151515, tail: 0xd9a441, caps: 0x8a6d3b, switch: 0x2b2b2b, usb: 0x9aa0a6, battery: 0x4d5fb8 };
 
   let mountMat, mountEdges;
   for (const [name, m] of Object.entries(data.parts)) {
