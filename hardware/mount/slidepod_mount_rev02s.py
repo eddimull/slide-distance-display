@@ -61,6 +61,7 @@ P = dict(
     BRACE_RAIL_D=3.5,
     STRAP_W=13.0, STRAP_T=2.5, EAR_BAR=2.0, TUNNEL_ROOF=0.5, TUNNEL_FLOOR=1.0,
     BRACE_STRAP_Y0=3.1,     # tunnel starts 1.5 mm above the bottom wall (clear of the snaps)
+    BRACE_SLOT_WALL=0.8,    # between the brace groove and each strap slot in the back face
 
     # cover
     LID_T=1.0, LID_CLR=0.3,
@@ -148,11 +149,20 @@ def build(p):
     # brace rail: the tray's outline carried back over the brace
     body = body.fuse(rbox(ox0, ox1, oy0, ys0 + 0.01, sz0, 0.01,
                           [(R, 'z', {'x': ox0, 'y': oy0}), (R, 'z', {'x': ox1, 'y': oy0})]))
-    # brace strap tunnel across the floor, in front of the brace V floor
+    # brace strap: a loop centred on the brace (the body sits off-centre, so straight-through
+    # side exits would pull unevenly). It enters the back face through a slot each side of the
+    # brace groove, crosses in front of the brace V floor in the floor, and leaves the same
+    # way: the strap wraps the brace and the pod pulls back square.
     bt0 = brace_apex - flat_d + p['TUNNEL_ROOF']
     bty0 = oy0 + p['BRACE_STRAP_Y0']
     assert bt0 + st + 0.8 <= p['FLOOR'] + 0.01, 'floor too thin for the brace tunnel'
-    brace_tunnel = box(ox0 - 1, ox1 + 1, bty0, bty0 + sw, bt0, bt0 + st)
+    s_in = (brace_apex - sz0) * ta + p['BRACE_SLOT_WALL']   # groove half-width + wall
+    s_out = s_in + st                                                    # at the back face
+    assert s_out + 1.0 < min(-ox0, ox1), 'brace strap slots leave the rail'
+    brace_tunnel = box(-s_out, s_out, bty0, bty0 + sw, bt0, bt0 + st)
+    for sg in (-1, 1):
+        brace_tunnel = brace_tunnel.fuse(box(sg * s_in, sg * s_out, bty0, bty0 + sw,
+                                             sz0 - 1, bt0 + st))
     body = body.cut(brace_tunnel)
 
     # one groove: up the brace, round CORNER_R, along the tube
@@ -286,6 +296,7 @@ def build(p):
         refs['crossbar %g' % g] = cyl((0, oy0 - 15, g + cr), (0, -12, g + cr), cr)
     info = dict(z_top=z_top, lid_out=lid_out, sz1=sz1, oy0=oy0, oy1=oy1, ox0=ox0, ox1=ox1,
                 y_ext0=y_ext0, sensor_face=z_front + 1.56, bty0=bty0, bt0=bt0, tz0=tz0,
+                s_in=s_in, s_out=s_out, sz0=sz0,
                 t_y0=t_y0, hx=hx)
     return body, refs, info
 
@@ -322,9 +333,13 @@ def main():
     print('cover on straight: most snap interference %.1f mm3%s'
           % (worst, ('; WARNING: hits ' + ', '.join(sorted(hits))) if hits else ''))
     for name, z0 in (('brace', info['bt0']), ('tube', info['tz0'])):
-        if name == 'brace':
-            bar = box(-40, 40, info['bty0'] + 0.2, info['bty0'] + P['STRAP_W'] - 0.2,
+        if name == 'brace':   # the loop: across the floor, and out each back slot
+            ya, yb = info['bty0'] + 0.2, info['bty0'] + P['STRAP_W'] - 0.2
+            bar = box(-info['s_out'] + 0.2, info['s_out'] - 0.2, ya, yb,
                       z0 + 0.2, z0 + P['STRAP_T'] - 0.2)
+            for sg in (-1, 1):
+                bar = bar.fuse(box(sg * (info['s_in'] + 0.2), sg * (info['s_out'] - 0.2), ya, yb,
+                                   info['sz0'] - 5, z0 + P['STRAP_T'] - 0.2))
         else:
             bar = box(-40, 40, info['t_y0'] + 0.2, info['t_y0'] + P['STRAP_T'] - 0.2,
                       z0 + 0.2, z0 + P['STRAP_W'] - 0.2)
