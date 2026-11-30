@@ -116,8 +116,9 @@ P = dict(
     # rounded outer edges
     ROUND=1.2,          # tray, cover and saddle side edges
     ROUND_TOP=0.8,      # saddle top edges (the V-groove leaves a ~1 mm strip there)
-    COVE=2.5,           # concave fillet where the body meets the saddle's underside, both
-                        # sides (on +X it meets the cover's face; it stays above the switch)
+    GUSSET=2.2,         # the saddle's underside slopes from its edges (inside the 1.2 mm
+                        # round) down this far onto the body's sides (~31 deg), instead of a
+                        # flat overhang; on +X it meets the cover's face above the switch opening
     SADDLE_TAPER=6.0,   # the saddle's wings narrow to the brace rail's width over this
                         # length at the back, instead of ending in a flat face
 
@@ -326,13 +327,13 @@ def build(p):
                           [(R, 'z', {'x': x_out, 'y': oy0}), (R, 'z', {'x': lid_out, 'y': oy0}),
                            (R, 'y', {'x': x_out, 'z': rd}), (R, 'y', {'x': lid_out, 'z': rd}),
                            (R, 'x', {'y': oy0, 'z': rd})]))
-    # coves: fill the inside corners under the saddle with a radius instead of a hard 90
-    cv = p['COVE']
+    # gussets: slope the saddle's underside down onto the body instead of a flat overhang
+    cv = p['GUSSET']
     if cv > 0 and full:
         for sg, xe in ((-1, x_out), (1, lid_out)):
-            xc = xe + sg * cv                      # arc centre, out from the body face
-            sq = box(xe, xc, ys0 - cv, ys0 + 0.01, sz0, sz1)
-            body = body.fuse(sq.cut(cyl((xc, ys0 - cv, sz0 - 1), (xc, ys0 - cv, sz1 + 1), cv)))
+            xt = sg * (hx - R)                     # where the edge round ends on the underside
+            tri = [(xe, ys0 + 0.01, sz0), (xt, ys0 + 0.01, sz0), (xe, ys0 - cv, sz0)]
+            body = body.fuse(prism(tri, (0, 0, sz1 - sz0)))
     # taper the wings' back ends down to the rail (top saddle into the brace saddle)
     tl = p['SADDLE_TAPER']
     if tl > 0 and full:
