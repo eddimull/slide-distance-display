@@ -144,7 +144,7 @@ def main():
             if p.note:
                 extra.append(("Note", p.note))
             place(p.ref, p.lib_id, p.value, p.footprint, p.pins, snap(x - x0), snap(y + y1), extra,
-                  dnp=p.dnp, in_bom=not p.ref.startswith("TP"))
+                  dnp=p.dnp, in_bom=p.lib_id != "Connector:TestPoint")   # test points and solder pads
             x += w + 30
             row_h = max(row_h, h)
         y += row_h + 45

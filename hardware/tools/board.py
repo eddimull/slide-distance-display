@@ -18,5 +18,8 @@ def f(ext):
     return f"{DIR}/{NAME}.{ext}"
 
 
-if os.path.exists(os.path.join(DIR, "circuit.py")) and DIR not in sys.path:
+if os.path.exists(os.path.join(DIR, "circuit.py")):
+    # ahead of /work/tools (rev 0.2's circuit.py), even if DIR is already on the path
+    if DIR in sys.path:
+        sys.path.remove(DIR)
     sys.path.insert(0, DIR)

@@ -4,8 +4,8 @@
 fp-info-cache
 _autosave-*
 *.rpt
-slidepod.dsn
-slidepod.ses
+*.dsn
+*.ses
 fab/slidepod-pos.csv
 freerouting.json
 .tools/

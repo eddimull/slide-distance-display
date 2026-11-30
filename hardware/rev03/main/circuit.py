@@ -8,7 +8,8 @@ main board (36 x 20 mm) keeps everything but the ToF sensor, which moves to a fl
     decouples the fin's supply at J3.
   - J2 (JST-SH battery connector) is replaced by two solder pads, BT1 and BT2, for the
     leads of the 18 x 18 mm block's protection board.
-  - The GPIO map is unchanged, so firmware built for SLIDEPOD_REV 2 runs as-is.
+  - New GPIO map (SLIDEPOD_REV 3, see MCU below): ToF, IMU and LEDs move to the module's
+    pins nearest their parts.
 
 Each part: ref, lib_id, value, footprint, pin->net map, block, extra fields.
 Pins absent from the map get a no-connect flag.
@@ -86,8 +87,10 @@ P("D2", "Device:D_Schottky", "B5819W", "Diode_SMD:D_SOD-123", {"1": "VSYS_IN", "
 P("Q1", "Transistor_FET:AO3401A", "AO3401A", "Package_TO_SOT_SMD:SOT-23",
   {"1": "VBUS", "2": "VSYS_IN", "3": "VBAT"}, "power", lcsc="C15127")
 R("R5", "100k", "VBUS", "GND", "power", note="Q1 gate pull-down")
-P("SW3", "Switch:SW_SPDT", "MSK12C02", "Button_Switch_SMD:SW_SPDT_Shouhan_MSK12C02",
-  {"1": "VSYS_IN", "2": "VSYS"}, "power", lcsc="C431540")
+# rev 0.3: a vertical switch on the open face, reached through the tray's open side. A
+# right-angle one (rev 0.2's MSK12C02) needs the bottom edge, which the module and USB-C fill.
+P("SW3", "Switch:SW_SPDT", "JS102011JCQN", "SlidePod:SW_SPDT_CK_JS102011JCQN",
+  {"1": "VSYS_IN", "2": "VSYS"}, "power", lcsc="C221659", note="C&K vertical SPDT, Extended")
 
 P("U4", "Regulator_Linear:ME6211C33M5", "ME6211C33", "Package_TO_SOT_SMD:SOT-23-5",
   {"1": "VSYS", "3": "VSYS", "2": "GND", "5": "+3V3"}, "power", lcsc="C82942")
@@ -101,23 +104,21 @@ R("R8", "100k", "VBUS", "VBUS_SENSE", "power")
 R("R9", "100k", "VBUS_SENSE", "GND", "power", note="5 V -> 2.5 V")
 
 # ---------------------------------------------------------------- MCU
-# rev 0.3 keeps rev 0.2's GPIO map exactly (the notes below describe the rev 0.2 layout that
-# chose it); only the ToF lines now end at J3 instead of U2.
-# rev 0.2: ToF, LED and IMU lines sit on the module's right edge and bottom-right corner, next to
-# the parts they drive; on the left-edge pins they crossed the whole board and blocked routing.
-# The ToF and the IMU have separate I2C buses (the S3 has two controllers): one shared bus had to
-# run from the ToF above the LEDs to the IMU below them and could not be routed past the LEDs.
-# Order along the edge follows the parts' order, so the traces fan out without crossing:
-#   LEDs (level with pins 36-38), ToF (round the LEDs' right side, up to U2), IMU (bottom corner).
-# GPIO = module pin: IO42=38 LED_R, IO41=37 LED_G, IO40=36 LED_B, IO39=35 TOF_SCL,
-# IO38=34 TOF_SDA, IO37=33 TOF_INT, IO36=32 TOF_XSHUT, IO35=31 IMU_SCL, IO48=30 IMU_SDA,
-# IO34=29 IMU_INT. IO33-37 are free on the -N8 (no PSRAM); IO39-42 are JTAG pins, unused while
-# debugging over USB. Firmware must match: src/slidepod/main.cpp, SLIDEPOD_REV 2.
+# rev 0.3 GPIO map (firmware: SLIDEPOD_REV 3). The module lies with its antenna on the front
+# edge, so its pin rows face the board's top edge (pins 31-45), back edge (pins 16-30) and
+# bottom edge (pins 3-15). J3 and the IMU sit on the back near the bottom-front corner, so the
+# ToF and IMU buses use the bottom row; the LEDs, behind the module, use the back column.
+# rev 0.2's map (ToF/LED/IMU on the top row) made both buses cross the whole board.
+# GPIO = module pin: IO1=5 TOF_SCL, IO3=7 TOF_SDA, IO4=8 TOF_INT, IO5=9 TOF_XSHUT,
+# IO6=10 IMU_SCL, IO7=11 IMU_SDA, IO8=12 IMU_INT, IO21=25 LED_R, IO18=22 LED_G, IO17=21 LED_B.
+# All of IO0-IO21 are RTC GPIOs, so the IMU interrupt (IO8) can wake the chip from deep sleep.
+# IO3 is a strapping pin (JTAG source select), read only if an eFuse asks for it; its SDA
+# pull-up holds it high, the default. Unchanged: IO2 VBAT_SENSE, IO10 VBUS_SENSE, IO0 BOOT, USB.
 esp = {"3": "+3V3", "45": "EN", "4": "BOOT",
        "6": "VBAT_SENSE", "14": "VBUS_SENSE",
-       "38": "LED_R", "37": "LED_G", "36": "LED_B",
-       "35": "TOF_SCL", "34": "TOF_SDA", "33": "TOF_INT", "32": "TOF_XSHUT",
-       "31": "IMU_SCL", "30": "IMU_SDA", "29": "IMU_INT",
+       "25": "LED_R", "22": "LED_G", "21": "LED_B",
+       "5": "TOF_SCL", "7": "TOF_SDA", "8": "TOF_INT", "9": "TOF_XSHUT",
+       "10": "IMU_SCL", "11": "IMU_SDA", "12": "IMU_INT",
        "23": "USB_DM", "24": "USB_DP", "39": "U0TXD", "40": "U0RXD"}
 for g in [1, 2] + list(range(42, 44)) + list(range(46, 66)):
     esp[str(g)] = "GND"
