@@ -155,6 +155,8 @@ P = dict(
     EAR_BAR=2.0,        # material in front of the tube tunnel
     TUNNEL_ROOF=0.5,    # material between a tunnel and its V-groove floor
     BRACE_STRAP_Y0=2.0, # brace tunnel starts this far above the pod's bottom face
+    STRAP_EDGE_MARGIN=0.5,  # strap-exit rounding runs this far past the strap's width
+    TUBE_EXIT_R=1.5,    # tube strap's exit edges (the brace strap's get a full half-round)
     # rubber band pegs (ANCHOR='bands'): over the tube and around the back of the brace
     PEG_R=2.5, PEG_L=4.0, PEG_HEAD_R=3.5, PEG_HEAD_L=1.0,
     BPEG_R=1.4, BPEG_L=3.0, BPEG_HEAD_R=2.4, BPEG_HEAD_L=0.8,
@@ -545,6 +547,30 @@ def build(p):
             bb = e.BoundBox
             return (bb.YMin > ys0 + 0.5 and bb.XLength > 1e-3) or                 (bb.XLength < 1e-6 and abs(bb.XMin) < min(-x_out, lid_out) - 0.1)
         body = round_front(body, sz0, R, horn_top - RT, in_brace_groove)
+
+    # strap bends: round the edges each strap wraps round as it leaves its tunnel, over the
+    # strap's width (+ margin) only, so no square edge bears on the strap.
+    if p['ANCHOR'] == 'velcro':
+        m = p['STRAP_EDGE_MARGIN']
+        # brace strap: the wall between the tunnel and the back face becomes a half-round at
+        # both exits. On +X that wall is the rail (mount) behind the cover's back edge, so
+        # the cut goes through both parts.
+        rb = (bt0 - sz0) / 2
+        zcb = (bt0 + sz0) / 2
+        by_a, by_b = bty0 - m, bty0 + sw + m
+        for xe, sg in ((x_out, 1), (lid_out, -1)):
+            xc = xe + sg * rb
+            cut = box(xe - sg * 1.0, xc, by_a, by_b, sz0 - 1, bt0)
+            cut = cut.cut(cyl((xc, by_a - 1, zcb), (xc, by_b + 1, zcb), rb))
+            body = body.cut(cut)
+            lid = lid.cut(cut)
+        # tube strap: its top exit edges, where it turns up over the tube
+        rt = p['TUBE_EXIT_R']
+        tz_a, tz_b = zc - sw / 2 - m, zc + sw / 2 + m
+        for sg in (-1, 1):
+            xc, yc = sg * (hx - rt), ty1 + rt
+            cut = box(xc, sg * (hx + 1), ty1, yc, tz_a, tz_b)
+            body = body.cut(cut.cut(cyl((xc, yc, tz_a - 1), (xc, yc, tz_b + 1), rt)))
 
     # --- reference bodies ------------------------------------------------------
     bzc = -(brace_r + clr)
