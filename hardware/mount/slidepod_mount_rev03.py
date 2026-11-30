@@ -1,0 +1,356 @@
+"""SlidePod rev 0.3 (long L-shape) mount generator for FreeCAD.
+
+Headless:  FreeCADCmd slidepod_mount_rev03.py
+           writes slidepod_mount_rev03.step/.stl (the mount) and
+           slidepod_mount_rev03_refs.step (tube, brace, board, battery, fin, crossbars)
+           next to this file.
+In the GUI: Macro > Macros... > this file (or exec it in the Python console). It also
+           opens a document with the mount and the reference bodies.
+
+The Fusion generator (slidepod_mount.py) still owns rev 0.1 / 0.2.
+
+Coordinate frame (mm), same as slidepod_mount.py:
+  Z = slide axis, +Z from the inner brace toward the outer slide crossbar (where the
+      ToF looks). Brace front face is z = 0.
+  Y = up, toward the upper (lead-pipe) tube. Tube centreline at x = 0, y = 0.
+  X = across the slide plane. The sensor is centred at x = 0, in line with the crossbar.
+
+Layout (see slidepod-l-shape.html, "Long L-shape"):
+  The main board lies in the slide plane (a YZ plane), components facing +X. The
+  battery sits behind it (-X), with the back-side parts between them. The tray is open
+  on the +X side: battery in first, then the board with the fin soldered to its lower
+  front corner. The fin drops into a slot in the front wall; the VL53L4CD looks through
+  a window in that wall. Sized for the shortest measured brace-to-crossbar gap at 1st
+  (45 mm, an alto): the pod is 40 mm long, so it reads ~5 mm at 1st there and ~20 mm on
+  a 60 mm gap.
+"""
+import math
+import os
+
+import FreeCAD as App
+import Part
+
+V = App.Vector
+
+P = dict(
+    TUBE_D=22.0,        # upper (lead-pipe) tube OD at the brace
+    BRACE_D=13.0,       # inner slide brace (handle) OD
+    SADDLE_CLR=0.2,     # clearance on both saddles
+    V_ANGLE=120.0,      # V-groove included angle (self-centres a range of tube sizes)
+    LINER_T=0.0,        # foam/silicone liner, so the nominal tube still sits centred
+
+    # main board, lying in the slide plane
+    BOARD_L=36.0,       # along Z
+    BOARD_H=20.0,       # along Y
+    BOARD_T=1.0,
+    BOARD_TOP_Y=-16.5,  # top edge, 5.5 mm below the tube centre
+    BOARD_FIT=0.25,
+    BACK_PARTS=2.0,     # gap between battery and board for the back-side parts (<= 1.45 mm)
+    LEDGE=1.2,          # board rests on ledges this wide around the cavity
+    MODULE_INSET=1.2,   # ESP32-S3-MINI-1 top edge below the board's top edge, clear of the lip
+
+    # battery: rectangular block, 18 x 18 cross-section (an 18650's), length set by the gap
+    BAT_T=18.0,         # along X
+    BAT_H=18.0,         # along Y
+    BAT_L=35.0,         # along Z, including the protection PCB at the lead end
+    BAT_TOP_Y=-17.0,
+    BAT_X1=1.2,         # battery's +X face (toward the board); spans x -16.8 .. 1.2
+    BAT_FIT=0.3,
+
+    # fin + sensor
+    FIN_W=10.0,         # along X
+    FIN_H=5.0,          # along Y
+    FIN_T=0.8,          # FR4 stiffener / fin board
+    FIN_FIT=0.1,
+    SENSOR_Y=-34.5,     # sensor centre; on the crossbar like rev 0.2's -30.9
+    SENSOR_W=4.4, SENSOR_HT=2.4, SENSOR_T=1.56,   # VL53L4CD
+    WINDOW_CLR=0.6,     # window margin around the sensor
+    RIB=0.8,            # wall between the battery's front end and the fin
+
+    # tray
+    WALL=1.6,           # outer walls (floor at -X, top, bottom)
+    BACK_WALL=1.2,      # wall against the brace
+    FRONT_WALL=1.2,     # in front of the fin slot
+    LIP=1.5,            # rim height above the board's front face
+
+    # board retention: fixed lip on the top wall, a flexing snap in the bottom wall
+    TOP_LIP=0.8,
+    SNAP_ZS=(30.5,),    # finger centres along Z (clear of the USB and switch cuts)
+    SNAP_W=6.0, SNAP_HOOK=0.8, SNAP_FLAT=0.4, SNAP_SLIT=0.8, SNAP_GAP=0.6,
+    SNAP_LEN=9.5,       # finger length from its root to the rim (~2 % strain at 1.6 mm)
+
+    # bottom-edge cutouts (KiCad layout TBD; these are the sketch positions)
+    USB_Z=7.5, USB_HALF=5.5,      # USB-C mouth down
+    SW_Z=19.0, SW_HALF=4.5,       # slide switch, lever down
+
+    # tube saddle along Z: runs the pod's full length (brace face to front face) unless
+    # SADDLE_L is set, in which case it ends SADDLE_FRONT_SETBACK behind the front face.
+    # It wraps the tube past the slide lock (~22 mm out on rev 0.2), so check the outer
+    # slide still closes over it at 1st.
+    SADDLE_L=None,
+    SADDLE_FRONT_SETBACK=0.0,
+    # tube strap: its tunnel sits at the front of the saddle, toward the sensor
+    TUBE_HORN_T=2.3,
+    TUBE_HORN_TOP=-4.0,
+
+    # brace saddle rail on the back
+    BRACE_RAIL_W=24.0,  # ends carry the brace strap ears (velcro) or a band peg
+    BRACE_RAIL_D=3.5,
+    # radius of the groove's turn where the brace joins the tube (on the V's apex line);
+    # bigger clears a bigger solder fillet or collar at the joint
+    CORNER_R=4.0,
+
+    # anchoring: 'velcro' (hook-and-loop straps) or 'bands' (rubber band pegs)
+    ANCHOR='velcro',
+    # velcro: the tube strap runs through a tunnel in the saddle, under the tube, and
+    # closes over the top of it. The brace strap goes round the back of the brace,
+    # forward through a slot in each end of the brace rail, and folds back on itself.
+    STRAP_W=13.0,       # slot length, fits ~12 mm hook-and-loop straps
+    STRAP_T=2.5,        # slot width (strap thickness + clearance)
+    EAR_BAR=2.0,        # material outside / around each slot
+    TUNNEL_ROOF=0.5,    # material between the tube tunnel and the V-groove floor
+    # rubber band pegs (ANCHOR='bands'): over the tube and around the back of the brace
+    PEG_R=2.5, PEG_L=4.0, PEG_HEAD_R=3.5, PEG_HEAD_L=1.0,
+    BPEG_R=1.4, BPEG_L=3.0, BPEG_HEAD_R=2.4, BPEG_HEAD_L=0.8,
+
+    # reference crossbars at 1st: shortest and longest gaps measured
+    GAPS=(45.0, 60.0),
+    CROSSBAR_D=13.0,
+)
+
+HERE = os.path.dirname(os.path.abspath(__file__)) if '__file__' in globals() else os.getcwd()
+
+
+# --- primitives ------------------------------------------------------------
+def box(x0, x1, y0, y1, z0, z1):
+    x0, x1 = sorted((x0, x1))
+    y0, y1 = sorted((y0, y1))
+    z0, z1 = sorted((z0, z1))
+    return Part.makeBox(x1 - x0, y1 - y0, z1 - z0, V(x0, y0, z0))
+
+
+def cyl(a, b, r):
+    a, b = V(*a), V(*b)
+    d = b - a
+    return Part.makeCylinder(r, d.Length, a, d)
+
+
+def prism(pts, d):
+    """Closed polygon (list of 3-tuples) extruded by vector d."""
+    w = Part.makePolygon([V(*p) for p in pts] + [V(*pts[0])])
+    return Part.Face(w).extrude(V(*d))
+
+
+def build(p):
+    a = math.radians(p['V_ANGLE'] / 2)
+    sa, ta = math.sin(a), math.tan(a)
+    tube_r, brace_r = p['TUBE_D'] / 2, p['BRACE_D'] / 2
+    lin, clr = p['LINER_T'], p['SADDLE_CLR']
+
+    # --- key levels ------------------------------------------------------
+    f = p['BOARD_FIT']
+    bat_x1 = p['BAT_X1']
+    bat_x0 = bat_x1 - p['BAT_T']
+    x_board = bat_x1 + p['BACK_PARTS']        # board back face
+    x_hook = x_board + p['BOARD_T'] + 0.1     # underside of lips / hooks
+    x_top = x_board + p['BOARD_T'] + p['LIP']  # rim (open side)
+    x_out = bat_x0 - p['BAT_FIT'] - p['WALL']  # outer floor
+
+    pz0 = p['BACK_WALL']                      # board pocket
+    pz1 = pz0 + p['BOARD_L'] + 2 * f
+    py1 = p['BOARD_TOP_Y'] + f
+    py0 = p['BOARD_TOP_Y'] - p['BOARD_H'] - f
+    oy1 = py1 + p['WALL']
+    oy0 = py0 - p['WALL']
+
+    by1 = p['BAT_TOP_Y'] + p['BAT_FIT']       # battery pocket
+    by0 = p['BAT_TOP_Y'] - p['BAT_H'] - p['BAT_FIT']
+    bz0 = pz0
+    bz1 = bz0 + p['BAT_L'] + 2 * p['BAT_FIT']
+    assert bz1 + p['RIB'] <= pz1 + 0.01, 'battery runs into the fin slot'
+
+    ff = p['FIN_FIT']
+    fz0, fz1 = pz1, pz1 + p['FIN_T'] + 2 * ff  # fin slot
+    fy0 = p['SENSOR_Y'] - p['FIN_H'] / 2 - ff
+    fy1 = p['SENSOR_Y'] + p['FIN_H'] / 2 + ff
+    fx0 = -p['FIN_W'] / 2 - ff
+    L = fz1 + p['FRONT_WALL']                 # front face of the pod
+    assert fy0 - oy0 >= 0.8, 'fin slot breaks through the bottom wall'
+
+    # --- tray --------------------------------------------------------------
+    body = box(x_out, x_top, oy0, oy1, 0, L)
+    body = body.cut(box(x_board, x_top + 1, py0, py1, pz0, pz1))               # board
+    body = body.cut(box(bat_x0 - p['BAT_FIT'], x_board + 0.01, by0, by1, bz0, bz1))  # battery
+    body = body.cut(box(bat_x1, x_board + 0.01, py0 + p['LEDGE'], py1 - p['LEDGE'],
+                        pz0 + p['LEDGE'], pz1 - p['LEDGE']))                   # back parts
+    body = body.cut(box(fx0, x_top + 1, fy0, fy1, fz0 - 0.01, fz1))            # fin slot
+    wx = p['SENSOR_W'] / 2 + p['WINDOW_CLR']
+    wy = p['SENSOR_HT'] / 2 + p['WINDOW_CLR']
+    body = body.cut(box(-wx, wx, p['SENSOR_Y'] - wy, p['SENSOR_Y'] + wy, fz1 - 0.2, L + 1))
+
+    # bottom-edge cutouts: USB-C plug and switch lever
+    body = body.cut(box(x_board - 1.5, x_top + 1, oy0 - 1, py0 + 0.01,
+                        p['USB_Z'] - p['USB_HALF'], p['USB_Z'] + p['USB_HALF']))
+    body = body.cut(box(x_board, x_top + 1, oy0 - 1, py0 + 0.01,
+                        p['SW_Z'] - p['SW_HALF'], p['SW_Z'] + p['SW_HALF']))
+
+    # --- board retention -----------------------------------------------------
+    body = body.fuse(box(x_hook, x_top, py1 - p['TOP_LIP'], py1 + 0.01, pz0 + 1.0, pz1 - 1.0))
+    n = 2 ** -0.5
+    hw, s = p['SNAP_W'] / 2, p['SNAP_SLIT']
+    root = x_top - p['SNAP_LEN']
+    for c in p['SNAP_ZS']:
+        for sz in (c - hw - s, c + hw):                                        # side slits
+            body = body.cut(box(root, x_top + 1, oy0 - 1, py0 + p['SNAP_GAP'], sz, sz + s))
+        body = body.cut(box(root, x_board + 0.01, py0 - 0.01, py0 + p['SNAP_GAP'],
+                            c - hw - s, c + hw + s))                           # free it
+        body = body.fuse(box(x_hook, x_top, py0 - 0.01, py0 + p['SNAP_HOOK'], c - hw, c + hw))
+        # 45 deg lead-in: remove everything past the plane (x - qx) + (y - qy) = 0
+        qx, qy = x_hook + p['SNAP_FLAT'], py0 + p['SNAP_HOOK']
+        k, h = 5.0, 6.0
+        pts = [(qx - k, qy + k, c - hw - 0.01), (qx + k, qy - k, c - hw - 0.01),
+               (qx + k + h * n, qy - k + h * n, c - hw - 0.01),
+               (qx - k + h * n, qy + k + h * n, c - hw - 0.01)]
+        body = body.cut(prism(pts, (0, 0, p['SNAP_W'] + 0.02)))
+
+    # --- saddles: one block, one groove ------------------------------------------
+    # The tube and the brace each sit in a V-groove. Where the brace joins the tube the
+    # two grooves are one: the brace groove runs up the back, turns forward on a radius
+    # (CORNER_R, on the groove's apex line) and carries on along the tube. The block
+    # around it is solid from the brace rail to the front of the tube saddle.
+    hx = tube_r + clr + p['TUBE_HORN_T']
+    rw = p['BRACE_RAIL_W'] / 2
+    tube_apex = -(tube_r + lin) / sa                       # y of the tube groove's apex
+    brace_apex = -(brace_r + clr) + (brace_r + lin) / sa   # z of the brace groove's apex
+    flat_d = min(-(tube_r + clr + lin) - tube_apex, brace_apex)   # floor relief, both
+    tube_flat = tube_apex + flat_d
+    horn_top = min(p['TUBE_HORN_TOP'], tube_apex + (hx - 1.0) / ta)
+    sz1 = L - p['SADDLE_FRONT_SETBACK']
+    full = p['SADDLE_L'] is None
+    sz0 = -p['BRACE_RAIL_D'] if full else sz1 - p['SADDLE_L']
+    body = body.fuse(box(-hx, hx, oy1 - 0.5, horn_top, sz0, sz1))
+    body = body.fuse(box(-rw, rw, oy0, horn_top if full else oy1, -p['BRACE_RAIL_D'], 0.01))
+
+    Ra = p['CORNER_R']
+    ya, za = tube_apex, brace_apex
+    p0, p1 = V(0, oy0 - 5, za), V(0, ya - Ra, za)
+    p2, p3 = V(0, ya, za + Ra), V(0, ya, L + 20)
+    k = Ra * (1 - 2 ** -0.5)
+    pm = V(0, ya - k, za + k)                              # arc midpoint
+    path = Part.Wire([Part.LineSegment(p0, p1).toShape(), Part.Arc(p1, pm, p2).toShape(),
+                      Part.LineSegment(p2, p3).toShape()])
+    D = 40.0                                               # wedge depth from the apex
+    prof = Part.makePolygon([V(-flat_d * ta, p0.y, za - flat_d), V(flat_d * ta, p0.y, za - flat_d),
+                             V(D * ta, p0.y, za - D), V(-D * ta, p0.y, za - D),
+                             V(-flat_d * ta, p0.y, za - flat_d)])
+    groove = path.makePipeShell([prof], True, False)
+    body = body.cut(groove)
+
+    # --- anchoring -------------------------------------------------------------
+    st, sw, eb = p['STRAP_T'], p['STRAP_W'], p['EAR_BAR']
+    if p['ANCHOR'] == 'velcro':
+        # tube strap tunnel across the saddle, just under the V floor
+        ty1 = tube_flat - p['TUNNEL_ROOF']
+        zc = sz1 - eb - sw / 2
+        assert zc - sw / 2 - eb >= sz0 - 0.01, 'saddle too short for the strap'
+        assert ty1 - st > oy1 - 0.5, 'tunnel breaks into the tray'
+        body = body.cut(box(-hx - 1, hx + 1, ty1 - st, ty1, zc - sw / 2, zc + sw / 2))
+        # brace strap ears on both ends of the rail, slots running front to back (Z)
+        ey1 = oy0 + sw + 2 * eb
+        sx_neg = x_out - st                     # -X slot just outboard of the tray floor
+        sx_pos = max(rw, x_top + 6.0)           # +X slot clear of the board's open face
+        for xa, xb, sa_ in ((sx_neg - eb, -rw + 0.01, sx_neg),
+                            (rw - 0.01, sx_pos + st + eb, sx_pos)):
+            body = body.fuse(box(xa, xb, oy0, ey1, -p['BRACE_RAIL_D'], 0.01))
+            body = body.cut(box(sa_, sa_ + st, oy0 + eb, oy0 + eb + sw,
+                                -p['BRACE_RAIL_D'] - 1, 0.0))
+    pz = sz1 - p['PEG_HEAD_R']
+    py = (oy1 + horn_top) / 2
+    for sg in ((1, -1) if p['ANCHOR'] == 'bands' else ()):
+        x0 = sg * hx
+        x1 = x0 + sg * p['PEG_L']
+        body = body.fuse(cyl((x0 - sg * 0.5, py, pz), (x1, py, pz), p['PEG_R']))
+        body = body.fuse(cyl((x1, py, pz), (x1 + sg * p['PEG_HEAD_L'], py, pz), p['PEG_HEAD_R']))
+        # brace pegs: +X on the rail's end face (the rail reaches past the open side);
+        # -X on the tray floor near the back, since the rail ends inside the floor's width
+        byy = oy0 + p['BPEG_HEAD_R'] + 0.5
+        if sg > 0:
+            bz, x0 = -p['BRACE_RAIL_D'] / 2, rw
+        else:
+            bz, x0 = p['BPEG_HEAD_R'] + 0.3, x_out
+        x1 = x0 + sg * p['BPEG_L']
+        body = body.fuse(cyl((x0 - sg * 0.5, byy, bz), (x1, byy, bz), p['BPEG_R']))
+        body = body.fuse(cyl((x1, byy, bz), (x1 + sg * p['BPEG_HEAD_L'], byy, bz), p['BPEG_HEAD_R']))
+
+    body = body.removeSplitter()
+
+    # --- reference bodies ------------------------------------------------------
+    bzc = -(brace_r + clr)
+    board_z0 = pz0 + f
+    sens_z0 = fz0 + ff + p['FIN_T']
+    refs = {
+        'tube': cyl((0, 0, -15), (0, 0, 70), tube_r),
+        'brace': cyl((0, oy0 - 15, bzc), (0, 0, bzc), brace_r),
+        'board': box(x_board, x_board + p['BOARD_T'], p['BOARD_TOP_Y'] - p['BOARD_H'],
+                     p['BOARD_TOP_Y'], board_z0, board_z0 + p['BOARD_L']),
+        'module': box(x_board + p['BOARD_T'], x_board + p['BOARD_T'] + 2.4,
+                      p['BOARD_TOP_Y'] - p['MODULE_INSET'] - 15.4,
+                      p['BOARD_TOP_Y'] - p['MODULE_INSET'],
+                      board_z0 + p['BOARD_L'] - 20.5, board_z0 + p['BOARD_L']),
+        'battery': box(bat_x0, bat_x1, p['BAT_TOP_Y'] - p['BAT_H'], p['BAT_TOP_Y'],
+                       bz0 + p['BAT_FIT'], bz0 + p['BAT_FIT'] + p['BAT_L']),
+        'fin': box(-p['FIN_W'] / 2, p['FIN_W'] / 2, p['SENSOR_Y'] - p['FIN_H'] / 2,
+                   p['SENSOR_Y'] + p['FIN_H'] / 2, fz0 + ff, fz0 + ff + p['FIN_T']),
+        'sensor': box(-p['SENSOR_W'] / 2, p['SENSOR_W'] / 2,
+                      p['SENSOR_Y'] - p['SENSOR_HT'] / 2, p['SENSOR_Y'] + p['SENSOR_HT'] / 2,
+                      sens_z0, sens_z0 + p['SENSOR_T']),
+    }
+    cr = p['CROSSBAR_D'] / 2
+    for g in p['GAPS']:
+        refs['crossbar %g' % g] = cyl((0, oy0 - 15, g + cr), (0, -12, g + cr), cr)
+
+    info = dict(
+        L=L, x_out=x_out, x_top=x_top, oy0=oy0, oy1=oy1, sensor_face=sens_z0 + p['SENSOR_T'],
+        horn_top=horn_top, saddle=(sz0, sz1), tube_apex=tube_apex, brace_apex=brace_apex,
+        width=hx * 2 if hx * 2 > x_top - x_out else x_top - x_out,
+    )
+    return body, refs, info
+
+
+def main():
+    body, refs, info = build(P)
+    bb = body.BoundBox
+    print('mount bbox mm: (%.1f, %.1f, %.1f) - (%.1f, %.1f, %.1f), volume %.0f mm3, valid %s'
+          % (bb.XMin, bb.YMin, bb.ZMin, bb.XMax, bb.YMax, bb.ZMax, body.Volume, body.isValid()))
+    print('tray x %.1f..%.1f (%.1f wide), y %.1f..%.1f, length %.1f; sensor face z=%.2f'
+          % (info['x_out'], info['x_top'], info['x_top'] - info['x_out'], info['oy0'],
+             info['oy1'], info['L'], info['sensor_face']))
+    print('tube saddle z %.1f..%.1f' % info['saddle'])
+    for g in P['GAPS']:
+        print('  gap %.0f mm at 1st -> reads %.1f mm' % (g, g - info['sensor_face']))
+    for name, r in refs.items():
+        if name in ('board', 'battery', 'fin', 'sensor', 'module', 'tube', 'brace'):
+            hit = body.common(r).Volume
+            if hit > 0.01:
+                print('  WARNING: %s overlaps the mount by %.2f mm3' % (name, hit))
+
+    out = os.path.join(HERE, 'slidepod_mount_rev03')
+    body.exportStep(out + '.step')
+    mesh = __import__('MeshPart').meshFromShape(Shape=body, LinearDeflection=0.02,
+                                               AngularDeflection=0.2)
+    mesh.write(out + '.stl')
+    Part.makeCompound(list(refs.values())).exportStep(out + '_refs.step')
+    print('wrote %s.step, .stl, _refs.step' % out)
+
+    if App.GuiUp:
+        doc = App.newDocument('SlidePod_rev03')
+        Part.show(body, 'Mount')
+        for name, r in refs.items():
+            o = Part.show(r, 'REF_' + name.replace(' ', '_'))
+            o.ViewObject.Transparency = 65
+        doc.recompute()
+    return body, refs, info
+
+
+if not globals().get('NO_MAIN'):   # set NO_MAIN to import build() without exporting
+    main()

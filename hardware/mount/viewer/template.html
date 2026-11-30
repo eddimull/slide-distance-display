@@ -1,0 +1,244 @@
+<title>SlidePod Rev 0.3 Mount</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: the model owns the top of the page like a drawing on a bench; views and part toggles sit right under it, dimensions below. */
+:root {
+  --bg: #f3f5f4;
+  --panel: #ffffff;
+  --fg: #1b2220;
+  --muted: #5a6561;
+  --line: #c9d0cd;
+  --accent: #0e7566;
+  --brass: #b98f35;
+  --stage: #e7ecea;
+  --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #111615; --panel: #171d1c; --fg: #e3e8e6; --muted: #9aa5a1; --line: #33403c;
+    --accent: #3fc4ae; --brass: #cfa850; --stage: #1a2120; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #111615; --panel: #171d1c; --fg: #e3e8e6; --muted: #9aa5a1; --line: #33403c;
+  --accent: #3fc4ae; --brass: #cfa850; --stage: #1a2120; color-scheme: dark;
+}
+body { background: var(--bg); color: var(--fg); font-family: var(--sans); font-size: 15px; line-height: 1.5; }
+.wrap {
+  max-width: 980px; margin: 0 auto; display: grid; gap: 16px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 24px 48px;
+}
+header { display: grid; gap: 6px; }
+.eyebrow { font-family: var(--mono); font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+h1 { margin: 0; font-size: 1.6rem; font-weight: 600; text-wrap: balance; }
+.lead { margin: 0; color: var(--muted); max-width: 65ch; }
+.stage { position: relative; background: var(--stage); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; height: min(68vh, 620px); min-height: 320px; touch-action: none; }
+.stage canvas { display: block; width: 100%; height: 100%; }
+.hint { position: absolute; left: 10px; bottom: 8px; font-size: 0.75rem; color: var(--muted); pointer-events: none; }
+.axes { position: absolute; right: 10px; bottom: 8px; font-family: var(--mono); font-size: 0.72rem; color: var(--muted); pointer-events: none; text-align: right; }
+.bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.bar .lbl { font-size: 0.8rem; color: var(--muted); min-width: 3.5em; }
+button.chip {
+  font: inherit; font-size: 0.88rem; padding: 6px 12px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--panel); color: var(--fg);
+}
+button.chip[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--panel)); }
+button.chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: 0; }
+.dims { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.dims td { padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.dims td.v { font-family: var(--mono); white-space: nowrap; text-align: right; }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+.cols > div { min-width: 0; }
+h2 { font-size: 1rem; margin: 0 0 6px; font-weight: 600; }
+.note { font-size: 0.85rem; color: var(--muted); margin: 6px 0 0; max-width: 70ch; }
+.err { padding: 16px; color: var(--muted); }
+</style>
+
+<div class="wrap">
+<header>
+  <div class="eyebrow">SlidePod · rev 0.3 · long L-shape</div>
+  <h1>SlidePod Rev 0.3 Mount</h1>
+  <p class="lead">The FreeCAD-generated mount with the board, battery and fin in place, on the inner tube and brace. Crossbars are shown at 1st for the shortest and longest gaps measured. Drag to orbit, pinch or scroll to zoom.</p>
+</header>
+
+<div class="stage" id="stage">
+  <div class="hint" id="hint">Drag to orbit · two fingers to pan</div>
+  <div class="axes">Z along the slide → crossbar<br>Y up to the tube · X across</div>
+</div>
+
+<div class="bar" role="group" aria-label="Views">
+  <span class="lbl">View</span>
+  <button class="chip" id="v-iso" data-view="iso">Open side</button>
+  <button class="chip" id="v-back" data-view="back">Back wall side</button>
+  <button class="chip" id="v-side" data-view="side">Side</button>
+  <button class="chip" id="v-end" data-view="end">From crossbar</button>
+  <button class="chip" id="v-top" data-view="top">Below</button>
+</div>
+<div class="bar" role="group" aria-label="Parts">
+  <span class="lbl">Show</span>
+  <button class="chip" id="t-mount" data-group="mount" aria-pressed="true"><span class="sw" style="background:#c9cfcc"></span>Mount</button>
+  <button class="chip" id="t-ghost" data-ghost aria-pressed="false">See-through mount</button>
+  <button class="chip" id="t-elec" data-group="elec" aria-pressed="true"><span class="sw" style="background:#1b8f74"></span>Board, module, fin</button>
+  <button class="chip" id="t-bat" data-group="battery" aria-pressed="true"><span class="sw" style="background:#4d5fb8"></span>Battery</button>
+  <button class="chip" id="t-horn" data-group="horn" aria-pressed="true"><span class="sw" style="background:#c29a45"></span>Tube, brace, crossbars</button>
+</div>
+
+<div class="cols">
+  <div>
+    <h2>Key dimensions</h2>
+    <table class="dims"><tbody id="dims"></tbody></table>
+  </div>
+  <div>
+    <h2>Fit</h2>
+    <table class="dims"><tbody id="fit"></tbody></table>
+    <p class="note">The saddle wraps the tube along the pod's full length, past the slide lock. On each horn, check that the outer slide's end at 1st stops short of the pod's front face.</p>
+  </div>
+</div>
+</div>
+
+<script type="application/json" id="models">__MODELS__</script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+(function () {
+  const stage = document.getElementById('stage');
+  if (!window.THREE || !THREE.OrbitControls) {
+    stage.innerHTML = '<div class="err">The 3D viewer could not load three.js. Reload the page to try again.</div>';
+    return;
+  }
+  const data = JSON.parse(document.getElementById('models').textContent);
+  const info = data.info;
+  const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  stage.prepend(renderer.domElement);
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(30, 1, 1, 2000);
+  const controls = new THREE.OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.12;
+
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x445055, 0.75));
+  const key = new THREE.DirectionalLight(0xffffff, 0.75);
+  key.position.set(60, 90, 70);
+  scene.add(key);
+  const fill = new THREE.DirectionalLight(0xffffff, 0.3);
+  fill.position.set(-70, -30, -50);
+  scene.add(fill);
+
+  const groups = { mount: [], elec: [], battery: [], horn: [] };
+  const groupOf = { mount: 'mount', board: 'elec', module: 'elec', fin: 'elec', sensor: 'elec', battery: 'battery' };
+  const colorOf = { mount: 0xc9cfcc, board: 0x1b8f74, module: 0xb8bcc2, fin: 0x1b8f74, sensor: 0x151515, battery: 0x4d5fb8 };
+
+  let mountMat, mountEdges;
+  for (const [name, m] of Object.entries(data.parts)) {
+    let g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(m.p, 3));
+    g.setIndex(m.i);
+    const grp = groupOf[name] || 'horn';
+    const isHorn = grp === 'horn';
+    const flat = g.toNonIndexed();
+    flat.computeVertexNormals();
+    const mat = new THREE.MeshStandardMaterial({
+      color: isHorn ? 0xc29a45 : colorOf[name], metalness: isHorn ? 0.3 : 0.0,
+      roughness: isHorn ? 0.45 : 0.75, flatShading: !name.startsWith('crossbar') && name !== 'tube' && name !== 'brace',
+      transparent: isHorn, opacity: isHorn ? 0.35 : 1, side: THREE.DoubleSide, depthWrite: !isHorn,
+    });
+    const mesh = new THREE.Mesh(name.startsWith('crossbar') || name === 'tube' || name === 'brace' ? (function () { g.computeVertexNormals(); return g; })() : flat, mat);
+    mesh.renderOrder = isHorn ? 2 : 1;
+    scene.add(mesh);
+    groups[grp].push(mesh);
+    if (name === 'mount') {
+      mountMat = mat;
+      mountEdges = new THREE.LineSegments(new THREE.EdgesGeometry(g, 25),
+        new THREE.LineBasicMaterial({ color: 0x55605c, transparent: true, opacity: 0.55 }));
+      scene.add(mountEdges);
+      groups.mount.push(mountEdges);
+    }
+  }
+
+  const target = new THREE.Vector3(-2, -22, 18);
+  controls.target.copy(target);
+  const VIEWS = {
+    iso: [new THREE.Vector3(95, 55, 110), new THREE.Vector3(0, 1, 0)],
+    back: [new THREE.Vector3(-110, 50, -70), new THREE.Vector3(0, 1, 0)],
+    side: [new THREE.Vector3(170, 0, 0), new THREE.Vector3(0, 1, 0)],
+    end: [new THREE.Vector3(0, 0, 170), new THREE.Vector3(0, 1, 0)],
+    top: [new THREE.Vector3(0, -170, 0.01), new THREE.Vector3(0, 0, 1)],
+  };
+  function setView(name) {
+    const [off, up] = VIEWS[name];
+    camera.up.copy(up);
+    camera.position.copy(target).add(off);
+    controls.target.copy(target);
+    controls.update();
+    document.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === name)));
+  }
+
+  function themeBg() {
+    const c = new THREE.Color(css('--stage') || '#e7ecea');
+    scene.background = c;
+    const dark = c.getHSL({}).l < 0.4;
+    if (mountEdges) mountEdges.material.color.set(dark ? 0x9fb0aa : 0x55605c);
+  }
+  themeBg();
+  try {
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', themeBg);
+    new MutationObserver(themeBg).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  } catch (e) {}
+
+  function resize() {
+    const w = stage.clientWidth, h = stage.clientHeight;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.fov = w < 560 ? 40 : 30;
+    camera.updateProjectionMatrix();
+  }
+  new ResizeObserver(resize).observe(stage);
+  resize();
+  setView('iso');
+
+  document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => setView(b.dataset.view)));
+  document.querySelectorAll('[data-group]').forEach(b => b.addEventListener('click', () => {
+    const on = b.getAttribute('aria-pressed') !== 'true';
+    b.setAttribute('aria-pressed', String(on));
+    groups[b.dataset.group].forEach(m => { m.visible = on; });
+  }));
+  const ghost = document.getElementById('t-ghost');
+  ghost.addEventListener('click', () => {
+    const on = ghost.getAttribute('aria-pressed') !== 'true';
+    ghost.setAttribute('aria-pressed', String(on));
+    mountMat.transparent = on;
+    mountMat.opacity = on ? 0.28 : 1;
+    mountMat.depthWrite = !on;
+    mountMat.needsUpdate = true;
+  });
+
+  (function loop() {
+    controls.update();
+    renderer.render(scene, camera);
+    requestAnimationFrame(loop);
+  })();
+
+  // dimension tables from the generator's numbers
+  const f1 = v => v.toFixed(1) + ' mm';
+  const rows = [
+    ['Length, brace face to front face', f1(info.L)],
+    ['Tray width across the slide (back wall to rim)', f1(info.x_top - info.x_out)],
+    ['Bottom edge below the tube centre', f1(-info.oy0)],
+    ['Top of tray below the tube centre', f1(-info.oy1)],
+    ['Tube saddle along the slide', info.saddle[0].toFixed(1) + '–' + info.saddle[1].toFixed(1) + ' mm'],
+    ['Battery pocket (block)', '18 × 18 × 35 mm'],
+  ];
+  document.getElementById('dims').innerHTML = rows.map(r => '<tr><td>' + r[0] + '</td><td class="v">' + r[1] + '</td></tr>').join('');
+  const fit = info.gaps.map(g => ['Reading at 1st on a ' + g + ' mm gap', (g - info.sensor_face).toFixed(1) + ' mm']);
+  fit.push(['Sensor face from the brace', f1(info.sensor_face)]);
+  document.getElementById('fit').innerHTML = fit.map(r => '<tr><td>' + r[0] + '</td><td class="v">' + r[1] + '</td></tr>').join('');
+})();
+</script>
