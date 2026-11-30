@@ -2,7 +2,7 @@
 	(version "E")
 	(design
 		(source "/work/rev03/fin/slidepod-fin.kicad_sch")
-		(date "2026-11-30T01:37:11")
+		(date "2026-11-30T12:27:36")
 		(tool "Eeschema 10.0.8")
 		(sheet
 			(number "1")
@@ -87,7 +87,7 @@
 			)
 			(property
 				(name "Sheetname")
-				(value "Root")
+				(value "slidepod-fin")
 			)
 			(property
 				(name "Sheetfile")
@@ -147,7 +147,7 @@
 			)
 			(property
 				(name "Sheetname")
-				(value "Root")
+				(value "slidepod-fin")
 			)
 			(property
 				(name "Sheetfile")
@@ -213,7 +213,7 @@
 			)
 			(property
 				(name "Sheetname")
-				(value "Root")
+				(value "slidepod-fin")
 			)
 			(property
 				(name "Sheetfile")
@@ -273,11 +273,14 @@
 			)
 			(property
 				(name "Sheetname")
-				(value "Root")
+				(value "slidepod-fin")
 			)
 			(property
 				(name "Sheetfile")
 				(value "slidepod-fin.kicad_sch")
+			)
+			(property
+				(name "exclude_from_bom")
 			)
 			(property
 				(name "ki_keywords")
@@ -357,7 +360,7 @@
 			)
 			(property
 				(name "Sheetname")
-				(value "Root")
+				(value "slidepod-fin")
 			)
 			(property
 				(name "Sheetfile")
@@ -624,7 +627,7 @@
 		(net
 			(code "1")
 			(name "+3V3")
-			(class "Default")
+			(class "Power")
 			(node
 				(ref "C1")
 				(pin "1")
@@ -668,7 +671,7 @@
 		(net
 			(code "2")
 			(name "GND")
-			(class "Default")
+			(class "GND,Power")
 			(node
 				(ref "C1")
 				(pin "2")

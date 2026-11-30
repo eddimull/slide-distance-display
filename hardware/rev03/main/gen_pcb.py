@@ -57,7 +57,9 @@ ANCHORS = {
 BACK_ANCHORS = {
     # Fin connector: mouth toward the front edge, its front face on the antenna keep-out line;
     # the flex runs forward from it in the 2 mm gap, over the antenna corner, to the fin.
-    "J3": (ANT_X + 1.95, H - 1.2 - 3.4, "-x"),
+    # y = 11.95 puts the tail level with the fin's top tab (mount y -28.45), so it needs
+    # one fold and no jog (rev03/fin/gen_pcb.py).
+    "J3": (ANT_X + 1.95, 11.95, "-x"),
     # Battery pads at the back edge, long side along y; the cell's leads leave its back end.
     "BT1": (W - 2.35, 4.0, 0),
     "BT2": (W - 2.35, 8.4, 0),
@@ -75,7 +77,7 @@ TARGETS = {
     # module decoupling at its 3V3 pin (bottom row, x 8.15)
     "C6": ("pad", "U1", "3"), "C7": ("pad", "U1", "3"), "C8": ("pad", "U1", "3"),
     # IMU under the module's bottom row, by its pins (IO6-8, x 14-16)
-    "U7": (15.5, 12.0),
+    "U7": (15.5, 14.0),
     "C17": ("pad", "U7", "8"), "C18": ("pad", "U7", "5"),
     # ToF pull-ups between J3 and the module's ToF pins (IO1-5, x 10-13)
     "R15": (11.0, 13.5), "R16": (11.0, 12.5), "R17": (12.0, 13.5), "R18": (12.0, 12.5),
@@ -85,7 +87,7 @@ TARGETS = {
     # battery-sense divider at IO2 (bottom row, x 10.7)
     "R6": ("pad", "R7", "1"),
     # test pads by the top row: EN, BOOT recovery pads and UART
-    "TP8": (7.0, 3.5), "TP4": (7.0, 6.0), "TP9": (7.0, 8.5),
+    "TP8": (7.0, 3.5), "TP4": (7.0, 6.0), "TP9": (9.5, 6.0),
     "TP6": (11.5, 6.0), "TP7": (13.5, 6.0),
     "TP1": (15.5, 4.0), "TP2": (17.5, 4.0), "TP3": (19.5, 3.0),
 }

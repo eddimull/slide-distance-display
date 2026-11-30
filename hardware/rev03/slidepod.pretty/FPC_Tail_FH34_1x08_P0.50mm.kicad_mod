@@ -1,7 +1,7 @@
 (footprint "FPC_Tail_FH34_1x08_P0.50mm" (version 20240108) (generator "slidepod") (layer "F.Cu")
   (descr "Exposed contacts at the end of a flex tail for a Hirose FH34SRJ 8-way connector: 4.5 mm wide, 0.3 mm contacts on 0.5 mm pitch, 0.3 mm thick with stiffener. Tail end at y = 0, flex toward +y.")
   (tags "FPC tail gold fingers FH34")
-  (attr smd exclude_from_pos_files exclude_from_bom)
+  (attr smd exclude_from_pos_files exclude_from_bom allow_soldermask_bridges)
   (property "Reference" "REF**" (at 0 4.0 0) (layer "F.Fab") (effects (font (size 0.8 0.8) (thickness 0.12))))
   (property "Value" "FPC_Tail_FH34_1x08_P0.50mm" (at 0 5.0 0) (layer "F.Fab") (effects (font (size 0.8 0.8) (thickness 0.12))))
   (pad "1" smd rect (at 1.75 0.95) (size 0.3 1.5) (layers "F.Cu" "F.Mask"))

@@ -140,9 +140,9 @@
       },
       "rules": {
         "max_error": 0.005,
-        "min_clearance": 0.127,
+        "min_clearance": 0.15,
         "min_connection": 0.0,
-        "min_copper_edge_clearance": 0.3,
+        "min_copper_edge_clearance": 0.25,
         "min_groove_width": 0.0,
         "min_hole_clearance": 0.25,
         "min_hole_to_hole": 0.25,
@@ -153,7 +153,7 @@
         "min_text_height": 0.8,
         "min_text_thickness": 0.08,
         "min_through_hole_diameter": 0.2,
-        "min_track_width": 0.127,
+        "min_track_width": 0.1,
         "min_via_annular_width": 0.1,
         "min_via_diameter": 0.45,
         "solder_mask_to_copper_clearance": 0.0,
@@ -492,7 +492,7 @@
     "pinned_symbol_libs": []
   },
   "meta": {
-    "filename": "slidepod.kicad_pro",
+    "filename": "slidepod-fin.kicad_pro",
     "version": 3
   },
   "net_settings": {
@@ -634,8 +634,8 @@
     "legacy_lib_list": [],
     "top_level_sheets": [
       {
-        "filename": "slidepod.kicad_sch",
-        "name": "slidepod",
+        "filename": "slidepod-fin.kicad_sch",
+        "name": "slidepod-fin",
         "uuid": "00000000-0000-0000-0000-000000000000"
       }
     ]

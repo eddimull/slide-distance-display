@@ -1,0 +1,5 @@
+(version 1)
+# The tail's contacts start 0.2 mm from its end, per Hirose's FH34 FPC drawing.
+(rule "tail contacts at the edge"
+  (condition "A.memberOfFootprint('J1')")
+  (constraint edge_clearance (min 0.15mm)))

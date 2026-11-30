@@ -42,6 +42,7 @@ P("C3", "Device:C", "100n", C0402, {"1": "+3V3", "2": "GND"}, "tof", lcsc="C1525
 P("J1", "Connector_Generic:Conn_01x08", "FPC tail", "SlidePod:FPC_Tail_FH34_1x08_P0.50mm",
   {"1": "GND", "2": "TOF_SCL", "3": "TOF_XSHUT", "4": "+3V3", "5": "+3V3", "6": "TOF_INT",
    "7": "TOF_SDA", "8": "GND"}, "tail", note="flex contacts, not a part")
+PARTS[-1].no_bom = True   # test points, solder pads and these contacts stay out of the BOM
 
 PWR_FLAGS = ["GND", "+3V3"]
 
