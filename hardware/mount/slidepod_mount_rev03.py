@@ -21,9 +21,10 @@ Layout (see slidepod-l-shape.html, "Long L-shape"):
   on the +X side: battery in first, then the board, its J3 already holding the fin's flex
   tail. The fin drops into a slot in the front wall; the VL53L4CD looks through a window
   in that wall. The tail folds back from the fin's top tab at x = 2.7, through a notch in
-  the front ledge, into the gap between board and battery (rev03/fin/gen_pcb.py). Sized for the shortest measured brace-to-crossbar gap at 1st
-  (45 mm, an alto): the pod is 40 mm long, so it reads ~5 mm at 1st there and ~20 mm on
-  a 60 mm gap.
+  the front ledge, into the gap between board and battery (rev03/fin/gen_pcb.py).
+  A cover snaps over the open side. Sized for the shortest measured brace-to-crossbar
+  gap at 1st (45 mm, an alto): the pod is 42.5 mm long (2.6 mm of it for the brace
+  strap tunnel), so it reads ~2 mm at 1st there and ~17 mm on a 60 mm gap.
 """
 import math
 import os
@@ -82,7 +83,9 @@ P = dict(
 
     # tray
     WALL=1.6,           # outer walls (floor at -X, top, bottom)
-    BACK_WALL=1.2,      # wall against the brace
+    BACK_WALL=3.8,      # behind the pockets: holds the brace strap tunnel (0.5 roof from the
+                        # brace groove, 2.5 tunnel, 0.8 to the pockets). Was 1.2 with strap
+                        # ears; the z positions below are given for 1.2 and shifted with it.
     FRONT_WALL=1.2,     # in front of the fin slot
     LIP=1.5,            # rim height above the board's front face
 
@@ -123,7 +126,7 @@ P = dict(
     TUBE_HORN_TOP=-4.0,
 
     # brace saddle rail on the back
-    BRACE_RAIL_W=24.0,  # ends carry the brace strap ears (velcro) or a band peg
+    BRACE_RAIL_W=24.0,  # ends carry a band peg (ANCHOR='bands')
     BRACE_RAIL_D=3.5,
     # radius of the groove's turn where the brace joins the tube (on the V's apex line);
     # bigger clears a bigger solder fillet or collar at the joint
@@ -131,13 +134,15 @@ P = dict(
 
     # anchoring: 'velcro' (hook-and-loop straps) or 'bands' (rubber band pegs)
     ANCHOR='velcro',
-    # velcro: the tube strap runs through a tunnel in the saddle, under the tube, and
-    # closes over the top of it. The brace strap goes round the back of the brace,
-    # forward through a slot in each end of the brace rail, and folds back on itself.
-    STRAP_W=13.0,       # slot length, fits ~12 mm hook-and-loop straps
-    STRAP_T=2.5,        # slot width (strap thickness + clearance)
-    EAR_BAR=2.0,        # material outside / around each slot
-    TUNNEL_ROOF=0.5,    # material between the tube tunnel and the V-groove floor
+    # velcro: each strap runs through a tunnel straight across the pod, just inside its
+    # V-groove floor, and closes round the far side of its tube: the tube strap over the
+    # top of the tube, the brace strap round the back of the brace. The brace tunnel also
+    # passes through the cover, so the strap holds the cover on.
+    STRAP_W=13.0,       # tunnel width, fits ~12 mm hook-and-loop straps
+    STRAP_T=2.5,        # tunnel height (strap thickness + clearance)
+    EAR_BAR=2.0,        # material in front of the tube tunnel
+    TUNNEL_ROOF=0.5,    # material between a tunnel and its V-groove floor
+    BRACE_STRAP_Y0=2.0, # brace tunnel starts this far above the pod's bottom face
     # rubber band pegs (ANCHOR='bands'): over the tube and around the back of the brace
     PEG_R=2.5, PEG_L=4.0, PEG_HEAD_R=3.5, PEG_HEAD_L=1.0,
     BPEG_R=1.4, BPEG_L=3.0, BPEG_HEAD_R=2.4, BPEG_HEAD_L=0.8,
@@ -193,6 +198,14 @@ def prism(pts, d):
 
 
 def build(p):
+    p = dict(p)
+    dz = p['BACK_WALL'] - 1.2      # z values in P are given for a 1.2 mm back wall
+    for k in ('USB_Z', 'SW_Z', 'TAIL_END_Z'):
+        p[k] += dz
+    p['SNAP_ZS'] = tuple(z + dz for z in p['SNAP_ZS'])
+    p['LEDS'] = tuple(z + dz for z in p['LEDS'])
+    p['TONGUE'] = tuple(z + dz for z in p['TONGUE'])
+    p['LATCHES'] = tuple((z + dz, w) for z, w in p['LATCHES'])
     a = math.radians(p['V_ANGLE'] / 2)
     sa, ta = math.sin(a), math.tan(a)
     tube_r, brace_r = p['TUBE_D'] / 2, p['BRACE_D'] / 2
@@ -321,16 +334,13 @@ def build(p):
         assert zc - sw / 2 - eb >= sz0 - 0.01, 'saddle too short for the strap'
         assert ty1 - st > oy1 - 0.5, 'tunnel breaks into the tray'
         body = body.cut(box(-hx - 1, hx + 1, ty1 - st, ty1, zc - sw / 2, zc + sw / 2))
-        # brace strap ears on both ends of the rail, slots running front to back (Z)
-        ey1 = oy0 + sw + 2 * eb
-        sx_neg = x_out - st                     # -X slot just outboard of the tray floor
-        sx_pos = max(rw, x_top + 6.0, -x_out)   # +X slot clear of the open face; mirrors
-        #                                         the -X slot, so the ears are symmetric
-        for xa, xb, sa_ in ((sx_neg - eb, -rw + 0.01, sx_neg),
-                            (rw - 0.01, sx_pos + st + eb, sx_pos)):
-            body = body.fuse(box(xa, xb, oy0, ey1, -p['BRACE_RAIL_D'], 0.01))
-            body = body.cut(box(sa_, sa_ + st, oy0 + eb, oy0 + eb + sw,
-                                -p['BRACE_RAIL_D'] - 1, 0.0))
+        # brace strap tunnel across the back wall, just in front of the brace V floor
+        bt0 = za - flat_d + p['TUNNEL_ROOF']
+        bty0 = oy0 + p['BRACE_STRAP_Y0']
+        assert bt0 + st + 0.8 <= pz0 + 0.01, 'back wall too thin for the brace tunnel'
+        assert bty0 + sw <= oy1 - 0.5, 'brace tunnel runs into the saddle'
+        brace_tunnel = box(x_out - 1, 30.0, bty0, bty0 + sw, bt0, bt0 + st)
+        body = body.cut(brace_tunnel)
     pz = sz1 - p['PEG_HEAD_R']
     py = (oy1 + horn_top) / 2
     for sg in ((1, -1) if p['ANCHOR'] == 'bands' else ()):
@@ -382,6 +392,8 @@ def build(p):
         lid = lid.fuse(prism(nub, (0, 0, lw)))
         body = body.cut(box(xa - 0.2, xa + 1.4, oy0 - 0.01, oy0 + p['NUB'] + 0.1,
                             za - 0.2, zb + 0.2))
+    if p['ANCHOR'] == 'velcro':
+        lid = lid.cut(brace_tunnel)                 # the brace strap passes through it
     lid = lid.removeSplitter()
 
     body = body.removeSplitter()
