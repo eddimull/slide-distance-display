@@ -35,6 +35,20 @@ LCSC_ROT_OFFSET = {
     "C7519":   270,  # USBLC6-2SC6 SOT-23-6: CPL 0 → 270 (90° CW)
     "C116490": 180,  # MCP6001 SOT-23-5: CPL 0 → 180
     "C190004": 180,  # VL53L1CX LGA-12: CPL 0 → 180
+    "C3178291": 180, # VL53L4CD (rev 0.3 fin): same as the L1CX, checked in JLC's preview
+}
+
+# Extra rotation for parts placed on the BOTTOM side, keyed on LCSC number, on top of
+# LCSC_ROT_OFFSET. Measured in JLC's placement preview for rev 0.3 (2026-11-30): with only
+# the top-side offsets these models came out turned 180 deg on the bottom (pin 1 on the
+# corner opposite the footprint's pin-1 mark). U6 (C7519) and J3 (C5741854) were right.
+# Rev 0.2's bottom parts were never checked this way: re-check its preview if it's reordered.
+BOTTOM_ROT_FIX = {
+    "C424093": 180,  # MCP73831 SOT-23-5
+    "C82942":  180,  # ME6211 SOT-23-5
+    "C967633": 180,  # LSM6DS3TR-C LGA-14
+    "C15127":  90,   # AO3401A SOT-23 (CPL 270: pin 1 on the silk triangle, bottom-left)
+    "C8598":   180,  # B5819W SOD-123
 }
 
 # X/Y position offsets (mm) in CPL coordinates (kicad-cli negates Y vs. KiCad board),
@@ -98,7 +112,10 @@ with open(f"{board.DIR}/fab/{board.NAME}-pos.csv") as f, open(f"{board.DIR}/fab/
         if ref not in placed:
             continue
         lcsc = parts[ref].lcsc
-        rot = (float(row["Rot"]) + LCSC_ROT_OFFSET.get(lcsc, 0)) % 360
+        rot = float(row["Rot"]) + LCSC_ROT_OFFSET.get(lcsc, 0)
+        if row["Side"] != "top":
+            rot += BOTTOM_ROT_FIX.get(lcsc, 0)
+        rot %= 360
         if lcsc in CPL_XY_OFFSET and row["Side"] != "top":
             raise SystemExit(f"{ref}: CPL_XY_OFFSET is calibrated for the top side only")
         dx, dy = xy_offset(lcsc, float(row["Rot"]))

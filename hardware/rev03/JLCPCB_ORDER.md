@@ -73,6 +73,28 @@ Order it under **Flex PCB**, with these options:
 - **U1 rotation:** the CPL has 0°. The VL53L1CX on rev 0.1/0.2 needed +180 in the JLC preview,
   and the L4CD's model is likely the same. Check its pin-1 mark before confirming.
 
+## First order (2026-11-30): what the preview showed
+
+Quoted and put in the cart: main board 10 assembled ($249.57), fin 5 panels with 2 assembled
+($183.22). Settings that worked, and fixes now in `export_jlc.py`:
+
+- **Main board bottom side:** with only the top-side rotation offsets, U3, U4, U7 and D2 came
+  out turned 180 deg and Q1 90 deg (pin 1 off the footprint's silk pin-1 mark). `BOTTOM_ROT_FIX`
+  in `export_jlc.py` corrects them; after it, every polarised part sat on its pin-1 mark. U6
+  and J3 were right. Rev 0.2's bottom parts were never checked this way.
+- **Red LEDs (D3, LED1, C2286):** JLC flags the line ("multiple types of parts") and leaves it
+  unticked. Tick it by hand after every BOM/CPL upload.
+- **Fin sensor (C3178291):** +180 deg, like the VL53L1CX (`LCSC_ROT_OFFSET`).
+- **Fin panel:** JLC assembles flex only on a panel with one side exactly 79/119/240 mm, the
+  other >= 70 mm and 5 mm+ rails. Used 2 x 3 fins, column spacing 6.4, row spacing 8.3, rails
+  15 mm: 70 x 79 mm. Minimum 5 panels (30 fins); PCBA quantity 2 panels (12 fins). Placement
+  file "single piece, please repeat".
+- **Fin gold fingers:** thickness 0.3 mm; PI stiffener 0.225 mm (JLC's calculator: theoretical
+  0.2295, it suggests 0.25; 0.225 gives ~0.296 mm, centred in the FH34's 0.27-0.33). FR4 0.6 mm
+  (deselect the default 0.2). EDA "Other", so stiffeners are reviewed by hand: the PCB remark
+  gives their sides and layers.
+- **Customs:** Research/Education/DIY/Entertainment, DIY hobby circuit board.
+
 ## Assembly
 
 1. Solder the battery's protection-board leads to BT1 (+) and BT2 (−) on the main board's back
