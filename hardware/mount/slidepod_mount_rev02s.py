@@ -62,6 +62,7 @@ P = dict(
     STRAP_W=13.0, STRAP_T=2.5, EAR_BAR=2.0, TUNNEL_ROOF=0.5, TUNNEL_FLOOR=1.0,
     BRACE_STRAP_Y0=3.1,     # tunnel starts 1.5 mm above the bottom wall (clear of the snaps)
     BRACE_RECESS_MARGIN=0.5,  # recess beyond the strap's width, top and bottom
+    TUBE_EXIT_R=1.5,    # tube strap's exit edges (the brace strap's get a full half-round)
 
     # cover
     LID_T=1.0, LID_CLR=0.3,
@@ -302,6 +303,24 @@ def build(p):
                 break
         if left:
             print('strap recess: %d side edge(s) left square' % left)
+
+    # strap bends: round the edges each strap wraps round as it leaves its tunnel, over the
+    # strap's width only (a shallow rounded channel), so no square edge bears on the strap.
+    # Brace strap: the wall between the tunnel and the back face becomes a half-round.
+    rb = (bt0 - sz0) / 2
+    zc = (bt0 + sz0) / 2
+    by_a, by_b = bty0 - m, bty0 + sw + m
+    for xe, sg in ((-ex, 1), (ex, -1)):             # exit face, direction into the body
+        xc = xe + sg * rb
+        cut = box(xe - sg * 1.0, xc, by_a, by_b, sz0 - 1, bt0)
+        body = body.cut(cut.cut(cyl((xc, by_a - 1, zc), (xc, by_b + 1, zc), rb)))
+    # tube strap: its top exit edges, where it turns up toward the tube
+    rt = p['TUBE_EXIT_R']
+    tz_a, tz_b = tz0 - m, tz0 + sw + m
+    for sg in (-1, 1):
+        xc, yc = sg * (hx - rt), t_y1 + rt
+        cut = box(xc, sg * (hx + 1), t_y1, yc, tz_a, tz_b)
+        body = body.cut(cut.cut(cyl((xc, yc, tz_a - 1), (xc, yc, tz_b + 1), rt)))
     body = round_outline(body, sz1, R, groove_or_seam, 'extension front')
     lid = round_outline(lid, lid_out, R, groove_or_seam, 'cover front')
 
