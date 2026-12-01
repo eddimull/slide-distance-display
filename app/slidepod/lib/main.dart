@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
+import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'account.dart';
 import 'pod_sheet.dart';
@@ -32,7 +33,11 @@ import 'upper_partials.dart';
 import 'ui/seventh.dart';
 import 'ui/top_bar.dart';
 
-void main() {
+/// Sentry project key, given at build time (`--dart-define=SENTRY_DSN=…`; CI
+/// passes the SENTRY_DSN secret). Without it nothing is reported.
+const sentryDsn = String.fromEnvironment('SENTRY_DSN');
+
+Future<void> main() async {
   LicenseRegistry.addLicense(() async* {
     for (final (font, file) in [
       ('Space Grotesk', 'fonts/OFL-SpaceGrotesk.txt'),
@@ -43,7 +48,25 @@ void main() {
       yield LicenseEntryWithLineBreaks([font], await rootBundle.loadString(file));
     }
   });
-  runApp(const SlidePodApp());
+  if (sentryDsn.isEmpty) {
+    runApp(const SlidePodApp());
+    return;
+  }
+  await SentryFlutter.init(
+    (o) {
+      o.dsn = sentryDsn;
+      o.environment = kReleaseMode ? 'production' : 'debug';
+      // No IPs or account details in events. Players can be young.
+      o.sendDefaultPii = false;
+      // A fifth of sessions traced; the API calls carry the trace on to
+      // the server, so one trace spans the app and seventh-server.
+      o.tracesSampleRate = 0.2;
+      o.tracePropagationTargets
+        ..clear()
+        ..add('seventh.app');
+    },
+    appRunner: () => runApp(SentryWidget(child: const SlidePodApp())),
+  );
 }
 
 class SlidePodApp extends StatelessWidget {
@@ -54,6 +77,7 @@ class SlidePodApp extends StatelessWidget {
     return MaterialApp(
       title: 'Seventh',
       theme: Seventh.theme(),
+      navigatorObservers: [SentryNavigatorObserver()],
       home: const HomePage(),
     );
   }

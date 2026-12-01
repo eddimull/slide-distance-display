@@ -34,7 +34,9 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
-      - run: flutter build web --release --base-href /app/
+      - run: flutter build web --release --base-href /app/ --dart-define=SENTRY_DSN="$SENTRY_DSN"
+        env:
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
       - run: tar -C build/web -czf slidepod-web.tar.gz .
       - uses: actions/upload-artifact@v4
         with:

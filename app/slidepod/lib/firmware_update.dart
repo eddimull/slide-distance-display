@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
+import 'package:sentry_flutter/sentry_flutter.dart' show SentryHttpClient;
 
 /// Where the signed firmware is published (seventh-server serves it, so the
 /// web app can fetch it too). Override with
@@ -101,7 +102,7 @@ class FirmwareCatalog {
   final http.Client _http;
   final String base;
   FirmwareCatalog({http.Client? client, this.base = firmwareBase})
-      : _http = client ?? http.Client();
+      : _http = client ?? SentryHttpClient();
 
   static final shared = FirmwareCatalog();
 

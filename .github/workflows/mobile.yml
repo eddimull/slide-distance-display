@@ -133,7 +133,9 @@ jobs:
           printf 'storeFile=%s\nstorePassword=%s\nkeyPassword=%s\nkeyAlias=upload\n' \
             "$RUNNER_TEMP/upload.jks" "$PASSWORD" "$PASSWORD" > android/key.properties
       - name: Build the app bundle
-        run: flutter build appbundle --release --build-number=${{ needs.plan.outputs.build_number }}
+        env:
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+        run: flutter build appbundle --release --build-number=${{ needs.plan.outputs.build_number }} --dart-define=SENTRY_DSN="$SENTRY_DSN"
       - uses: actions/upload-artifact@v4
         with:
           name: android-aab
@@ -233,8 +235,11 @@ jobs:
       - name: Build the IPA
         id: ipa
         if: needs.plan.outputs.upload == 'true' && needs.plan.outputs.apple == 'true'
+        env:
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
         run: |
           flutter build ipa --release --build-number=${{ needs.plan.outputs.build_number }} \
+            --dart-define=SENTRY_DSN="$SENTRY_DSN" \
             --export-options-plist="$RUNNER_TEMP/ExportOptions.plist"
           ipa=$(ls build/ios/ipa/*.ipa | head -1)
           echo "Built $ipa"
