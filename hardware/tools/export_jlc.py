@@ -33,6 +33,7 @@ LCSC_ROT_OFFSET = {
     "C424093": 270,  # MCP73831 SOT-23-5: CPL 0 → 270 (90° CW)
     "C82942":  270,  # ME6211 SOT-23-5: CPL 0 → 270 (90° CW)
     "C841192": 270,  # RT9080 SOT-23-5: assumed like the ME6211, not yet seen in a preview
+    "C561513": 180,  # XKB TS-1186E side tact: CPL 0 → 180 (stem to the board edge, JLC preview)
     "C7519":   270,  # USBLC6-2SC6 SOT-23-6: CPL 0 → 270 (90° CW)
     "C116490": 180,  # MCP6001 SOT-23-5: CPL 0 → 180
     "C190004": 180,  # VL53L1CX LGA-12: CPL 0 → 180

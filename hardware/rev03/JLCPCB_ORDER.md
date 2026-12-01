@@ -28,7 +28,7 @@ quantity 5. The vias are 0.45/0.2 mm, the standard process.
 
 | LCSC | Part | Ref | Side | Check |
 |---|---|---|---|---|
-| C561513 | XKB TS-1186E-B-A side-push tact switch, 160 gf | SW1 | Top | Extended part, ~5.8k in stock when picked. Stem must point to the board's top edge (y = 0): check its orientation and the two peg holes in the preview, rotation not yet confirmed. |
+| C561513 | XKB TS-1186E-B-A side-push tact switch, 160 gf | SW1 | Top | Extended part, ~5.8k in stock when picked. Stem must point to the board's top edge (y = 0). JLC's model needs +180 (now in `export_jlc.py`; seen in the 2026-12-01 preview). |
 | C841192 | Richtek RT9080-33GJ5 LDO (2 µA) | U4 | Bottom | Extended, ~7.9k in stock. Replaces the ME6211; its rotation offsets are copied from the ME6211's, so check pin 1 in the preview. |
 | C5741854 | Hirose FH34SRJ-8S-0.5SH(99) | J3 | Bottom | Its mouth must face the board's **front** edge (the antenna end), and its flip-lock the module side. |
 
@@ -99,6 +99,14 @@ The preview notes below still apply. Settings that worked, and fixes now in `exp
   (deselect the default 0.2). EDA "Other", so stiffeners are reviewed by hand: the PCB remark
   gives their sides and layers.
 - **Customs:** Research/Education/DIY/Entertainment, DIY hobby circuit board.
+
+## Second order (2026-12-01)
+
+Carted with the same settings as the first: main 10 PCBs + 10 PCBA (both sides, $14 + $227.97),
+fin 10 panels + 2 PCBA panels ($59.02 + $128.50). JLC's default "0.3mm/(0.4/0.45mm)" via option
+was kept (the first order passed review with it); choosing 0.2 mm adds ~$36 plus a forced
+4-wire Kelvin test and TG155. The preview showed SW1 with its stem pointing inward, fixed
+there and in `export_jlc.py`; U4 (RT9080) sat on its pin-1 mark with the ME6211 offsets.
 
 ## Assembly
 
