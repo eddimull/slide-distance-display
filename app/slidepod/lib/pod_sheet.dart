@@ -8,6 +8,7 @@ import 'account.dart';
 import 'ui/top_bar.dart';
 import 'ui/seventh.dart';
 import 'account_screen.dart';
+import 'button_actions.dart';
 import 'firmware_update.dart';
 import 'pod_info.dart';
 import 'seventh_api.dart';
@@ -164,6 +165,13 @@ class PodSheet extends StatefulWidget {
   /// Opens the instruments (the sheet closes first); null hides the row.
   final VoidCallback? onInstruments;
 
+  /// Opens the button's actions (the sheet closes first); null, or a pod
+  /// without a button, hides the row.
+  final VoidCallback? onButton;
+
+  /// What the button does, for the row's summary.
+  final ButtonSettings? buttonSettings;
+
   /// Where updates come from (tests).
   final FirmwareCatalog? catalog;
   const PodSheet({
@@ -174,6 +182,8 @@ class PodSheet extends StatefulWidget {
     this.onCalibrate,
     this.onUpdate,
     this.onInstruments,
+    this.onButton,
+    this.buttonSettings,
     this.catalog,
   });
 
@@ -197,6 +207,29 @@ class _PodSheetState extends State<PodSheet> {
   static const _betaKey = 'firmware_beta';
 
   PodInfo? get _pod => widget.source.pod;
+
+  /// Page-turn keys are set on the pod, but no device is connected as its
+  /// keyboard: they'd do nothing.
+  bool get _keysUnheard {
+    final k = widget.source.keys;
+    return k != null && k.any && k.unheard;
+  }
+
+  /// Gestures with something to do: the app's actions and the pod's keys.
+  int? get _buttonActions {
+    final settings = widget.buttonSettings;
+    if (settings == null) return null;
+    final keys = widget.source.keys;
+    return PodButton.values
+        .where((b) =>
+            settings[b] != ButtonAction.none ||
+            (keys != null && keys[b] != PageKey.none))
+        .length;
+  }
+
+  /// The LED brightness as the slider has it (it leads the pod while
+  /// dragging).
+  late int? _brightness = widget.source.ledBrightness;
 
   StreamSubscription<bool>? _linkSub;
 
@@ -286,7 +319,8 @@ class _PodSheetState extends State<PodSheet> {
       builder: (context, _) {
         final linked = pod == null ? null : account?.linkedPod(pod.serial);
         return SafeArea(
-          child: Padding(
+          // Scrolls on short screens, or when shown in a sheet with a cap.
+          child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(Seventh.gutter, 0, Seventh.gutter, 16),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -378,6 +412,39 @@ class _PodSheetState extends State<PodSheet> {
                         trailing: 'Which pod is this?',
                         onTap: _busy ? null : () => _run(widget.source.blink),
                       ),
+                      if (_brightness case final level?)
+                        _BrightnessRow(
+                          value: level,
+                          onChanged: (v) {
+                            setState(() => _brightness = v);
+                            widget.source.setLedBrightness(v);
+                          },
+                        ),
+                      if (widget.onButton != null && (pod?.buttons ?? 0) > 0)
+                        _Row(
+                          icon: Icons.radio_button_checked,
+                          title: 'Button',
+                          trailing: _keysUnheard
+                              ? 'Page turns not connected'
+                              : switch (_buttonActions) {
+                                  null => null,
+                                  0 => 'Set it up',
+                                  1 => '1 action',
+                                  final n => '$n actions',
+                                },
+                          trailingColor: _keysUnheard
+                              ? Seventh.close
+                              : _buttonActions == 0
+                                  ? Seventh.accent
+                                  : Seventh.muted,
+                          divider: true,
+                          onTap: _busy
+                              ? null
+                              : () {
+                                  Navigator.pop(context);
+                                  widget.onButton!();
+                                },
+                        ),
                       if (widget.onInstruments != null &&
                           account != null &&
                           account.available &&
@@ -540,6 +607,51 @@ class _Tile extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             Text(label, style: const TextStyle(fontSize: 11, color: Seventh.muted)),
+          ],
+        ),
+      );
+}
+
+/// The LED brightness slider, 5–100 % in steps of 5. The pod takes each
+/// step as it comes, so the LED follows the thumb.
+class _BrightnessRow extends StatelessWidget {
+  final int value;
+  final ValueChanged<int> onChanged;
+  const _BrightnessRow({required this.value, required this.onChanged});
+
+  static const min = 5, max = 100;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        constraints: const BoxConstraints(minHeight: 52),
+        padding: const EdgeInsets.only(left: 14, right: 14),
+        decoration:
+            const BoxDecoration(border: Border(top: BorderSide(color: Seventh.line))),
+        child: Row(
+          children: [
+            const Icon(Icons.brightness_6_outlined, size: 20, color: Seventh.body),
+            const SizedBox(width: 12),
+            const Text('Brightness', style: TextStyle(fontSize: 15, color: Seventh.text)),
+            Expanded(
+              child: Slider(
+                value: value.clamp(min, max).toDouble(),
+                min: min.toDouble(),
+                max: max.toDouble(),
+                divisions: (max - min) ~/ 5,
+                label: '$value %',
+                semanticFormatterCallback: (v) => 'LED brightness ${v.round()} percent',
+                onChanged: (v) {
+                  final level = v.round();
+                  if (level != value) onChanged(level);
+                },
+              ),
+            ),
+            SizedBox(
+              width: 40,
+              child: Text('$value\u00A0%',
+                  textAlign: TextAlign.end,
+                  style: const TextStyle(fontSize: 12, color: Seventh.muted)),
+            ),
           ],
         ),
       );

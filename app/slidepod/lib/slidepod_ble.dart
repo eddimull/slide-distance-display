@@ -50,6 +50,88 @@ class SlideData {
   }
 }
 
+/// A gesture on the pod's button.
+enum PodButton { press, double, hold }
+
+/// From the pod's button characteristic: [gesture, seq] (gesture 1 press,
+/// 2 double, 3 hold). Null for anything else.
+PodButton? podButtonFromBytes(List<int> b) => b.isEmpty
+    ? null
+    : switch (b[0]) {
+        1 => PodButton.press,
+        2 => PodButton.double,
+        3 => PodButton.hold,
+        _ => null,
+      };
+
+/// A page-turn key the pod sends a paired tablet, as a Bluetooth keyboard.
+enum PageKey { none, next, previous }
+
+/// Which keys turn the page: sheet-music apps listen for different ones.
+enum KeyStyle {
+  arrows('→ ←', 'Right / left arrows'),
+  upDown('↓ ↑', 'Down / up arrows'),
+  page('PgDn PgUp', 'Page Down / Page Up');
+
+  final String short, label;
+  const KeyStyle(this.short, this.label);
+}
+
+/// Who the pod's page-turn keys go to: the device connected to it as a
+/// keyboard, if any. Only that device gets them, and it's whichever device
+/// was paired in its own Bluetooth settings: not necessarily the phone the
+/// app is on.
+enum KeyHost {
+  /// None connected: a page-turn gesture does nothing.
+  none,
+
+  /// Another device (a tablet).
+  other,
+
+  /// The device this app is on.
+  thisDevice,
+}
+
+/// The pod's page-turn keys: a key per gesture (a gesture with a key goes
+/// to the keyboard host, not the app), the style, and who the host is.
+class PodKeys {
+  final Map<PodButton, PageKey> keys;
+  final KeyStyle style;
+  final KeyHost host;
+  const PodKeys(
+      {this.keys = const {}, this.style = KeyStyle.arrows, this.host = KeyHost.none});
+
+  PageKey operator [](PodButton b) => keys[b] ?? PageKey.none;
+  bool get any => keys.values.any((k) => k != PageKey.none);
+
+  /// Page-turn gestures would go nowhere right now.
+  bool get unheard => host == KeyHost.none;
+
+  PodKeys withKey(PodButton b, PageKey k) =>
+      PodKeys(keys: {...keys, b: k}, style: style, host: host);
+  PodKeys withStyle(KeyStyle s) => PodKeys(keys: keys, style: s, host: host);
+
+  /// What the pod takes: [press, double, hold, style].
+  List<int> toBytes() => [
+        for (final b in PodButton.values) this[b].index,
+        style.index,
+      ];
+
+  /// What the pod reads back: [press, double, hold, style, host] (host 0
+  /// none, 1 another device, 2 this one).
+  static PodKeys? fromBytes(List<int> b) {
+    if (b.length < 4) return null;
+    PageKey key(int v) => v < PageKey.values.length ? PageKey.values[v] : PageKey.none;
+    return PodKeys(
+      keys: {for (final (i, g) in PodButton.values.indexed) g: key(b[i])},
+      style: b[3] < KeyStyle.values.length ? KeyStyle.values[b[3]] : KeyStyle.arrows,
+      host: b.length > 4 && b[4] < KeyHost.values.length
+          ? KeyHost.values[b[4]]
+          : KeyHost.none,
+    );
+  }
+}
+
 abstract class SlidePodSource {
   Stream<SlideData> get dataStream;
   Stream<bool> get connectionStream;
@@ -61,6 +143,29 @@ abstract class SlidePodSource {
   /// Holds the pod's LED at [rgb] (levels 0–255), or hands it back to the
   /// pod's own status colours when null. No-op if unsupported.
   Future<void> setLed((int, int, int)? rgb);
+
+  /// Gestures on the pod's button (firmware 0.5.6 and up; see
+  /// [PodInfo.buttons]).
+  Stream<PodButton> get buttons;
+
+  /// The pod's page-turn keys (firmware 0.5.6 and up; null otherwise),
+  /// kept up to date (a tablet connecting or going).
+  PodKeys? get keys;
+  Stream<PodKeys?> get keysStream;
+
+  /// Sets the page-turn keys (the pod saves them).
+  Future<void> setKeys(PodKeys keys);
+
+  /// Has the pod forget every tablet paired with it.
+  Future<void> forgetTablets();
+
+  /// The pod's LED brightness, 1–100 %, saved on the pod; null when its
+  /// firmware (before 0.5.5) can't dim the LED.
+  int? get ledBrightness;
+
+  /// Sets the LED brightness (1–100 %). Takes effect at once, so it can
+  /// follow a slider; the pod saves it once it stops changing.
+  Future<void> setLedBrightness(int percent);
 
   /// The connected pod: its serial, name and firmware. Null when not
   /// connected, or on firmware before 0.3 (which can't say).
@@ -230,9 +335,45 @@ class SlidePodMock implements SlidePodSource {
   @override
   Future<void> setLed((int, int, int)? rgb) async {}
 
+  /// The mock has no button; tests and demos can press it.
+  final _buttons = StreamController<PodButton>.broadcast();
+  @override
+  Stream<PodButton> get buttons => _buttons.stream;
+  void press(PodButton b) => _buttons.add(b);
+
+  PodKeys _keys = const PodKeys();
+  final _keysCtl = StreamController<PodKeys?>.broadcast();
+  @override
+  PodKeys? get keys => _connected ? _keys : null;
+  @override
+  Stream<PodKeys?> get keysStream => _keysCtl.stream;
+  @override
+  Future<void> setKeys(PodKeys keys) async {
+    _keys = PodKeys(keys: keys.keys, style: keys.style, host: _keys.host);
+    _keysCtl.add(_keys);
+  }
+
+  @override
+  Future<void> forgetTablets() async {}
+
+  /// As if a device connected as the pod's keyboard (tests, demos).
+  void setKeyHost(KeyHost h) {
+    _keys = PodKeys(keys: _keys.keys, style: _keys.style, host: h);
+    _keysCtl.add(_keys);
+  }
+
+  int _ledBrightness = 100;
+  @override
+  int? get ledBrightness => _connected ? _ledBrightness : null;
+  @override
+  Future<void> setLedBrightness(int percent) async =>
+      _ledBrightness = percent.clamp(1, 100);
+
   @override
   void dispose() {
     _timer?.cancel();
+    _buttons.close();
+    _keysCtl.close();
     _dataController.close();
     _connectionController.close();
   }
@@ -249,6 +390,21 @@ class SlidePodBle implements SlidePodSource {
   static final _powerUuid = Guid("d5e40006-7537-4463-a441-27f2d3140fab");
   static final _otaCtrlUuid = Guid("d5e40007-7537-4463-a441-27f2d3140fab");
   static final _otaDataUuid = Guid("d5e40008-7537-4463-a441-27f2d3140fab");
+  static final _ledLevelUuid = Guid("d5e40009-7537-4463-a441-27f2d3140fab");
+  static final _buttonUuid = Guid("d5e4000a-7537-4463-a441-27f2d3140fab");
+  static final _keysUuid = Guid("d5e4000b-7537-4463-a441-27f2d3140fab");
+  BluetoothCharacteristic? _keysChr;
+  StreamSubscription? _keysSub;
+  PodKeys? _keys;
+  final _keysCtl = StreamController<PodKeys?>.broadcast();
+  @override
+  PodKeys? get keys => _connected ? _keys : null;
+  @override
+  Stream<PodKeys?> get keysStream => _keysCtl.stream;
+  StreamSubscription? _buttonSub;
+  final _buttons = StreamController<PodButton>.broadcast();
+  @override
+  Stream<PodButton> get buttons => _buttons.stream;
   BluetoothCharacteristic? _otaCtrl, _otaData;
   PodPower? _power;
   StreamSubscription? _powerSub;
@@ -260,6 +416,8 @@ class SlidePodBle implements SlidePodSource {
   Stream<PodPower?> get powerStream => _powerController.stream;
   BluetoothCharacteristic? _ledChr; // absent on older firmware
   BluetoothCharacteristic? _nameChr; // firmware 0.3 and up
+  BluetoothCharacteristic? _ledLevelChr; // firmware 0.5.5 and up
+  int? _ledBrightness;
   PodInfo? _pod;
 
   @override
@@ -394,21 +552,29 @@ class SlidePodBle implements SlidePodSource {
 
     _ledChr = null;
     _nameChr = null;
+    _ledLevelChr = null;
+    _ledBrightness = null;
     _otaCtrl = null;
     _otaData = null;
     _pod = null;
     for (final svc in services) {
       if (svc.serviceUuid != _svcUuid) continue;
-      BluetoothCharacteristic? infoChr, powerChr;
+      BluetoothCharacteristic? infoChr, powerChr, buttonChr, keysChr;
       for (final chr in svc.characteristics) {
         if (chr.characteristicUuid == _ledUuid) _ledChr = chr;
         if (chr.characteristicUuid == _nameUuid) _nameChr = chr;
+        if (chr.characteristicUuid == _ledLevelUuid) _ledLevelChr = chr;
+        if (chr.characteristicUuid == _buttonUuid) buttonChr = chr;
+        if (chr.characteristicUuid == _keysUuid) keysChr = chr;
         if (chr.characteristicUuid == _infoUuid) infoChr = chr;
         if (chr.characteristicUuid == _powerUuid) powerChr = chr;
         if (chr.characteristicUuid == _otaCtrlUuid) _otaCtrl = chr;
         if (chr.characteristicUuid == _otaDataUuid) _otaData = chr;
       }
       await _readIdentity(infoChr);
+      await _readLedBrightness();
+      await _watchButton(buttonChr);
+      await _watchKeys(keysChr);
       await _watchPower(powerChr);
       // Show which pod this is before the data (and the app's LED colours)
       // starts.
@@ -433,6 +599,104 @@ class SlidePodBle implements SlidePodSource {
       _pod = PodInfo.fromInfo(await infoChr.read(), name);
     } catch (_) {
       _pod = null; // identity is extra; never fail the connection over it
+    }
+  }
+
+  Future<void> _watchKeys(BluetoothCharacteristic? chr) async {
+    _keysSub?.cancel();
+    _keysSub = null;
+    _keysChr = chr;
+    _keys = null;
+    _keysCtl.add(null);
+    if (chr == null) return;
+    try {
+      _keysSub = chr.onValueReceived.listen((b) {
+        _keys = PodKeys.fromBytes(b) ?? _keys;
+        _keysCtl.add(_keys);
+      });
+      await chr.setNotifyValue(true);
+      _keys = PodKeys.fromBytes(await chr.read());
+      _keysCtl.add(_keys);
+    } catch (_) {
+      _keysChr = null; // extra; never fail the connection over it
+    }
+  }
+
+  @override
+  Future<void> setKeys(PodKeys keys) async {
+    final chr = _keysChr;
+    if (chr == null || !_connected) {
+      throw StateError('This SlidePod needs newer firmware for page turns.');
+    }
+    await chr.write(keys.toBytes());
+    _keys = PodKeys.fromBytes(await chr.read()) ?? keys;
+    _keysCtl.add(_keys);
+  }
+
+  @override
+  Future<void> forgetTablets() async {
+    final chr = _keysChr;
+    if (chr == null || !_connected) return;
+    await chr.write([0xFF]);
+  }
+
+  Future<void> _watchButton(BluetoothCharacteristic? chr) async {
+    _buttonSub?.cancel();
+    _buttonSub = null;
+    if (chr == null) return;
+    int? lastSeq;
+    try {
+      _buttonSub = chr.onValueReceived.listen((b) {
+        final g = podButtonFromBytes(b);
+        if (g == null) return;
+        final seq = b.length > 1 ? b[1] : null;
+        if (seq != null && seq == lastSeq) return; // the same one again
+        lastSeq = seq;
+        _buttons.add(g);
+      });
+      await chr.setNotifyValue(true);
+    } catch (_) {
+      // Extra; never fail the connection over it.
+    }
+  }
+
+  Future<void> _readLedBrightness() async {
+    final chr = _ledLevelChr;
+    if (chr == null) return;
+    try {
+      final b = await chr.read();
+      if (b.isNotEmpty) _ledBrightness = b[0].clamp(1, 100);
+    } catch (_) {
+      _ledLevelChr = null; // extra; never fail the connection over it
+    }
+  }
+
+  @override
+  int? get ledBrightness =>
+      _connected && _ledLevelChr != null ? _ledBrightness : null;
+
+  /// The level waiting to go while a write is out: a slider sends faster
+  /// than the link, so only the newest level is sent next.
+  int? _levelQueued;
+  bool _levelSending = false;
+
+  @override
+  Future<void> setLedBrightness(int percent) async {
+    final chr = _ledLevelChr;
+    if (chr == null || !_connected) return;
+    _ledBrightness = percent.clamp(1, 100);
+    _levelQueued = _ledBrightness;
+    if (_levelSending) return;
+    _levelSending = true;
+    try {
+      for (var level = _levelQueued; level != null; level = _levelQueued) {
+        _levelQueued = null;
+        await chr.write([level], withoutResponse: true);
+      }
+    } catch (_) {
+      // Cosmetic; never let the LED break the data stream.
+    } finally {
+      _levelSending = false;
     }
   }
 
@@ -537,6 +801,10 @@ class SlidePodBle implements SlidePodSource {
     _notifySub?.cancel();
     _stateSub?.cancel();
     _powerSub?.cancel();
+    _buttonSub?.cancel();
+    _buttons.close();
+    _keysSub?.cancel();
+    _keysCtl.close();
     _dataController.close();
     _connectionController.close();
     _powerController.close();

@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'account.dart';
+import 'button_actions.dart';
+import 'button_screen.dart';
 import 'pod_sheet.dart';
 import 'calibration_screen.dart';
 import 'firmware_screen.dart';
@@ -171,6 +173,10 @@ class _HomePageState extends State<HomePage> {
       })();
   // Bottom tabs: Live, Takes, Learn.
   int _tab = 0;
+  // What the pod's button does; loaded at start.
+  ButtonSettings? _buttonSettings;
+  // Bumped to reload the Takes tab (a take recorded from the button).
+  int _takesVersion = 0;
   // Easy mode's "Practise your positions" card, until it's closed.
   bool _practiceHidden = false;
   static const _practiceKey = 'ui_practice_card_hidden';
@@ -193,6 +199,9 @@ class _HomePageState extends State<HomePage> {
     });
     _listen();
     _loadCal();
+    ButtonSettings.load().then((b) {
+      if (mounted) setState(() => _buttonSettings = b);
+    });
     SharedPreferences.getInstance().then((p) {
       _prefs ??= p;
       if (mounted) {
@@ -227,6 +236,27 @@ class _HomePageState extends State<HomePage> {
   void _listen() {
     _source.dataStream.listen((raw) {
       if (mounted) _onReading(raw);
+    });
+    _source.buttons.listen((b) {
+      // A page-turn key: the pod sends it to its keyboard host itself. With
+      // no host it went nowhere: say so (the button screen says its own).
+      final keys = _source.keys;
+      if (keys != null && keys[b] != PageKey.none) {
+        if (keys.unheard && mounted && !ButtonRouter.instance.paused) {
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(SnackBar(
+              content: const Text('The page didn\'t turn: no device is '
+                  'connected to the SlidePod as a keyboard.'),
+              action: SnackBarAction(label: 'Set up', onPressed: _openButtons),
+            ));
+        }
+        return;
+      }
+      final action = _buttonSettings?[b];
+      if (mounted && action != null) {
+        ButtonRouter.instance.dispatch(action, fallback: _buttonAction);
+      }
     });
     _source.powerStream.listen((_) {
       if (mounted && _connected) setState(() => _status = _podStatus());
@@ -547,6 +577,7 @@ class _HomePageState extends State<HomePage> {
             );
           }
           return TakesScreen(
+            key: ValueKey(_takesVersion),
             topBar: _topBar('Takes'),
             store: store,
             cal: _cal,
@@ -608,6 +639,46 @@ class _HomePageState extends State<HomePage> {
         action: SnackBarAction(
             label: 'Undo', onPressed: () => _setPracticeHidden(false)),
       ));
+  }
+
+  /// A button action no open screen took: start it from here.
+  Future<void> _buttonAction(ButtonAction action) async {
+    switch (action) {
+      case ButtonAction.none:
+      case ButtonAction.pageNext: // the pod's own (never stored here)
+      case ButtonAction.pagePrevious:
+        return;
+      case ButtonAction.take:
+        if (!_connected) return;
+        final store = await (_store ??= TakeStore.open());
+        final take = await _recordTake(store);
+        // Saved (the record screen stops itself on the next press): show
+        // it in the list.
+        if (take != null && mounted) {
+          setState(() {
+            _tab = 1;
+            _takesVersion++;
+          });
+        }
+      case ButtonAction.learn:
+        await _openPractice();
+      case ButtonAction.playPause:
+      case ButtonAction.nextTrack:
+      case ButtonAction.previousTrack:
+        await MediaKeys.send(action);
+    }
+  }
+
+  Future<void> _openButtons() async {
+    final settings = _buttonSettings;
+    if (settings == null) return;
+    await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => ButtonScreen(
+              source: _source,
+              settings: settings,
+              hardware: _source.pod?.hardware,
+              mediaKeys: MediaKeys.supported,
+            )));
   }
 
   /// Records one take (turning the mic on for pitch and audio), titled
@@ -796,6 +867,8 @@ class _HomePageState extends State<HomePage> {
         onDisconnect: () => _source.disconnect(),
         onCalibrate: _openCalibration,
         onInstruments: _openInstruments,
+        onButton: _buttonSettings == null ? null : _openButtons,
+        buttonSettings: _buttonSettings,
         onUpdate: _source.isMock
             ? null
             : (b) => Navigator.of(context).push(MaterialPageRoute(

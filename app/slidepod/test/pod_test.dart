@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -53,6 +54,22 @@ class _FakePod implements SlidePodSource {
 
   @override
   Future<void> blink() async => blinks++;
+  final buttonCtl = StreamController<PodButton>.broadcast();
+  @override
+  Stream<PodButton> get buttons => buttonCtl.stream;
+  @override
+  PodKeys? get keys => null;
+  @override
+  Stream<PodKeys?> get keysStream => const Stream.empty();
+  @override
+  Future<void> setKeys(PodKeys keys) async {}
+  @override
+  Future<void> forgetTablets() async {}
+  int? brightness = 100;
+  @override
+  int? get ledBrightness => brightness;
+  @override
+  Future<void> setLedBrightness(int percent) async => brightness = percent;
   @override
   Future<void> updateFirmware(Uint8List image, FirmwareBuild build,
           {void Function(double)? onProgress}) async {}
@@ -351,6 +368,29 @@ void main() {
 
     await tester.tap(find.text('Disconnect'));
     expect(disconnected, isTrue);
+  });
+
+  testWidgets('the pod sheet sets the LED brightness', (tester) async {
+    Future<void> show(_FakePod pod) => tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+            body: PodSheet(
+                key: ObjectKey(pod), source: pod, account: null, onDisconnect: () {}),
+          ),
+        ));
+
+    final mock = _FakePod();
+    await show(mock);
+    expect(find.text('100 %'), findsOneWidget);
+    // Drag the thumb to the far left: the dimmest the slider goes.
+    await tester.drag(find.byType(Slider), const Offset(-1000, 0));
+    await tester.pumpAndSettle();
+    expect(mock.brightness, 5);
+    expect(find.text('5 %'), findsOneWidget);
+
+    // Firmware that can't dim the LED: no slider.
+    await show(_FakePod()..brightness = null);
+    await tester.pumpAndSettle();
+    expect(find.byType(Slider), findsNothing);
   });
 
   testWidgets('the pod sheet closes when the pod drops', (tester) async {

@@ -12,6 +12,7 @@ import 'high_scores_screen.dart';
 import 'seventh_api.dart';
 import 'slide_calibration.dart';
 import 'staff_note.dart';
+import 'button_actions.dart';
 import 'take_style.dart';
 import 'ui/seventh.dart';
 
@@ -368,9 +369,18 @@ class _FlashCardScreenState extends State<FlashCardScreen>
   int get _now => widget.clock?.call() ?? _clock.elapsedMilliseconds;
   FlashCardRules get _r => widget.rules ?? widget.spec.rules;
 
+  // The pod's button: the learn action starts the round (Start, or Play
+  // again). Mid-round it does nothing: rounds are scored as played.
+  late final VoidCallback _unclaim =
+      ButtonRouter.instance.claim(ButtonAction.learn, () {
+    final p = _round.phase;
+    if (_seen && (p == FlashPhase.idle || p == FlashPhase.done)) _start();
+  });
+
   @override
   void initState() {
     super.initState();
+    _unclaim;
     _ticker = createTicker((_) => _tick());
     _sub = widget.frames.listen((f) {
       _mm = f.mm;
@@ -461,6 +471,7 @@ class _FlashCardScreenState extends State<FlashCardScreen>
 
   @override
   void dispose() {
+    _unclaim();
     _ticker.dispose();
     _sub?.cancel();
     super.dispose();
