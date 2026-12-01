@@ -123,11 +123,25 @@ static constexpr uint16_t TOF_NO_READING = 0xFFFF;
   static constexpr int PIN_LED_B     = 13;
   #endif
   static constexpr int PIN_BOOT      = 0;
+  // The button the app can give actions to (see button_tick): rev 0.3's side
+  // button; on rev 0.1 the BOOT button, free once the chip has booted. Rev
+  // 0.2 has none.
+  #if SLIDEPOD_REV >= 3
+    #define SLIDEPOD_BUTTONS 1
+    static constexpr int PIN_USER_BUTTON = PIN_BUTTON;
+  #elif SLIDEPOD_REV == 1
+    #define SLIDEPOD_BUTTONS 1
+    static constexpr int PIN_USER_BUTTON = PIN_BOOT;
+  #endif
   // PIEZO_ADC is GPIO1 = ADC1_CH0 (hard-wired in the DMA config below).
   // Same on rev 0.1, 0.2 and 0.3 (module pins 6 and 14; hardware/tools/circuit.py,
   // hardware/rev03/main/circuit.py).
   static constexpr int PIN_VBAT_SENSE = 2;   // ADC1_CH1, VBAT through 1M/1M
   static constexpr int PIN_VBUS_SENSE = 10;  // VBUS through 100k/100k: USB present
+#endif
+
+#ifndef SLIDEPOD_BUTTONS
+  #define SLIDEPOD_BUTTONS 0
 #endif
 
 // ── Piezo pitch detection ────────────────────────────────────────────────
@@ -211,6 +225,14 @@ static void piezo_init() {}  // disabled or Wokwi: pitch stays 0
 // LED colour from the app (see LedWrite). Written from the BLE task.
 static volatile bool g_ledFromApp = false;
 static volatile uint8_t g_ledR = 0, g_ledG = 0, g_ledB = 0;
+// Until when the LED flashes: white, a button press registered; red, it was
+// a page-turn key with no keyboard host to send it to.
+static volatile uint32_t g_ledFlashUntil = 0;
+static volatile bool g_ledFlashRed = false;
+// LED brightness, 1–100 %, set by the app (see LedLevelWrite) and saved in
+// flash. Scales every colour, the pod's own and the app's.
+static constexpr uint8_t LED_LEVEL_MIN = 1, LED_LEVEL_MAX = 100;
+static volatile uint8_t g_ledLevel = LED_LEVEL_MAX;
 
 // SLIDEPOD_NO_BLE: real-hardware build without BLE, for the Wokwi rev 0.2 sim
 // (env slidepod-wokwi). Wokwi doesn't simulate the ESP32-S3's Bluetooth.
@@ -225,14 +247,18 @@ static volatile uint8_t g_ledR = 0, g_ledG = 0, g_ledB = 0;
 #define SLIDEPOD_POWER_UUID "d5e40006-7537-4463-a441-27f2d3140fab"
 #define SLIDEPOD_OTA_CTRL_UUID "d5e40007-7537-4463-a441-27f2d3140fab"
 #define SLIDEPOD_OTA_DATA_UUID "d5e40008-7537-4463-a441-27f2d3140fab"
+#define SLIDEPOD_LED_LEVEL_UUID "d5e40009-7537-4463-a441-27f2d3140fab"
+#define SLIDEPOD_BUTTON_UUID "d5e4000a-7537-4463-a441-27f2d3140fab"
+#define SLIDEPOD_KEYS_UUID "d5e4000b-7537-4463-a441-27f2d3140fab"
 
 // Firmware version, reported in the info characteristic.
-#define SLIDEPOD_FW "0.5.4"
+#define SLIDEPOD_FW "0.5.6"
 
 // Longest name, in UTF-8 bytes: fits the scan response (31 bytes) with room
 // to spare, and the app's lists.
 static constexpr size_t POD_NAME_MAX = 20;
 
+#include <NimBLEHIDDevice.h>
 #include <Preferences.h>
 #include <Update.h>
 #include <mbedtls/pk.h>
@@ -288,6 +314,7 @@ static void load_name() {
 }
 
 static NimBLECharacteristic* posChr = nullptr;
+static NimBLECharacteristic* buttonChr = nullptr;
 static NimBLECharacteristic* powerChr = nullptr;
 
 // LED colour set by the app (Easy mode colour-codes positions; only the app
@@ -306,6 +333,244 @@ class LedWrite : public NimBLECharacteristicCallbacks {
 };
 static LedWrite ledWriteCb;
 
+// LED brightness: read or write one byte, 1–100 (%). The app writes as a
+// slider moves, so it takes effect at once and is saved to flash only once
+// it has stopped changing (see led_level_save).
+static volatile uint32_t g_ledLevelChangedMs = 0;  // 0: saved
+class LedLevelWrite : public NimBLECharacteristicCallbacks {
+  void onWrite(NimBLECharacteristic* c) override {
+    const std::string v = c->getValue();
+    if (v.size() == 1) {
+      g_ledLevel = constrain((uint8_t)v[0], LED_LEVEL_MIN, LED_LEVEL_MAX);
+      g_ledLevelChangedMs = millis() | 1;
+    }
+    const uint8_t now = g_ledLevel;
+    c->setValue(&now, 1);  // reads back what the pod took
+  }
+};
+static LedLevelWrite ledLevelWriteCb;
+
+static void load_led_level() {
+  Preferences prefs;
+  prefs.begin("slidepod", true);
+  g_ledLevel = constrain(prefs.getUChar("led", LED_LEVEL_MAX), LED_LEVEL_MIN,
+                         LED_LEVEL_MAX);
+  prefs.end();
+}
+
+// Saves the brightness 2 s after the last change (not on every slider step:
+// flash wears).
+static void led_level_save() {
+  const uint32_t changed = g_ledLevelChangedMs;
+  if (!changed || millis() - changed < 2000) return;
+  g_ledLevelChangedMs = 0;
+  Preferences prefs;
+  prefs.begin("slidepod", false);
+  if (g_ledLevel == LED_LEVEL_MAX) prefs.remove("led");
+  else prefs.putUChar("led", g_ledLevel);
+  prefs.end();
+  Serial.printf("# led brightness %u%%\n", g_ledLevel);
+}
+
+// The app's connection: the one subscribed to the position. A paired tablet
+// (page-turn keys) can be connected too, so "anyone connected" isn't it.
+static uint16_t g_appConn = 0xFFFF;
+static bool app_connected() { return posChr && posChr->getSubscribedCount() > 0; }
+
+// ── Page-turn keys: the pod as a Bluetooth keyboard ─────────────────────
+// Sheet-music apps (forScore, MobileSheets, Newzik...) turn pages with
+// arrow or page keys from a foot pedal. The pod can be that pedal: pair it
+// in the tablet's Bluetooth settings, and the gestures the app gives a key
+// send it to the tablet (the app does nothing with those). It works with no
+// app running.
+// Keys characteristic (d5e4000b), saved in flash:
+//   write [press, double, hold, style]: each gesture's key, 0 none (the
+//     app's action), 1 next page, 2 previous page; style 0 right /
+//     left arrows, 1 down / up arrows, 2 Page Down / Page Up.
+//   write [0xFF]: forget every paired tablet.
+//   read / notify: [press, double, hold, style, host], host: 0 no keyboard
+//     host connected; 1 one is, another device (a tablet); 2 one is, and
+//     it's the device the app is on (the same connection).
+// While any gesture has a key, the pod advertises as a keyboard too, and
+// keeps advertising while one of the two (app, tablet) is connected so the
+// other can join.
+enum : uint8_t { KEY_NONE = 0, KEY_NEXT = 1, KEY_PREV = 2 };
+static uint8_t g_keys[3] = {KEY_NONE, KEY_NONE, KEY_NONE};
+static uint8_t g_keyStyle = 0;
+static uint8_t g_keyHost = 0;              // as read: 0 none, 1 other, 2 the app's
+static uint16_t g_hidConn = 0xFFFF;        // the keyboard host's connection
+static NimBLEHIDDevice* g_hid = nullptr;
+static NimBLECharacteristic* g_hidInput = nullptr;
+static NimBLECharacteristic* keysChr = nullptr;
+
+static bool keys_on() { return g_keys[0] || g_keys[1] || g_keys[2]; }
+
+// A keyboard: report 1 is modifiers, a reserved byte and six keys; the
+// output report is the host's LEDs (unused, but hosts expect it).
+static const uint8_t HID_KEYBOARD_MAP[] = {
+  0x05, 0x01, 0x09, 0x06, 0xA1, 0x01, 0x85, 0x01,
+  0x05, 0x07, 0x19, 0xE0, 0x29, 0xE7, 0x15, 0x00, 0x25, 0x01,
+  0x75, 0x01, 0x95, 0x08, 0x81, 0x02,
+  0x95, 0x01, 0x75, 0x08, 0x81, 0x01,
+  0x95, 0x05, 0x75, 0x01, 0x05, 0x08, 0x19, 0x01, 0x29, 0x05, 0x91, 0x02,
+  0x95, 0x01, 0x75, 0x03, 0x91, 0x01,
+  0x95, 0x06, 0x75, 0x08, 0x15, 0x00, 0x25, 0x65,
+  0x05, 0x07, 0x19, 0x00, 0x29, 0x65, 0x81, 0x00,
+  0xC0,
+};
+
+// HID usages: [style][next, previous].
+static const uint8_t KEY_USAGE[3][2] = {
+  {0x4F, 0x50},   // right, left arrow
+  {0x51, 0x52},   // down, up arrow
+  {0x4E, 0x4B},   // Page Down, Page Up
+};
+
+static void keys_publish(bool notify) {
+  if (!keysChr) return;
+  const uint8_t v[5] = {g_keys[0], g_keys[1], g_keys[2], g_keyStyle,
+                        g_keyHost};
+  keysChr->setValue(v, sizeof v);
+  if (notify && keysChr->getSubscribedCount()) keysChr->notify();
+}
+
+// Advertisement (31 bytes): flags (3) + the service UUID (18) + the serial
+// as manufacturer data (10: company 0xFFFF, the "no company" test ID, then
+// the 6 MAC bytes). Scan response: the name, and while page-turn keys are
+// on, the keyboard appearance and the HID service, so tablets list it.
+static void ble_adv_update() {
+  uint8_t mfg[8] = {0xFF, 0xFF};
+  const uint64_t mac = ESP.getEfuseMac();
+  for (int i = 0; i < 6; i++) mfg[2 + i] = (mac >> (8 * i)) & 0xFF;
+  NimBLEAdvertisementData adv, rsp;
+  adv.setFlags(BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP);
+  adv.setCompleteServices(NimBLEUUID(SLIDEPOD_SVC_UUID));
+  adv.setManufacturerData(std::string((const char*)mfg, sizeof mfg));
+  if (keys_on()) {
+    rsp.setAppearance(0x03C1);  // keyboard
+    rsp.setCompleteServices16({NimBLEUUID((uint16_t)0x1812)});
+  }
+  rsp.setName(g_name);
+  auto* a = NimBLEDevice::getAdvertising();
+  a->setAdvertisementData(adv);
+  a->setScanResponseData(rsp);
+}
+
+// Advertise when someone could still join: nobody on, or (keys on) just one
+// of the app and the tablet.
+static void ble_adv_refresh() {
+  auto* a = NimBLEDevice::getAdvertising();
+  auto* srv = NimBLEDevice::getServer();
+  const int n = srv ? srv->getConnectedCount() : 0;
+  const bool want = n == 0 || (keys_on() && n < 2);
+  if (a->isAdvertising()) a->stop();
+  ble_adv_update();
+  if (want) a->start();
+}
+
+class ServerCb : public NimBLEServerCallbacks {
+  void onConnect(NimBLEServer* srv) override {
+    // Advertising stops on a connection: carry on if the other can join.
+    if (keys_on() && srv->getConnectedCount() < 2)
+      NimBLEDevice::getAdvertising()->start();
+  }
+};
+static ServerCb serverCb;
+
+class KeysWrite : public NimBLECharacteristicCallbacks {
+  void onWrite(NimBLECharacteristic* c) override {
+    const std::string v = c->getValue();
+    if (v.size() == 1 && (uint8_t)v[0] == 0xFF) {
+      NimBLEDevice::deleteAllBonds();
+      Serial.println("# keys: forgot paired tablets");
+    } else if (v.size() >= 4) {
+      for (int i = 0; i < 3; i++) g_keys[i] = (uint8_t)v[i] <= KEY_PREV ? v[i] : KEY_NONE;
+      g_keyStyle = (uint8_t)v[3] < 3 ? v[3] : 0;
+      Preferences prefs;
+      prefs.begin("slidepod", false);
+      if (keys_on()) {
+        const uint8_t b[4] = {g_keys[0], g_keys[1], g_keys[2], g_keyStyle};
+        prefs.putBytes("keys", b, sizeof b);
+      } else {
+        prefs.remove("keys");
+      }
+      prefs.end();
+      Serial.printf("# keys: press %u double %u hold %u style %u\n", g_keys[0],
+                    g_keys[1], g_keys[2], g_keyStyle);
+      ble_adv_refresh();
+    }
+    keys_publish(false);
+  }
+};
+static KeysWrite keysWriteCb;
+
+static void load_keys() {
+  Preferences prefs;
+  prefs.begin("slidepod", true);
+  uint8_t b[4] = {0};
+  if (prefs.getBytes("keys", b, sizeof b) == sizeof b) {
+    for (int i = 0; i < 3; i++) g_keys[i] = b[i] <= KEY_PREV ? b[i] : KEY_NONE;
+    g_keyStyle = b[3] < 3 ? b[3] : 0;
+  }
+  prefs.end();
+}
+
+// Which connection the keyboard host is on: a host subscribes to the input
+// report once it has paired.
+class HidInputCb : public NimBLECharacteristicCallbacks {
+  void onSubscribe(NimBLECharacteristic*, ble_gap_conn_desc* desc,
+                   uint16_t subValue) override {
+    if (subValue) g_hidConn = desc->conn_handle;
+    else if (g_hidConn == desc->conn_handle) g_hidConn = 0xFFFF;
+  }
+};
+static HidInputCb hidInputCb;
+
+static void hid_init(NimBLEServer* srv) {
+  g_hid = new NimBLEHIDDevice(srv);
+  g_hidInput = g_hid->inputReport(1);
+  g_hidInput->setCallbacks(&hidInputCb);
+  g_hid->outputReport(1);
+  g_hid->manufacturer()->setValue("Seventh");
+  g_hid->pnp(0x02, 0xE502, 0xA111, 0x0210);  // USB IDs, as ESP32 BLE keyboards use
+  g_hid->hidInfo(0x00, 0x01);
+  g_hid->reportMap((uint8_t*)HID_KEYBOARD_MAP, sizeof HID_KEYBOARD_MAP);
+  g_hid->startServices();
+  // Pairing is "just works" and bonded, so the tablet reconnects by itself.
+  NimBLEDevice::setSecurityAuth(true, false, true);
+  NimBLEDevice::setSecurityIOCap(BLE_HS_IO_NO_INPUT_OUTPUT);
+}
+
+// Sends the gesture's key to the keyboard host if it has one. Returns
+// KEY_SENT, KEY_NO_HOST (a key, but nobody to send it to), or NOT_A_KEY.
+enum KeyResult : uint8_t { NOT_A_KEY, KEY_SENT, KEY_NO_HOST };
+static KeyResult ble_key_gesture(uint8_t gesture) {
+  const uint8_t k = g_keys[gesture - 1];
+  if (k == KEY_NONE) return NOT_A_KEY;
+  if (g_hidInput && g_hidInput->getSubscribedCount()) {
+    uint8_t r[8] = {0, 0, KEY_USAGE[g_keyStyle][k - 1], 0, 0, 0, 0, 0};
+    g_hidInput->setValue(r, sizeof r);
+    g_hidInput->notify();
+    r[2] = 0;  // and let go
+    g_hidInput->setValue(r, sizeof r);
+    g_hidInput->notify();
+    return KEY_SENT;
+  }
+  Serial.println("# keys: no keyboard host connected");
+  return KEY_NO_HOST;
+}
+
+// Once a loop: tell the app when a tablet comes or goes.
+static void keys_tick() {
+  uint8_t host = 0;
+  if (g_hidInput && g_hidInput->getSubscribedCount() > 0)
+    host = app_connected() && g_hidConn == g_appConn ? 2 : 1;
+  if (host == g_keyHost) return;
+  g_keyHost = host;
+  static const char* const names[] = {"none", "another device", "the app's device"};
+  Serial.printf("# keys: keyboard host %s\n", names[host]);
+  keys_publish(true);
+}
 // The pod's name. Write 1–20 bytes of UTF-8 to rename it, or nothing (an
 // empty write) to go back to the default. Saved in flash; advertised from
 // the next disconnect (the pod doesn't advertise while connected).
@@ -326,7 +591,7 @@ class NameWrite : public NimBLECharacteristicCallbacks {
     g_name = v;
     c->setValue(g_name);
     NimBLEDevice::setDeviceName(g_name);  // the GAP name, read after connecting
-    NimBLEDevice::getAdvertising()->setName(g_name);
+    ble_adv_update();  // advertised from the next time it advertises
     Serial.printf("# renamed: %s\n", g_name.c_str());
   }
 };
@@ -581,6 +846,7 @@ class FastConnOnSubscribe : public NimBLECharacteristicCallbacks {
   void onSubscribe(NimBLECharacteristic*, ble_gap_conn_desc* desc,
                    uint16_t subValue) override {
     if (!subValue) return;
+    g_appConn = desc->conn_handle;
     // Units: interval 1.25 ms (6 = 7.5 ms), timeout 10 ms (200 = 2 s).
     NimBLEDevice::getServer()->updateConnParams(desc->conn_handle, 6, 6, 0, 200);
   }
@@ -599,8 +865,8 @@ static void ble_keep_fast() {
   if (millis() - lastCheck < 1500) return;
   lastCheck = millis();
   auto* srv = NimBLEDevice::getServer();
-  // Handles get reused across connections, so reset whenever nobody's on.
-  if (!srv || !srv->getConnectedCount()) {
+  // Handles get reused across connections, so reset whenever the app's off.
+  if (!srv || !app_connected()) {
     tries = 0;
     g_ledFromApp = false;  // app gone: the pod owns the LED again
     if (g_otaActive) {     // the app left mid-update: keep the old firmware
@@ -610,8 +876,7 @@ static void ble_keep_fast() {
     }
     return;
   }
-  if (!posChr->getSubscribedCount()) return;
-  NimBLEConnInfo info = srv->getPeerInfo(0);
+  NimBLEConnInfo info = srv->getPeerIDInfo(g_appConn);
   if (info.getConnInterval() <= 6 || tries >= 5) return;
   tries++;
   srv->updateConnParams(info.getConnHandle(), 6, 6, 0, 200);
@@ -626,6 +891,8 @@ static void ble_init() {
 
   auto* srv = NimBLEDevice::createServer();
   srv->advertiseOnDisconnect(true);
+  srv->setCallbacks(&serverCb);
+  load_keys();
 
   auto* svc = srv->createService(SLIDEPOD_SVC_UUID);
   posChr = svc->createCharacteristic(
@@ -637,6 +904,15 @@ static void ble_init() {
     SLIDEPOD_LED_UUID,
     NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_NR
   )->setCallbacks(&ledWriteCb);
+  auto* levelChr = svc->createCharacteristic(
+    SLIDEPOD_LED_LEVEL_UUID,
+    NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_NR
+  );
+  {
+    const uint8_t level = g_ledLevel;
+    levelChr->setValue(&level, 1);
+  }
+  levelChr->setCallbacks(&ledLevelWriteCb);
   auto* nameChr = svc->createCharacteristic(
     SLIDEPOD_NAME_UUID,
     NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::WRITE
@@ -645,10 +921,11 @@ static void ble_init() {
   nameChr->setCallbacks(&nameWriteCb);
   // Who this pod is, as JSON. A custom characteristic rather than Device
   // Information's serial number, which Web Bluetooth blocks.
-  char info[96];
+  // "btn": how many buttons the app can give actions to.
+  char info[112];
   snprintf(info, sizeof info,
-           "{\"serial\":\"%s\",\"fw\":\"%s\",\"hw\":%d,\"ota\":1}",
-           g_serial, SLIDEPOD_FW, SLIDEPOD_REV);
+           "{\"serial\":\"%s\",\"fw\":\"%s\",\"hw\":%d,\"ota\":1,\"btn\":%d}",
+           g_serial, SLIDEPOD_FW, SLIDEPOD_REV, SLIDEPOD_BUTTONS);
   svc->createCharacteristic(SLIDEPOD_INFO_UUID, NIMBLE_PROPERTY::READ)
      ->setValue(std::string(info));
   // Battery: see battery_update().
@@ -656,6 +933,18 @@ static void ble_init() {
     SLIDEPOD_POWER_UUID,
     NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::NOTIFY
   );
+  // Button gestures: see ble_button().
+  buttonChr = svc->createCharacteristic(
+    SLIDEPOD_BUTTON_UUID,
+    NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::NOTIFY
+  );
+  // Page-turn keys: see KeysWrite.
+  keysChr = svc->createCharacteristic(
+    SLIDEPOD_KEYS_UUID,
+    NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::NOTIFY
+  );
+  keysChr->setCallbacks(&keysWriteCb);
+  keys_publish(false);
   // Firmware updates: see OtaCtrlWrite.
   otaCtrlChr = svc->createCharacteristic(
     SLIDEPOD_OTA_CTRL_UUID,
@@ -667,20 +956,10 @@ static void ble_init() {
     NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_NR
   )->setCallbacks(&otaDataCb);
   svc->start();
+  hid_init(srv);
 
-  // Advertisement (31 bytes): flags (3) + the service UUID (18) + the serial
-  // as manufacturer data (10: company 0xFFFF, the "no company" test ID, then
-  // the 6 MAC bytes). The name doesn't fit, so NimBLE puts it in the scan
-  // response.
-  uint8_t mfg[8] = {0xFF, 0xFF};
-  const uint64_t mac = ESP.getEfuseMac();
-  for (int i = 0; i < 6; i++) mfg[2 + i] = (mac >> (8 * i)) & 0xFF;
-  auto* adv = NimBLEDevice::getAdvertising();
-  adv->addServiceUUID(SLIDEPOD_SVC_UUID);
-  adv->setManufacturerData(std::string((const char*)mfg, sizeof mfg));
-  adv->setScanResponse(true);
-  adv->setName(g_name);
-  adv->start();
+  ble_adv_update();  // see there for what's in it
+  NimBLEDevice::getAdvertising()->start();
   Serial.printf("# %s, serial %s, firmware %s\n", g_name.c_str(), g_serial,
                 SLIDEPOD_FW);
 }
@@ -702,9 +981,24 @@ static void ble_notify(uint16_t raw, uint16_t filt, uint16_t pos10k,
   posChr->setValue(buf, sizeof(buf));
   posChr->notify();
 }
+// Button gesture for the app: [gesture, seq]. gesture 1 = press, 2 = double
+// press, 3 = hold; seq counts up per gesture so the app can drop repeats.
+static void ble_button(uint8_t gesture) {
+  static uint8_t seq = 0;
+  if (!buttonChr) return;
+  const uint8_t buf[2] = {gesture, ++seq};
+  buttonChr->setValue(buf, sizeof buf);
+  if (buttonChr->getSubscribedCount()) buttonChr->notify();
+}
 #else
+enum KeyResult : uint8_t { NOT_A_KEY, KEY_SENT, KEY_NO_HOST };
+static KeyResult ble_key_gesture(uint8_t) { return NOT_A_KEY; }
+static void keys_tick() {}
+static void ble_button(uint8_t) {}
 static void ble_init() {}
 static void ble_keep_fast() {}
+static void load_led_level() {}
+static void led_level_save() {}
 static bool ota_busy() { return false; }
 static bool ble_connected() { return false; }
 static void ota_poll() {}
@@ -717,16 +1011,31 @@ static constexpr float DIST_CLOSED = 50.0f;    // ToF reading at position 0
 static constexpr float DIST_OPEN   = 550.0f;   // ToF reading at position 7
 
 
+// The LED PWM is 12-bit, so dim levels keep their colour (at 8 bits, 5 %
+// brightness would leave most colours a step or two of PWM).
+static constexpr int LED_PWM_BITS = 12;
+static constexpr int LED_PWM_MAX = (1 << LED_PWM_BITS) - 1;
+
+// One channel's PWM duty for a 0–255 level at the brightness. Brightness
+// goes through a 2.2 gamma so the app's slider looks even to the eye.
+static int led_duty(uint8_t v, float gain) {
+  if (!v) return 0;
+  const int d = (int)(v / 255.0f * gain * LED_PWM_MAX + 0.5f);
+  return d < 1 ? 1 : d;  // dim, not off
+}
+
 static void setRgb8(uint8_t r, uint8_t g, uint8_t b) {
-  // Only touch the PWM when the colour changes.
-  static int last = -1;
-  const int key = (r << 16) | (g << 8) | b;
+  // Only touch the PWM when the colour or brightness changes.
+  static uint32_t last = UINT32_MAX;
+  const uint8_t level = g_ledLevel;
+  const uint32_t key = ((uint32_t)level << 24) | (r << 16) | (g << 8) | b;
   if (key == last) return;
   last = key;
-  // Active-low: 255 - level (255 = steady high = off).
-  analogWrite(PIN_LED_R, 255 - r);
-  analogWrite(PIN_LED_G, 255 - g);
-  analogWrite(PIN_LED_B, 255 - b);
+  const float gain = powf(level / 100.0f, 2.2f);
+  // Active-low: full scale minus the duty (full scale = steady high = off).
+  analogWrite(PIN_LED_R, LED_PWM_MAX - led_duty(r, gain));
+  analogWrite(PIN_LED_G, LED_PWM_MAX - led_duty(g, gain));
+  analogWrite(PIN_LED_B, LED_PWM_MAX - led_duty(b, gain));
 }
 
 static void setRgb(bool r, bool g, bool b) {
@@ -825,6 +1134,7 @@ static bool battery_update() { return false; }
 // (bit 0: on USB power, bit 1: charged), battery mV (u16 LE).
 static void ble_power(bool notify) {
   if (!powerChr) return;
+  if (g_hid && g_batteryPct != BATTERY_UNKNOWN) g_hid->setBatteryLevel(g_batteryPct);
   const uint8_t v[4] = {g_batteryPct,
                         (uint8_t)((g_usbPower ? 1 : 0) | (g_charged ? 2 : 0)),
                         (uint8_t)g_batteryMv, (uint8_t)(g_batteryMv >> 8)};
@@ -856,9 +1166,10 @@ static constexpr int AUTO_OFF_MOVE_MM = 15;   // smaller changes are noise
 static uint32_t g_lastActivityMs = 0;
 static int g_activityMm = -1;   // the reading at the last movement
 
-static void auto_off() {
-  Serial.printf("# auto-off: idle %d min on battery; " AUTO_OFF_HOW_ON " to start\n",
-                SLIDEPOD_AUTO_OFF_MIN);
+static bool button_down();
+
+// Turns the pod off: deep sleep until the switch (rev 0.3: the button).
+static void power_off() {
   tof_stop();
   // Three blue blinks, so it's clear the pod turned itself off.
   for (int i = 0; i < 3; i++) {
@@ -871,6 +1182,10 @@ static void auto_off() {
   pinMode(PIN_LED_R, INPUT);
   pinMode(PIN_LED_G, INPUT);
   pinMode(PIN_LED_B, INPUT);
+  // Off by the button: wait for it to be let go, or (rev 0.3) the held
+  // button would wake the pod straight back up.
+  while (button_down()) delay(10);
+  delay(50);  // let it settle
   Serial.flush();
   esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
 #if !defined(WOKWI_SIM) && SLIDEPOD_REV >= 3
@@ -879,6 +1194,102 @@ static void auto_off() {
 #endif
   esp_deep_sleep_start();   // doesn't return: a power cycle (rev 0.3: the button) wakes it
 }
+
+static void auto_off() {
+  Serial.printf("# auto-off: idle %d min on battery; " AUTO_OFF_HOW_ON " to start\n",
+                SLIDEPOD_AUTO_OFF_MIN);
+  power_off();
+}
+
+// ── Button ───────────────────────────────────────────────────────────────
+// Gestures for the app, like a Flic: press, double press, hold. A press
+// waits DOUBLE_GAP_MS after it's let go to be sure it isn't the first of a
+// double. A hold counts once the button has been down HOLD_MS, and goes to
+// the app when it's let go; held POWER_OFF_MS, the pod turns off instead
+// (whatever the app has the hold do). The LED flashes white when a gesture
+// registers, and once when a hold is long enough to let go.
+enum : uint8_t { BTN_PRESS = 1, BTN_DOUBLE = 2, BTN_HOLD = 3 };
+static constexpr uint32_t BTN_DEBOUNCE_MS = 25;
+static constexpr uint32_t BTN_DOUBLE_GAP_MS = 300;
+static constexpr uint32_t BTN_HOLD_MS = 600;
+static constexpr uint32_t BTN_POWER_OFF_MS = 5000;
+static constexpr uint32_t BTN_FLASH_MS = 90;
+
+#if SLIDEPOD_BUTTONS
+static bool button_down() { return digitalRead(PIN_USER_BUTTON) == LOW; }
+
+static void button_gesture(uint8_t g) {
+  static const char* const names[] = {"", "press", "double", "hold"};
+  Serial.printf("# button %s\n", names[g]);
+  // A page-turn key goes to the keyboard host; the app hears of every
+  // gesture anyway (its button screen shows them, and it warns when a key
+  // had nowhere to go). A key with no host flashes red.
+  const KeyResult k = ble_key_gesture(g);
+  g_ledFlashRed = k == KEY_NO_HOST;
+  g_ledFlashUntil = millis() + (g_ledFlashRed ? 3 * BTN_FLASH_MS : BTN_FLASH_MS);
+  ble_button(g);
+  g_lastActivityMs = millis();  // pressing it is using the pod
+}
+
+static void button_tick() {
+  static bool down = false;          // debounced
+  static uint32_t changedAt = 0;     // raw level last changed
+  static bool raw = false;
+  static uint32_t downAt = 0;
+  static uint32_t upAt = 0;
+  static uint8_t presses = 0;        // short presses waiting to be told
+  static bool held = false;          // this press is already a hold
+  static bool ignore = true;         // the press that woke the pod
+  const uint32_t now = millis();
+
+  const bool r = button_down();
+  if (ignore) {
+    // Down at boot (rev 0.3: it's what woke the pod): not a gesture, and
+    // holding on doesn't turn it straight back off. Wait for it to go up.
+    if (!r) { ignore = false; raw = down = false; changedAt = now; }
+    return;
+  }
+  if (r != raw) { raw = r; changedAt = now; }
+  if (raw != down && now - changedAt >= BTN_DEBOUNCE_MS) {
+    down = raw;
+    if (down) {
+      downAt = now;
+      held = false;
+      if (presses == 1) {           // second press inside the gap: a double
+        presses = 0;
+        held = true;                // its release is not a gesture of its own
+        button_gesture(BTN_DOUBLE);
+      }
+    } else {
+      upAt = now;
+      if (!held) {
+        if (now - downAt >= BTN_HOLD_MS) button_gesture(BTN_HOLD);
+        else presses = 1;
+      }
+      held = false;
+    }
+  }
+  if (down && !held && now - downAt >= BTN_HOLD_MS && presses == 0) {
+    // Long enough for a hold: flash once so the player knows to let go.
+    static uint32_t flashedFor = 0;
+    if (flashedFor != downAt) {
+      flashedFor = downAt;
+      g_ledFlashUntil = now + BTN_FLASH_MS;
+    }
+  }
+  if (down && now - downAt >= BTN_POWER_OFF_MS) {
+    Serial.println("# button held 5 s: off; " AUTO_OFF_HOW_ON " to start");
+    power_off();
+  }
+  if (!down && presses == 1 && now - upAt >= BTN_DOUBLE_GAP_MS) {
+    presses = 0;
+    button_gesture(BTN_PRESS);
+  }
+}
+#else
+static bool button_down() { return false; }
+static void button_tick() {}
+#endif
 
 // Once per loop, with the reading (-1 when there was no valid one).
 static void auto_off_tick(int mm) {
@@ -905,6 +1316,11 @@ void setup() {
   pinMode(PIN_LED_G, OUTPUT);
   pinMode(PIN_LED_B, OUTPUT);
   pinMode(PIN_BOOT, INPUT_PULLUP);
+#if SLIDEPOD_BUTTONS
+  pinMode(PIN_USER_BUTTON, INPUT_PULLUP);  // rev 0.3 also has a 100k on the board
+#endif
+  analogWriteResolution(LED_PWM_BITS);
+  load_led_level();
 
   setRgb(true, false, false);   // red = booting
 
@@ -970,6 +1386,9 @@ void loop() {
   ble_keep_fast();
   ota_poll();
   ota_confirm();
+  led_level_save();
+  button_tick();
+  keys_tick();
   if (battery_update()) {
     ble_power(true);
     Serial.printf("# battery %u mV, %u%%, usb=%d\n", g_batteryMv, g_batteryPct, g_usbPower);
@@ -994,10 +1413,13 @@ void loop() {
     ((float)raw - DIST_CLOSED) / (DIST_OPEN - DIST_CLOSED),
     0.0f, 1.0f);
 
-  // LED: purple, blinking, while an update comes in; else the app's colour
+  // LED: a white flash when a button gesture registers; purple, blinking,
+  // while an update comes in; else the app's colour
   // if it set one (Easy mode), otherwise green at rest and blue when the
   // slide is out.
-  if (ota_busy())
+  if (millis() < g_ledFlashUntil)
+    setRgb8(255, g_ledFlashRed ? 0 : 255, g_ledFlashRed ? 0 : 255);  // a gesture
+  else if (ota_busy())
     setRgb8((millis() / 250) % 2 ? 120 : 0, 0, (millis() / 250) % 2 ? 255 : 0);
   else if (g_ledFromApp)
     setRgb8(g_ledR, g_ledG, g_ledB);

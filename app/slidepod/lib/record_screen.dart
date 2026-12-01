@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'gliss_take.dart';
 import 'slide_calibration.dart';
 import 'take.dart';
+import 'button_actions.dart';
 import 'take_store.dart';
 import 'take_style.dart';
 import 'ui/seventh.dart';
@@ -63,9 +64,14 @@ class _RecordScreenState extends State<RecordScreen> {
   final _trail = <(int, double?, double?)>[];
   static const _trailMs = 4000;
 
+  // The pod's button: the take action stops and saves this take.
+  late final VoidCallback _unclaim =
+      ButtonRouter.instance.claim(ButtonAction.take, _stop);
+
   @override
   void initState() {
     super.initState();
+    _unclaim;
     _frameSub = widget.frames.listen(_onFrame);
     _pcmSub = widget.pcm.listen((chunk) {
       _rec.addPcm(DateTime.now(), chunk);
@@ -141,6 +147,7 @@ class _RecordScreenState extends State<RecordScreen> {
 
   @override
   void dispose() {
+    _unclaim();
     _frameSub?.cancel();
     _pcmSub?.cancel();
     _clock?.cancel();

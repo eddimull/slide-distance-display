@@ -10,12 +10,17 @@ class PodInfo {
 
   /// Takes firmware updates over Bluetooth (0.5 and up).
   final bool ota;
+
+  /// How many buttons the app can give actions to (0.5.6 and up; rev 0.2
+  /// boards have none).
+  final int buttons;
   const PodInfo({
     required this.serial,
     required this.name,
     this.firmware,
     this.hardware,
     this.ota = false,
+    this.buttons = 0,
   });
 
   /// The last 4 digits of the serial: what a new pod's name ends in, and
@@ -28,6 +33,7 @@ class PodInfo {
     firmware: firmware,
     hardware: hardware,
     ota: ota,
+    buttons: buttons,
   );
 
   /// From the pod's info characteristic, e.g.
@@ -43,6 +49,7 @@ class PodInfo {
         firmware: m['fw'] as String?,
         hardware: (m['hw'] as num?)?.toInt(),
         ota: m['ota'] == 1,
+        buttons: (m['btn'] as num?)?.toInt() ?? 0,
       );
     } catch (_) {
       return null;
