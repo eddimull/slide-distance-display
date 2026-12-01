@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:sentry_flutter/sentry_flutter.dart' show SentryHttpClient;
 
 /// The Seventh server (seventh-server): sign-in, rounds and leaderboards.
 /// Override the address with `--dart-define=SEVENTH_API=http://…/api`.
@@ -162,7 +163,9 @@ class SeventhApi {
   final http.Client _http;
 
   SeventhApi({this.base = seventhApiBase, http.Client? client})
-      : _http = client ?? http.Client();
+      // SentryHttpClient: breadcrumbs, the trace header, and 5xx responses
+      // reported; a plain client while Sentry is off.
+      : _http = client ?? SentryHttpClient();
 
   Future<SignIn> signInWithGoogle(String idToken, {String? device}) async {
     final m = await _send('POST', '/auth/google',
