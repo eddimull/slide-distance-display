@@ -22,7 +22,7 @@ Layout (see slidepod-l-shape.html, "Long L-shape"):
   tail. The fin drops into a slot in the front wall; the VL53L4CD looks through a window
   in that wall. The tail folds back from the fin's top tab at x = 2.7, through a notch in
   the front ledge, into the gap between board and battery (rev03/fin/gen_pcb.py).
-  A cover snaps over the open side. Sized for the shortest measured brace-to-crossbar
+  A cover over the open side is held by two M2 screws up into the saddle wing. Sized for the shortest measured brace-to-crossbar
   gap at 1st (45 mm, an alto): the pod is 42.5 mm long (2.6 mm of it for the brace
   strap tunnel), so it reads ~2 mm at 1st there and ~17 mm on a 60 mm gap.
 """
@@ -104,17 +104,21 @@ P = dict(
     SW_Z=9.45, SW_Y=-19.75, SW_L=8.5, SW_W=3.6, SW_HT=5.5,
 
     # cover over the open (+X) side: sits on the rim, clears the tallest front part (the
-    # USB-C, 3.2 mm). It goes on straight (-X): its top edge slides in under the saddle
-    # and a bead on it clicks into a groove there; two latch arms snap under the bottom
-    # wall. It carries the +X half of the saddle's sloped underside (GUSSET), so nothing
-    # on the mount stands in its way. Openings for the switch lever, the LEDs and the plug.
+    # USB-C, 3.2 mm). It goes on straight (-X): its top edge slides in under the saddle.
+    # It carries the +X half of the saddle's sloped underside (GUSSET), so nothing on the
+    # mount stands in its way. Openings for the switch lever, the LEDs and the plug.
+    # Held by two M2 self-tapping screws (M2 x 8 pan head) that go up through bosses on
+    # that sloped underside into the saddle wing, one at each end of the saddle. (The
+    # first print's snaps, a top bead and latch arms under the bottom wall, didn't hold.)
     LID_T=1.0,          # cover plate
     LID_CLR=0.3,        # over the tallest front part
     USB_HT=3.2,         # USB-C receptacle height above the board (HRO TYPE-C-31-M-12)
-    BEAD=(3.0, 23.0), BEAD_H=0.35, BEAD_W=1.2,  # top-edge snap bead: z range, height, base
-                                                # (30 deg ramps both ways: on and off)
-    LATCHES=((19.5, 7.0), (36.0, 2.8)),     # (z centre, width): clear of the USB and snap
-    ARM_L=7.0, ARM_T=1.0, NUB=0.5,          # latch arm under the bottom wall (~1.5 % strain)
+    SCREW_INSET=2.6,    # screw centres this far inside each end of the saddle (z)
+    SCREW_CLEAR=2.4,    # clearance hole in the cover boss
+    SCREW_PILOT=1.6,    # pilot hole in the saddle wing, for an M2 self-tapper
+    SCREW_DEPTH=6.5,    # pilot depth above the wing's underside
+    BOSS_D=3.0,         # boss under the wing (y), flat for the screw head
+    BOSS_L=4.8,         # boss length along z
     LEDS=(15.25, 12.25, 9.25, 3.85), LED_Y=-24.4, LED_HOLE=1.4,   # LED1-3, D3 (z)
     # rounded outer edges
     ROUND=1.2,          # tray, cover and saddle side edges
@@ -127,13 +131,12 @@ P = dict(
                         # square corner over the brace. The back end otherwise mirrors the
                         # front: full-width wings, the same slopes, one continuous round.
 
-    # tube saddle along Z: runs the pod's full length (brace face to front face) unless
-    # SADDLE_L is set, in which case it ends SADDLE_FRONT_SETBACK behind the front face.
-    # It wraps the tube past the slide lock (~22 mm out on rev 0.2), so check the outer
-    # slide still closes over it at 1st.
+    # tube saddle along Z: runs from the brace rail to SADDLE_FRONT_SETBACK behind the
+    # front face (or is SADDLE_L long, from there, without the brace rail's round). The
+    # first print ran it the full length and it hit the slide lock: ended 10 mm short.
     SADDLE_L=None,
-    SADDLE_FRONT_SETBACK=0.0,
-    # tube strap: its tunnel sits at the front of the saddle, toward the sensor
+    SADDLE_FRONT_SETBACK=10.0,
+    # tube strap: its tunnel sits in the middle of the saddle, between the cover screws
     TUBE_HORN_T=2.3,
     TUBE_HORN_TOP=-4.0,
 
@@ -247,6 +250,13 @@ def fillet_edges(shape, edges):
         App.closeDocument(doc.Name)
     if out.isNull() or not out.isValid() or out.Volume <= 0:
         return None
+    # OCC sometimes reports success with a wild shape (bounding box metres wide): reject one
+    # that grew or lost much. (BoundBox is loose on fillet surfaces, so allow 1 mm.)
+    a, b = shape.BoundBox, out.BoundBox
+    if (b.XMin < a.XMin - 1 or b.YMin < a.YMin - 1 or b.ZMin < a.ZMin - 1 or
+            b.XMax > a.XMax + 1 or b.YMax > a.YMax + 1 or b.ZMax > a.ZMax + 1 or
+            abs(out.Volume - shape.Volume) > 0.03 * shape.Volume):
+        return None
     return out
 
 
@@ -315,8 +325,6 @@ def build(p):
         p[k] += dz
     p['SNAP_ZS'] = tuple(z + dz for z in p['SNAP_ZS'])
     p['LEDS'] = tuple(z + dz for z in p['LEDS'])
-    p['BEAD'] = tuple(z + dz for z in p['BEAD'])
-    p['LATCHES'] = tuple((z + dz, w) for z, w in p['LATCHES'])
     a = math.radians(p['V_ANGLE'] / 2)
     sa, ta = math.sin(a), math.tan(a)
     tube_r, brace_r = p['TUBE_D'] / 2, p['BRACE_D'] / 2
@@ -460,7 +468,7 @@ def build(p):
     if p['ANCHOR'] == 'velcro':
         # tube strap tunnel across the saddle, just under the V floor
         ty1 = tube_flat - p['TUNNEL_ROOF']
-        zc = sz1 - eb - sw / 2
+        zc = (sz0 + sz1) / 2 + p['BRACE_RAIL_D'] / 2 if full else sz1 - eb - sw / 2
         assert zc - sw / 2 - eb >= sz0 - 0.01, 'saddle too short for the strap'
         assert ty1 - st > oy1 - 0.5, 'tunnel breaks into the tray'
         body = body.cut(box(-hx - 1, hx + 1, ty1 - st, ty1, zc - sw / 2, zc + sw / 2))
@@ -503,27 +511,21 @@ def build(p):
                           p['LED_HOLE'] / 2))
     if cv > 0 and full:
         lid = lid.fuse(cover_gusset)               # the +X half of the saddle's slope
-    # snap bead along the top edge, into a groove under the saddle (clear of the tunnel)
-    t0, t1 = p['BEAD']
-    if p['ANCHOR'] == 'velcro':
-        assert t1 + 0.2 < zc - sw / 2, 'cover bead runs into the strap tunnel'
-    bx, bw, bh = x_top + 1.2, p['BEAD_W'], p['BEAD_H']
-    lid = lid.fuse(prism([(bx - bw / 2, ys0 - 0.01, t0), (bx + bw / 2, ys0 - 0.01, t0),
-                          (bx, ys0 + bh, t0)], (0, 0, t1 - t0)))
-    body = body.cut(prism([(bx - bw / 2 - 0.2, ys0 - 0.01, t0 - 0.2),
-                           (bx + bw / 2 + 0.2, ys0 - 0.01, t0 - 0.2),
-                           (bx, ys0 + bh + 0.12, t0 - 0.2)], (0, 0, t1 - t0 + 0.4)))
-    # latch arms under the bottom wall; the nub's ramp leads as the cover closes (-X)
-    xa = x_top - p['ARM_L']
-    for lz, lw in p['LATCHES']:
-        za, zb = lz - lw / 2, lz + lw / 2
-        lid = lid.fuse(box(x_top, lid_out - R, oy0 - p['ARM_T'], oy0 + 0.01, za, zb))
-        lid = lid.fuse(box(xa, x_top + 0.01, oy0 - p['ARM_T'], oy0, za, zb))
-        nub = [(xa, oy0 - 0.01, za), (xa + 1.2, oy0 - 0.01, za), (xa + 1.2, oy0 + p['NUB'], za),
-               (xa + 0.7, oy0 + p['NUB'], za)]
-        lid = lid.fuse(prism(nub, (0, 0, lw)))
-        body = body.cut(box(xa - 0.2, xa + 1.4, oy0 - 0.01, oy0 + p['NUB'] + 0.1,
-                            za - 0.2, zb + 0.2))
+    # in front of the saddle the cover's top comes up level with the tray's
+    if sz1 < L - 0.01:
+        lid = lid.fuse(box(x_top, lid_out, ys0 - 0.01, oy1, sz1, L))
+    # screws: bosses on the cover's sloped underside, pilot holes up into the saddle wing
+    screw_pts = []
+    if cv > 0 and full:
+        xs = (lid_out + hx) / 2
+        for zs in (0.02 + p['SCREW_INSET'], sz1 - p['SCREW_INSET']):
+            bl = p['BOSS_L'] / 2
+            lid = lid.fuse(box(lid_out - 0.01, hx, ys0 - p['BOSS_D'], ys0, zs - bl, zs + bl))
+            lid = lid.cut(cyl((xs, ys0 - p['BOSS_D'] - 1, zs), (xs, ys0 + 1, zs),
+                              p['SCREW_CLEAR'] / 2))
+            body = body.cut(cyl((xs, ys0 - 1, zs), (xs, ys0 + p['SCREW_DEPTH'], zs),
+                                p['SCREW_PILOT'] / 2))
+            screw_pts.append((xs, zs))
     if p['ANCHOR'] == 'velcro':
         lid = lid.cut(brace_tunnel)                 # the brace strap passes through it
     lid = lid.removeSplitter()
@@ -533,14 +535,25 @@ def build(p):
     # each round their own part; the edges where they meet are left square.
     def on_cover_seam(e):                  # also leaves out the groove (above the wings'
         bb = e.BoundBox                    # underside and not a wing side)
-        if bb.YMin > ys0 + 0.5 and bb.XLength > 1e-3:
+        if bb.YMin > oy1 + 0.1 and bb.XLength > 1e-3:
             return True
         if bb.XLength < 1e-6 and abs(bb.XMin - x_top) < 1e-4:            # the rim plane
             return True
         return (bb.YLength < 1e-6 and abs(bb.YMin - ys0) < 1e-4            # cover top /
                 and bb.XMin > x_top - 1e-4 and bb.XMax < hx + 1e-4)        # saddle underside
-    lid = round_front(lid.removeSplitter(), L, R, horn_top - RT, on_cover_seam)
 
+    if sz1 < L - 0.01:
+        # ahead of the saddle: round the tray's and cover's top long edges, then the
+        # tray's front outline like the cover's
+        def edge_cut(xe, sg):
+            c = box(xe - sg * R, xe + sg * 1, oy1 - R, oy1 + 1, sz1, L + 1)
+            return c.cut(cyl((xe - sg * R, oy1 - R, sz1 - 1), (xe - sg * R, oy1 - R, L + 2), R))
+        body = body.cut(edge_cut(x_out, -1))
+        lid = lid.cut(edge_cut(lid_out, 1)).removeSplitter()
+        lid = round_front(lid, L, R, oy1 + 0.01, on_cover_seam)
+        body = round_front(body.removeSplitter(), L, R, oy1 + 0.01, on_cover_seam)
+    else:
+        lid = round_front(lid.removeSplitter(), L, R, horn_top - RT, on_cover_seam)
     body = round_front(body.removeSplitter(), sz1, R, horn_top - RT, on_cover_seam)
     if full:   # the back end the same way; the brace groove's edges stay square
         def in_brace_groove(e):
@@ -612,7 +625,7 @@ def build(p):
 
     info = dict(
         L=L, x_out=x_out, x_top=x_top, oy0=oy0, oy1=oy1, sensor_face=sens_z0 + p['SENSOR_T'],
-        horn_top=horn_top, saddle=(sz0, sz1), tube_apex=tube_apex, brace_apex=brace_apex,
+        horn_top=horn_top, saddle=(sz0, sz1), screws=screw_pts, tube_apex=tube_apex, brace_apex=brace_apex,
         width=hx * 2 if hx * 2 > x_top - x_out else x_top - x_out,
     )
     return body, refs, info
@@ -626,7 +639,8 @@ def main():
     print('tray x %.1f..%.1f (%.1f wide), y %.1f..%.1f, length %.1f; sensor face z=%.2f'
           % (info['x_out'], info['x_top'], info['x_top'] - info['x_out'], info['oy0'],
              info['oy1'], info['L'], info['sensor_face']))
-    print('tube saddle z %.1f..%.1f' % info['saddle'])
+    print('tube saddle z %.1f..%.1f; cover screws (x, z): %s'
+          % (info['saddle'] + (', '.join('(%.1f, %.1f)' % s for s in info['screws']),)))
     for g in P['GAPS']:
         print('  gap %.0f mm at 1st -> reads %.1f mm' % (g, g - info['sensor_face']))
     for name, r in refs.items():
@@ -640,8 +654,8 @@ def main():
             hit = refs['lid'].common(r).Volume
             if hit > 0.01:
                 print('  WARNING: %s overlaps the cover by %.2f mm3' % (name, hit))
-    # the cover goes on straight (-X): slide it in from 14 mm out. Only its snaps (top bead,
-    # latch nubs) may touch the mount on the way, and nothing may touch the parts inside.
+    # the cover goes on straight (-X): slide it in from 14 mm out. It may not touch the
+    # mount on the way, nor the parts inside.
     worst, part_hits = 0.0, set()
     for i in range(29):
         d = 14.0 - 0.5 * i
@@ -650,7 +664,7 @@ def main():
         worst = max(worst, body.common(m).Volume)
         part_hits |= {k for k in ('switch', 'module', 'usb', 'board', 'fin', 'caps')
                       if m.common(refs[k]).Volume > 0.01}
-    print('cover on straight: most snap interference %.1f mm3%s'
+    print('cover on straight: most interference %.2f mm3%s'
           % (worst, ('; WARNING: hits ' + ', '.join(sorted(part_hits))) if part_hits else ''))
     lb = refs['lid'].BoundBox
     print('cover x %.1f..%.1f, y %.1f..%.1f, valid %s'

@@ -47,8 +47,8 @@ SWAP = [
      'and brace.',
      'The FreeCAD-generated strap mount for the rev 0.2 board: the board stands upright facing '
      'the crossbar, the cell behind it, the snap-on cover in front (turn it on with Cover).'),
-    ('The saddle wraps the tube along the pod\'s full length, past the slide lock. On each horn, '
-     'check that the outer slide\'s end at 1st stops short of the pod\'s front face.',
+    ('The saddle stops 10 mm short of the front face, clear of the slide lock. The cover is held '
+     'by two M2 × 8 self-tapping screws, up through the bosses under its top edge into the saddle.',
      'The tube saddle runs forward past the cover to hold the strap tunnel, past the slide '
      'lock. On each horn, check that the outer slide closes over it at 1st.'),
     ('Board, module, fin', 'Board, module, parts'),
