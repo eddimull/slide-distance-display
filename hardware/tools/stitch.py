@@ -15,10 +15,13 @@ import math
 import sys
 
 import pcbnew
+import sys
+sys.path.insert(0, "/work/tools")
+import board  # noqa: E402
 
 from stackup import IN2_PLANE
 
-PCB = "/work/slidepod.kicad_pcb"
+PCB = board.f("kicad_pcb")
 VIA_D, VIA_DRILL, CLR, HOLE_CLR, TRACK_W = 0.45, 0.2, 0.15, 0.25, 0.3
 SHARE_R = 1.8      # a pad joins an existing fan-out via within this distance (mm) instead of adding one
 mm = pcbnew.FromMM
@@ -145,60 +148,71 @@ def fanout(netname):
     placed = []          # this net's fan-out vias, for sharing
     shared = 0
     for pad in pads:
-        c = pad.GetPosition()
-        layer = pad_layer(pad)
-        bb = pad.GetBoundingBox()
-        half = max(bb.GetWidth(), bb.GetHeight()) / 2
-        done = False
-        # Share: join an existing fan-out via nearby instead of adding another one. A via per
-        # pad walls in the module edges and the small sensors, where the signals need room.
-        for q in sorted(placed, key=lambda q: (q - c).EuclideanNorm()):
-            if (q - c).EuclideanNorm() > mm(SHARE_R):
+        how = fan_pad(pad, net, placed, pads)
+        if how == "shared":
+            shared += 1
+        elif how == "via":
+            vias += 1
+        elif how == "trace":
+            joined.append(f"{pad.GetParentFootprint().GetReference()}.{pad.GetNumber()}")
+        else:
+            misses.append(f"{pad.GetParentFootprint().GetReference()}.{pad.GetNumber()}")
+    return vias, shared, joined, misses
+
+
+def fan_pad(pad, net, placed, pads):
+    """Connect one pad to its plane: share a nearby fan-out via, else a new via + stub, else a
+    trace to nearby same-net copper. Returns 'shared', 'via', 'trace' or None."""
+    nc = net.GetNetCode()
+    c = pad.GetPosition()
+    layer = pad_layer(pad)
+    bb = pad.GetBoundingBox()
+    half = max(bb.GetWidth(), bb.GetHeight()) / 2
+    done, how = False, None
+    # Share: join an existing fan-out via nearby instead of adding another one. A via per
+    # pad walls in the module edges and the small sensors, where the signals need room.
+    for q in sorted(placed, key=lambda q: (q - c).EuclideanNorm()):
+        if (q - c).EuclideanNorm() > mm(SHARE_R):
+            break
+        if seg_ok(c, q, nc, layer):
+            add_track(c, q, net, True, layer)
+            how, done = "shared", True
+            break
+    # Big parts: try the side facing the part's centre first, so vias land under the body
+    # rather than in the escape channels around it.
+    fp = pad.GetParentFootprint()
+    if len(fp.Pads()) > 8:
+        fc = fp.GetBoundingBox(False).GetCenter()
+        a0 = math.atan2(fc.y - c.y, fc.x - c.x)
+    else:
+        a0 = 0.0
+    order = sorted(range(24), key=lambda k: abs(math.remainder(2 * math.pi * k / 24 - a0, 2 * math.pi)))
+    for extra in (() if done else (0.0, 0.15, 0.3, 0.5, 0.8, 1.1, 1.5, 2.0, 2.5)):
+        d = half + mm(VIA_D / 2 + CLR + extra)
+        for k in order:
+            a = 2 * math.pi * k / 24
+            p = pcbnew.VECTOR2I(int(c.x + d * math.cos(a)), int(c.y + d * math.sin(a)))
+            if via_ok(p, nc) and seg_ok(c, p, nc, layer):
+                add_via(p, net, True)
+                add_track(c, p, net, True, layer)
+                placed.append(p)
+                how, done = "via", True
+                break
+        if done:
+            break
+    if not done:
+        targets = [q.GetPosition() for q in pads if q is not pad and pad_layer(q) == layer]
+        targets += [t.GetPosition() for t in b.GetTracks()
+                    if t.Type() == pcbnew.PCB_VIA_T and t.GetNetCode() == nc]
+        targets.sort(key=lambda q: (q - c).EuclideanNorm())
+        for q in targets:
+            if (q - c).EuclideanNorm() > mm(5):
                 break
             if seg_ok(c, q, nc, layer):
                 add_track(c, q, net, True, layer)
-                shared += 1
-                done = True
+                how, done = "trace", True
                 break
-        # Big parts: try the side facing the part's centre first, so vias land under the body
-        # rather than in the escape channels around it.
-        fp = pad.GetParentFootprint()
-        if len(fp.Pads()) > 8:
-            fc = fp.GetBoundingBox(False).GetCenter()
-            a0 = math.atan2(fc.y - c.y, fc.x - c.x)
-        else:
-            a0 = 0.0
-        order = sorted(range(24), key=lambda k: abs(math.remainder(2 * math.pi * k / 24 - a0, 2 * math.pi)))
-        for extra in (() if done else (0.0, 0.15, 0.3, 0.5, 0.8, 1.1, 1.5, 2.0, 2.5)):
-            d = half + mm(VIA_D / 2 + CLR + extra)
-            for k in order:
-                a = 2 * math.pi * k / 24
-                p = pcbnew.VECTOR2I(int(c.x + d * math.cos(a)), int(c.y + d * math.sin(a)))
-                if via_ok(p, nc) and seg_ok(c, p, nc, layer):
-                    add_via(p, net, True)
-                    add_track(c, p, net, True, layer)
-                    placed.append(p)
-                    vias += 1
-                    done = True
-                    break
-            if done:
-                break
-        if not done:
-            targets = [q.GetPosition() for q in pads if q is not pad and pad_layer(q) == layer]
-            targets += [t.GetPosition() for t in b.GetTracks()
-                        if t.Type() == pcbnew.PCB_VIA_T and t.GetNetCode() == nc]
-            targets.sort(key=lambda q: (q - c).EuclideanNorm())
-            for q in targets:
-                if (q - c).EuclideanNorm() > mm(5):
-                    break
-                if seg_ok(c, q, nc, layer):
-                    add_track(c, q, net, True, layer)
-                    joined.append(f"{pad.GetParentFootprint().GetReference()}.{pad.GetNumber()}")
-                    done = True
-                    break
-        if not done:
-            misses.append(f"{pad.GetParentFootprint().GetReference()}.{pad.GetNumber()}")
-    return vias, shared, joined, misses
+    return how if done else None
 
 
 def dangling_tracks(include_vias=False):
@@ -301,6 +315,63 @@ def grid_stitch():
     return n
 
 
+def stitch_islands():
+    """Give every F.Cu / B.Cu GND pour island with no via or plated hole in it a via of its own.
+    Routing can cut off a patch of pour, and with it the pad of a pour-only part (see
+    pour_only) that relies on that patch. Returns the number of islands fixed and still open."""
+    gnd = b.FindNet("GND")
+    nc = gnd.GetNetCode()
+    pcbnew.ZONE_FILLER(b).Fill(b.Zones())
+    # Pour-only pads the pour no longer reaches at all (boxed in by traces): fan them out.
+    b.BuildConnectivity()
+    conn = b.GetConnectivity()
+    vias_now = [t.GetPosition() for t in b.GetTracks() if t.Type() == pcbnew.PCB_VIA_T and t.GetNetCode() == nc]
+    for fp in b.GetFootprints():
+        for q in fp.Pads():
+            if q.GetNetCode() == nc and not q.HasHole() and not any(
+                    i.GetClass() != "PAD" for i in conn.GetConnectedItems(q)):
+                print(f"  {fp.GetReference()}.{q.GetNumber()} isolated: {fan_pad(q, gnd, vias_now, []) or 'no room'}")
+    pcbnew.ZONE_FILLER(b).Fill(b.Zones())
+    drills =[t.GetPosition() for t in b.GetTracks() if t.Type() == pcbnew.PCB_VIA_T and t.GetNetCode() == nc]
+    drills += [p.GetPosition() for fp in b.GetFootprints() for p in fp.Pads()
+               if p.GetNetCode() == nc and p.HasHole() and p.GetAttribute() == pcbnew.PAD_ATTRIB_PTH]
+    fixed, missed = 0, 0
+    for z in b.Zones():
+        if z.GetIsRuleArea() or z.GetNetCode() != nc or z.GetLayer() not in (pcbnew.F_Cu, pcbnew.B_Cu):
+            continue
+        fill = z.GetFilledPolysList(z.GetLayer())
+        for i in range(fill.OutlineCount()):
+            if any(fill.Contains(d, i) for d in drills):
+                continue
+            bb = fill.Outline(i).BBox()
+            done = False
+            step = mm(0.1)
+            y = bb.GetTop()
+            while y <= bb.GetBottom() and not done:
+                x = bb.GetLeft()
+                while x <= bb.GetRight():
+                    p = pcbnew.VECTOR2I(x, y)
+                    # the whole via (plus a little) must sit inside the island
+                    ring = all(fill.Contains(pcbnew.VECTOR2I(int(x + mm(VIA_D / 2 + 0.05) * math.cos(a)),
+                                                             int(y + mm(VIA_D / 2 + 0.05) * math.sin(a))), i)
+                               for a in (k * math.pi / 4 for k in range(8)))
+                    if ring and via_ok(p, nc):
+                        add_via(p, gnd, False)
+                        drills.append(p)
+                        done = True
+                        break
+                    x += step
+                y += step
+            if not done:   # no room in the island: connect its pads like the fan-out does
+                gpads = [q for fp in b.GetFootprints() for q in fp.Pads()
+                         if q.GetNetCode() == nc and q.IsOnLayer(z.GetLayer()) and fill.Contains(q.GetPosition(), i)]
+                vias_now = [t.GetPosition() for t in b.GetTracks() if t.Type() == pcbnew.PCB_VIA_T and t.GetNetCode() == nc]
+                done = bool(gpads) and all(fan_pad(q, gnd, vias_now, []) for q in gpads)
+            fixed += done
+            missed += not done
+    return fixed, missed
+
+
 mode = sys.argv[1] if len(sys.argv) > 1 else ""
 if mode == "fanout":
     build_obstacles()
@@ -315,6 +386,8 @@ elif mode == "finish":
     build_obstacles()
     n = grid_stitch()
     print(f"removed {n_dangling} dangling stubs; added {n} GND stitching vias")
+    f, m = stitch_islands()
+    print(f"GND pour islands: {f} given a via, {m} with no room for one")
 else:
     raise SystemExit("usage: stitch.py fanout|finish")
 

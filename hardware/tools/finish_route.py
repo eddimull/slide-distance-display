@@ -21,10 +21,13 @@ import sys
 
 import numpy as np
 import pcbnew
+import sys
+sys.path.insert(0, "/work/tools")
+import board  # noqa: E402
 
 from stackup import IN2_PLANE
 
-PCB = "/work/slidepod.kicad_pcb"
+PCB = board.f("kicad_pcb")
 RES = 0.1                      # grid pitch, mm
 CLR, HOLE_CLR, SLACK = 0.15, 0.25, 0.05
 VIA_D, VIA_DRILL = 0.45, 0.2
@@ -257,7 +260,7 @@ def blockers(b, g, net_code, path, width):
             pts.append((li, p, VIA_D / 2 if is_via else hw, is_via))
     hit = {}
     for t in b.GetTracks():
-        if t.GetNetCode() == net_code or t.IsLocked() or t.GetNetCode() <= 0:
+        if t.GetNetCode() == net_code or t.IsLocked() or t.GetNetCode() <= 0 or t.GetNetname() == "GND":
             continue
         for li, p, r, is_via in pts:
             if t.Type() == pcbnew.PCB_VIA_T:
@@ -294,6 +297,15 @@ def commit(b, g, net_code, path, start, goal, width):
     n_tracks = n_vias = 0
     for (la, a), (lb, p) in zip(simp, simp[1:]):
         if la != lb:
+            if a != p:   # the end point is off-grid (a pad centre): join it to the via spot first
+                t = pcbnew.PCB_TRACK(b)
+                t.SetStart(a)
+                t.SetEnd(p)
+                t.SetWidth(mm(width))
+                t.SetLayer(LAYERS[la])
+                t.SetNet(net)
+                b.Add(t)
+                n_tracks += 1
             if any(t.Type() == pcbnew.PCB_VIA_T and t.GetNetCode() == net_code
                    and (t.GetPosition() - p).EuclideanNorm() < mm(0.05) for t in b.GetTracks()):
                 continue  # a via is already there
@@ -327,8 +339,17 @@ def main():
         b.BuildConnectivity()
         idx = item_index(b)
         todo = []
+        gnd_vias = [t for t in b.GetTracks() if t.Type() == pcbnew.PCB_VIA_T and t.GetNetname() == "GND"]
         for ua, ub in pairs:
             ia, ib = idx.get(ua), idx.get(ub)
+            # A GND pad cut off from its pour (the other item is the zone, not in idx): route
+            # it to one of the nearest GND vias, which reach the In1 plane.
+            for pad, other in ((ia, ib), (ib, ia)):
+                if (pad is not None and other is None and pad.Type() == pcbnew.PCB_PAD_T
+                        and pad.GetNetname() == "GND" and gnd_vias):
+                    near = sorted(gnd_vias, key=lambda v: (v.GetPosition() - pad.GetPosition()).EuclideanNorm())[:8]
+                    todo.append(("GND", pad.GetNetCode(), (ua, ub), endpoints(pad, pad.GetPosition()),
+                                 [e for v in near for e in endpoints(v, pad.GetPosition())]))
             if ia is None or ib is None:
                 continue
             if ia.GetNetCode() == ib.GetNetCode() and ia.GetNetname() != "GND":
@@ -366,7 +387,7 @@ def main():
         ripped = []
         if path is None and RIP:
             soft = Grid(b, width / 2, keep_track=lambda t: t.IsLocked() or t.GetNetCode() in protected
-                        or t.GetNetCode() == nc)
+                        or t.GetNetCode() == nc or t.GetNetname() == "GND")   # GND joins carry the pour
             for (a0, la0) in ca[:4]:
                 for (b0, lb0) in cb[:4]:
                     path = astar(g, nc, a0, la0, b0, lb0, soft=soft)

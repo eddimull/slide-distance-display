@@ -7,8 +7,11 @@ import math
 import sys
 
 import pcbnew
+import sys
+sys.path.insert(0, "/work/tools")
+import board  # noqa: E402
 
-PCB = "/work/slidepod.kicad_pcb"
+PCB = board.f("kicad_pcb")
 CLR = 0.2
 mm = pcbnew.FromMM
 ref, tref, tpad = sys.argv[1:4]

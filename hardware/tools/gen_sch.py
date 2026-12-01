@@ -10,6 +10,7 @@ import uuid
 
 sys.path.insert(0, "/work/tools")
 from sexp import Sym, dump, find, find_all, parse  # noqa: E402
+import board  # noqa: E402
 import circuit  # noqa: E402
 
 LIB = "/usr/share/kicad/symbols"
@@ -128,7 +129,7 @@ def main():
     # Layout: one row band per block, parts left to right, wrapping.
     texts = []
     y = 30.0
-    order = ["power", "mcu", "tof", "imu", "test"]
+    order = list(circuit.BLOCK_TITLES)   # rev 0.2: power, mcu, tof, imu, test
     for block in order:
         parts = [p for p in circuit.PARTS if p.block == block]
         texts.append((circuit.BLOCK_TITLES[block], 20, y - 12))
@@ -143,7 +144,8 @@ def main():
             if p.note:
                 extra.append(("Note", p.note))
             place(p.ref, p.lib_id, p.value, p.footprint, p.pins, snap(x - x0), snap(y + y1), extra,
-                  dnp=p.dnp, in_bom=not p.ref.startswith("TP"))
+                  dnp=p.dnp,   # test points, solder pads and flex contacts: not in the BOM
+                  in_bom=p.lib_id != "Connector:TestPoint" and not getattr(p, "no_bom", False))
             x += w + 30
             row_h = max(row_h, h)
         y += row_h + 45
@@ -182,9 +184,9 @@ def main():
     sch.append([Sym("sheet_instances"), [Sym("path"), "/", [Sym("page"), "1"]]])
     sch.append([Sym("embedded_fonts"), Sym("no")])
 
-    with open("/work/slidepod.kicad_sch", "w") as f:
+    with open(board.f("kicad_sch"), "w") as f:
         f.write(dump(sch) + "\n")
-    print(f"wrote slidepod.kicad_sch: {len(out_items)} symbols, {len(labels)} labels, {len(ncs)} no-connects")
+    print(f"wrote {board.NAME}.kicad_sch: {len(out_items)} symbols, {len(labels)} labels, {len(ncs)} no-connects")
 
 
 if __name__ == "__main__":

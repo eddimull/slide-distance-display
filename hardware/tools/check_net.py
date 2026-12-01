@@ -1,8 +1,9 @@
 import sys
 sys.path.insert(0, "/work/tools")
 from sexp import parse, find, find_all
+import board
 import circuit
-net = parse(open("/work/slidepod.net").read())
+net = parse(open(board.f("net")).read())
 got = {}
 for n in find_all(find(net, "nets"), "net"):
     name = find(n, "name")[1].lstrip("/")
