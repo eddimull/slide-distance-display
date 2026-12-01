@@ -10,6 +10,9 @@ main board (36 x 20 mm) keeps everything but the ToF sensor, which moves to a fl
     leads of the 18 x 18 mm block's protection board.
   - New GPIO map (SLIDEPOD_REV 3, see MCU below): ToF, IMU and LEDs move to the module's
     pins nearest their parts.
+  - No power switch (SW3 in the first rev 0.3 layout): the battery is always connected, and SW1, a push
+    button on IO14, wakes the chip from deep sleep and does whatever the firmware gives it.
+    U4 is a 2 uA RT9080 instead of the ME6211 (~40 uA), so sleeping costs little.
 
 Each part: ref, lib_id, value, footprint, pin->net map, block, extra fields.
 Pins absent from the map get a no-connect flag.
@@ -82,18 +85,19 @@ P("BT2", "Connector:TestPoint", "BAT-", BAT_PAD, {"1": "GND"}, "power",
   note="battery - lead (from the cell's protection board)")
 
 # Power path: VBUS via Schottky, battery via P-FET (off while VBUS present)
-P("D2", "Device:D_Schottky", "B5819W", "Diode_SMD:D_SOD-123", {"1": "VSYS_IN", "2": "VBUS"}, "power",
+P("D2", "Device:D_Schottky", "B5819W", "Diode_SMD:D_SOD-123", {"1": "VSYS", "2": "VBUS"}, "power",
   lcsc="C8598")
 P("Q1", "Transistor_FET:AO3401A", "AO3401A", "Package_TO_SOT_SMD:SOT-23",
-  {"1": "VBUS", "2": "VSYS_IN", "3": "VBAT"}, "power", lcsc="C15127")
+  {"1": "VBUS", "2": "VSYS", "3": "VBAT"}, "power", lcsc="C15127")
 R("R5", "100k", "VBUS", "GND", "power", note="Q1 gate pull-down")
-# rev 0.3: a vertical switch on the open face, reached through the tray's open side. A
-# right-angle one (rev 0.2's MSK12C02) needs the bottom edge, which the module and USB-C fill.
-P("SW3", "Switch:SW_SPDT", "JS102011JCQN", "SlidePod:SW_SPDT_CK_JS102011JCQN",
-  {"1": "VSYS_IN", "2": "VSYS"}, "power", lcsc="C221659", note="C&K vertical SPDT, Extended")
+# No power switch: the cell's protection board guards against over-discharge, and the
+# firmware sleeps (about 20 uA in all) between uses.
 
-P("U4", "Regulator_Linear:ME6211C33M5", "ME6211C33", "Package_TO_SOT_SMD:SOT-23-5",
-  {"1": "VSYS", "3": "VSYS", "2": "GND", "5": "+3V3"}, "power", lcsc="C82942")
+# RT9080: same SOT-23-5 pinout as the ME6211 (1 VIN, 2 GND, 3 EN, 4 NC, 5 VOUT), 600 mA,
+# 2 uA quiescent. EN tied to VIN.
+P("U4", "Regulator_Linear:ME6211C33M5", "RT9080-33GJ5", "Package_TO_SOT_SMD:SOT-23-5",
+  {"1": "VSYS", "3": "VSYS", "2": "GND", "5": "+3V3"}, "power", lcsc="C841192",
+  note="Richtek RT9080-33GJ5, Extended (ME6211 symbol: same pinout)")
 C("C3", "10u", "VSYS", "GND", "power", fp=C0603)
 C("C4", "10u", "+3V3", "GND", "power", fp=C0603)
 
@@ -110,15 +114,17 @@ R("R9", "100k", "VBUS_SENSE", "GND", "power", note="5 V -> 2.5 V")
 # ToF and IMU buses use the bottom row; the LEDs, behind the module, use the back column.
 # rev 0.2's map (ToF/LED/IMU on the top row) made both buses cross the whole board.
 # GPIO = module pin: IO1=5 TOF_SCL, IO3=7 TOF_SDA, IO4=8 TOF_INT, IO5=9 TOF_XSHUT,
-# IO6=10 IMU_SCL, IO7=11 IMU_SDA, IO8=12 IMU_INT, IO21=25 LED_R, IO18=22 LED_G, IO17=21 LED_B.
-# All of IO0-IO21 are RTC GPIOs, so the IMU interrupt (IO8) can wake the chip from deep sleep.
+# IO6=10 IMU_SCL, IO7=11 IMU_SDA, IO8=12 IMU_INT, IO21=25 LED_R, IO18=22 LED_G, IO17=21 LED_B,
+# IO14=18 BTN (active low).
+# All of IO0-IO21 are RTC GPIOs, so the button (IO14) and the IMU interrupt (IO8) can wake the
+# chip from deep sleep.
 # IO3 is a strapping pin (JTAG source select), read only if an eFuse asks for it; its SDA
 # pull-up holds it high, the default. Unchanged: IO2 VBAT_SENSE, IO10 VBUS_SENSE, IO0 BOOT, USB.
 esp = {"3": "+3V3", "45": "EN", "4": "BOOT",
        "6": "VBAT_SENSE", "14": "VBUS_SENSE",
        "25": "LED_R", "22": "LED_G", "21": "LED_B",
        "5": "TOF_SCL", "7": "TOF_SDA", "8": "TOF_INT", "9": "TOF_XSHUT",
-       "10": "IMU_SCL", "11": "IMU_SDA", "12": "IMU_INT",
+       "10": "IMU_SCL", "11": "IMU_SDA", "12": "IMU_INT", "18": "BTN",
        "23": "USB_DM", "24": "USB_DP", "39": "U0TXD", "40": "U0RXD"}
 for g in [1, 2] + list(range(42, 44)) + list(range(46, 66)):
     esp[str(g)] = "GND"
@@ -130,6 +136,13 @@ C("C8", "100n", "+3V3", "GND", "mcu")
 R("R10", "10k", "+3V3", "EN", "mcu")
 C("C9", "1u", "EN", "GND", "mcu")
 R("R11", "10k", "+3V3", "BOOT", "mcu")
+# The user button: a side-push switch on the open face at the board's top edge (the bell
+# side in the flat mount), pressed through a printed pin in the mount's side wall. The 100k
+# pull-up holds BTN high in deep sleep (the RTC pull-up works too); pressing it costs 33 uA.
+P("SW1", "Switch:SW_Push", "TS-1186E-B-A", "SlidePod:SW_Side_XKB_TS-1186E",
+  {"1": "BTN", "2": "GND"}, "mcu", lcsc="C561513",
+  note="XKB side-push SMD tact, 3.9 x 2.9 mm, 160 gf, Extended")
+R("R21", "100k", "+3V3", "BTN", "mcu")
 # rev 0.2: no RESET/BOOT buttons. Flashing uses native USB; for recovery, short the EN or
 # BOOT test pad to the GND pad next to it (TP8/TP9/TP4 on the back).
 

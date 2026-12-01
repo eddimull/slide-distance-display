@@ -78,6 +78,7 @@ static constexpr uint16_t TOF_NO_READING = 0xFFFF;
   static constexpr int PIN_IMU_SCL   = 6;    // IMU (LSM6DS3TR-C, 0x6A) bus -> Wire1
   static constexpr int PIN_IMU_SDA   = 7;
   static constexpr int PIN_IMU_INT   = 8;    // LSM6DS3TR-C INT1
+  static constexpr int PIN_BUTTON    = 14;   // SW1 to GND, 100k pull-up; RTC GPIO (deep-sleep wake)
   #if defined(SLIDEPOD_PIEZO)
     #error "rev 0.3 has no piezo: GPIO1 (the piezo ADC input) is the ToF's SCL"
   #endif

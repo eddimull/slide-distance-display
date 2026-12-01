@@ -11,7 +11,7 @@ Board frame (KiCad, front view = the open face of the tray, y grows downward), 3
 F.Cu faces the tray's open side (+X in the mount); B.Cu faces the battery, 2 mm away.
 
 Front: the module with its antenna on the front edge, the USB-C (mouth down, out of the
-bottom wall), the vertical power switch and the LEDs (seen and reached through the open
+bottom wall), the side-push button on the top edge and the LEDs (seen through the open
 side). Back: everything else, inside the mount's ledge (the board rests on a 1.2 mm ledge
 round its back face) and behind the antenna keep-out, plus J3 for the fin's flex tail
 (mouth forward, toward the fin) and the battery pads at the back edge.
@@ -47,7 +47,9 @@ MOD_X, MOD_Y = 9.85, 8.95  # module centre: antenna flush with the front edge, t
 ANCHORS = {
     "U1": (MOD_X, MOD_Y, 90),     # rotated 90: antenna toward -x (front edge)
     "J1": (29.95, 15.8, 0),       # USB-C, mouth down; mount USB_Z = 7.5 -> x = 29.95
-    "SW3": (28.0, 3.25, 0),       # vertical slide switch, lever along x, clear of the top lip
+    # side-push button: stem tip on the top edge (the flat mount's bell side), pressed through
+    # a pin in the mount's side wall at z = 40.05 - 32.0 = 8.05; pegs clear of BT1 on the back
+    "SW1": (32.0, 2.1, 0),
     "LED1": (22.2, 7.9, 0),       # status LEDs in a row under the switch, seen through the open side
     "LED2": (25.2, 7.9, 0),       # (3 mm pitch: the 0603 courtyard is 2.9 mm long)
     "LED3": (28.2, 7.9, 0),
@@ -57,9 +59,10 @@ ANCHORS = {
 BACK_ANCHORS = {
     # Fin connector: mouth toward the front edge, its front face on the antenna keep-out line;
     # the flex runs forward from it in the 2 mm gap, over the antenna corner, to the fin.
-    # y = 11.95 puts the tail level with the fin's top tab (mount y -28.45), so it needs
-    # one fold and no jog (rev03/fin/gen_pcb.py).
-    "J3": (ANT_X + 1.95, 11.95, "-x"),
+    # y = 10 (the board's centre line) puts the tail level with the fin's sensor, so the
+    # sensor sits on the board's centre line too (rev03/fin/gen_pcb.py), and the flat mount
+    # centres the pod under the tube.
+    "J3": (ANT_X + 1.95, 10.0, "-x"),
     # Battery pads at the back edge, long side along y; the cell's leads leave its back end.
     "BT1": (W - 2.35, 4.0, 0),
     "BT2": (W - 2.35, 8.4, 0),
@@ -93,13 +96,13 @@ TARGETS = {
 }
 ORDER_FIRST = ["U3", "U4", "U6", "U7", "Q1", "D2", "R7", "TP4", "TP8", "TP9", "TP6", "TP7"]
 GLOBAL_NETS = {"GND", "+3V3"}
-POWER_NETS = ["VBUS", "VBAT", "VSYS", "VSYS_IN", "+3V3"]
+POWER_NETS = ["VBUS", "VBAT", "VSYS", "+3V3"]
 
 # NPTH tooling holes for JLC assembly, clear of parts on both faces.
-TOOLING = [(20.9, 1.4), (34.9, 1.3), (22.2, 18.6)]   # none in the antenna keep-out
+TOOLING = [(20.9, 1.4), (35.2, 11.0), (22.2, 18.6)]   # none in the antenna keep-out
 RESERVED = [(0, 0, W, 0.9)]                     # front: the tray's top lip
 RESERVED_BACK = [FLEX] + [(x - 1.0, y - 1.0, x + 1.0, y + 1.0) for x, y in TOOLING]
-THROUGH = ["J1"]           # front parts with holes: their holes block the back
+THROUGH = ["J1", "SW1"]    # front parts with holes: their holes block the back
 
 
 def mm(v):

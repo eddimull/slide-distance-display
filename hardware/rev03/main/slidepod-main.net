@@ -2,7 +2,7 @@
 	(version "E")
 	(design
 		(source "/work/rev03/main/slidepod-main.kicad_sch")
-		(date "2026-11-30T06:24:23")
+		(date "2026-12-01T13:14:35")
 		(tool "Eeschema 10.0.8")
 		(sheet
 			(number "1")
@@ -2704,16 +2704,14 @@
 			)
 		)
 		(comp
-			(ref "SW3")
-			(value "JS102011JCQN")
-			(footprint "SlidePod:SW_SPDT_CK_JS102011JCQN")
+			(ref "R21")
+			(value "100k")
+			(footprint "Resistor_SMD:R_0402_1005Metric")
 			(fields
 				(field
-					(name "LCSC") "C221659")
+					(name "LCSC") "C25741")
 				(field
-					(name "Note") "C&K vertical SPDT, Extended")
-				(field
-					(name "Footprint") "SlidePod:SW_SPDT_CK_JS102011JCQN")
+					(name "Footprint") "Resistor_SMD:R_0402_1005Metric")
 				(field
 					(name "Datasheet")
 				)
@@ -2722,17 +2720,13 @@
 				)
 			)
 			(libsource
-				(lib "Switch")
-				(part "SW_SPDT")
-				(description "Switch, single pole double throw")
+				(lib "Device")
+				(part "R")
+				(description "Resistor")
 			)
 			(property
 				(name "LCSC")
-				(value "C221659")
-			)
-			(property
-				(name "Note")
-				(value "C&K vertical SPDT, Extended")
+				(value "C25741")
 			)
 			(property
 				(name "Sheetname")
@@ -2744,25 +2738,88 @@
 			)
 			(property
 				(name "ki_keywords")
-				(value "switch single-pole double-throw spdt ON-ON")
+				(value "R res resistor")
+			)
+			(property
+				(name "ki_fp_filters")
+				(value "R_*")
 			)
 			(sheetpath
 				(names "/")
 				(tstamps "/")
 			)
-			(tstamps "0d162211-0b3f-5b62-b7c8-8afb3c5bf582")
+			(tstamps "1f46bb2c-e939-5e1a-91e6-8d230b8dfe54")
 			(units
 				(unit
 					(name "A")
 					(pins
 						(pin
+							(num "1")
+						)
+						(pin
 							(num "2")
 						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "SW1")
+			(value "TS-1186E-B-A")
+			(footprint "SlidePod:SW_Side_XKB_TS-1186E")
+			(fields
+				(field
+					(name "LCSC") "C561513")
+				(field
+					(name "Note") "XKB side-push SMD tact, 3.9 x 2.9 mm, 160 gf, Extended")
+				(field
+					(name "Footprint") "SlidePod:SW_Side_XKB_TS-1186E")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description")
+				)
+			)
+			(libsource
+				(lib "Switch")
+				(part "SW_Push")
+				(description "Push button switch, generic, two pins")
+			)
+			(property
+				(name "LCSC")
+				(value "C561513")
+			)
+			(property
+				(name "Note")
+				(value "XKB side-push SMD tact, 3.9 x 2.9 mm, 160 gf, Extended")
+			)
+			(property
+				(name "Sheetname")
+				(value "slidepod-main")
+			)
+			(property
+				(name "Sheetfile")
+				(value "slidepod-main.kicad_sch")
+			)
+			(property
+				(name "ki_keywords")
+				(value "switch normally-open pushbutton push-button")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "8dc89c27-56de-5664-929e-5e068a141bb8")
+			(units
+				(unit
+					(name "A")
+					(pins
 						(pin
 							(num "1")
 						)
 						(pin
-							(num "3")
+							(num "2")
 						)
 					)
 				)
@@ -3520,11 +3577,13 @@
 		)
 		(comp
 			(ref "U4")
-			(value "ME6211C33")
+			(value "RT9080-33GJ5")
 			(footprint "Package_TO_SOT_SMD:SOT-23-5")
 			(fields
 				(field
-					(name "LCSC") "C82942")
+					(name "LCSC") "C841192")
+				(field
+					(name "Note") "Richtek RT9080-33GJ5, Extended (ME6211 symbol: same pinout)")
 				(field
 					(name "Footprint") "Package_TO_SOT_SMD:SOT-23-5")
 				(field
@@ -3541,7 +3600,11 @@
 			)
 			(property
 				(name "LCSC")
-				(value "C82942")
+				(value "C841192")
+			)
+			(property
+				(name "Note")
+				(value "Richtek RT9080-33GJ5, Extended (ME6211 symbol: same pinout)")
 			)
 			(property
 				(name "Sheetname")
@@ -4708,13 +4771,13 @@
 		)
 		(libpart
 			(lib "Switch")
-			(part "SW_SPDT")
-			(description "Switch, single pole double throw")
+			(part "SW_Push")
+			(description "Push button switch, generic, two pins")
 			(fields
 				(field
 					(name "Reference") "SW")
 				(field
-					(name "Value") "SW_SPDT")
+					(name "Value") "SW_Push")
 				(field
 					(name "Footprint")
 				)
@@ -4722,22 +4785,17 @@
 					(name "Datasheet")
 				)
 				(field
-					(name "Description") "Switch, single pole double throw")
+					(name "Description") "Push button switch, generic, two pins")
 			)
 			(pins
 				(pin
 					(num "1")
-					(name "A")
+					(name "1")
 					(type "passive")
 				)
 				(pin
 					(num "2")
-					(name "B")
-					(type "passive")
-				)
-				(pin
-					(num "3")
-					(name "C")
+					(name "2")
 					(type "passive")
 				)
 			)
@@ -4934,6 +4992,11 @@
 				(pintype "passive")
 			)
 			(node
+				(ref "R21")
+				(pin "1")
+				(pintype "passive")
+			)
+			(node
 				(ref "TP1")
 				(pin "1")
 				(pinfunction "1_1")
@@ -4994,6 +5057,28 @@
 		)
 		(net
 			(code "3")
+			(name "BTN")
+			(class "Default")
+			(node
+				(ref "R21")
+				(pin "2")
+				(pintype "passive")
+			)
+			(node
+				(ref "SW1")
+				(pin "1")
+				(pinfunction "1_1")
+				(pintype "passive")
+			)
+			(node
+				(ref "U1")
+				(pin "18")
+				(pinfunction "IO14_18")
+				(pintype "bidirectional")
+			)
+		)
+		(net
+			(code "4")
 			(name "CC1")
 			(class "Default")
 			(node
@@ -5009,7 +5094,7 @@
 			)
 		)
 		(net
-			(code "4")
+			(code "5")
 			(name "CC2")
 			(class "Default")
 			(node
@@ -5025,7 +5110,7 @@
 			)
 		)
 		(net
-			(code "5")
+			(code "6")
 			(name "CHG_LED_A")
 			(class "Default")
 			(node
@@ -5041,7 +5126,7 @@
 			)
 		)
 		(net
-			(code "6")
+			(code "7")
 			(name "CHG_STAT")
 			(class "Default")
 			(node
@@ -5058,7 +5143,7 @@
 			)
 		)
 		(net
-			(code "7")
+			(code "8")
 			(name "EN")
 			(class "Default")
 			(node
@@ -5085,7 +5170,7 @@
 			)
 		)
 		(net
-			(code "8")
+			(code "9")
 			(name "GND")
 			(class "GND,Power")
 			(node
@@ -5230,6 +5315,12 @@
 			(node
 				(ref "R9")
 				(pin "2")
+				(pintype "passive")
+			)
+			(node
+				(ref "SW1")
+				(pin "2")
+				(pinfunction "2_2")
 				(pintype "passive")
 			)
 			(node
@@ -5432,7 +5523,7 @@
 			)
 		)
 		(net
-			(code "9")
+			(code "10")
 			(name "IMU_INT")
 			(class "Default")
 			(node
@@ -5449,7 +5540,7 @@
 			)
 		)
 		(net
-			(code "10")
+			(code "11")
 			(name "IMU_SCL")
 			(class "Default")
 			(node
@@ -5471,7 +5562,7 @@
 			)
 		)
 		(net
-			(code "11")
+			(code "12")
 			(name "IMU_SDA")
 			(class "Default")
 			(node
@@ -5493,7 +5584,7 @@
 			)
 		)
 		(net
-			(code "12")
+			(code "13")
 			(name "LED_B")
 			(class "Default")
 			(node
@@ -5509,7 +5600,7 @@
 			)
 		)
 		(net
-			(code "13")
+			(code "14")
 			(name "LED_BK")
 			(class "Default")
 			(node
@@ -5525,7 +5616,7 @@
 			)
 		)
 		(net
-			(code "14")
+			(code "15")
 			(name "LED_G")
 			(class "Default")
 			(node
@@ -5541,7 +5632,7 @@
 			)
 		)
 		(net
-			(code "15")
+			(code "16")
 			(name "LED_GK")
 			(class "Default")
 			(node
@@ -5557,7 +5648,7 @@
 			)
 		)
 		(net
-			(code "16")
+			(code "17")
 			(name "LED_R")
 			(class "Default")
 			(node
@@ -5573,7 +5664,7 @@
 			)
 		)
 		(net
-			(code "17")
+			(code "18")
 			(name "LED_RK")
 			(class "Default")
 			(node
@@ -5589,7 +5680,7 @@
 			)
 		)
 		(net
-			(code "18")
+			(code "19")
 			(name "PROG")
 			(class "Default")
 			(node
@@ -5605,7 +5696,7 @@
 			)
 		)
 		(net
-			(code "19")
+			(code "20")
 			(name "TOF_INT")
 			(class "Default")
 			(node
@@ -5627,7 +5718,7 @@
 			)
 		)
 		(net
-			(code "20")
+			(code "21")
 			(name "TOF_SCL")
 			(class "Default")
 			(node
@@ -5649,7 +5740,7 @@
 			)
 		)
 		(net
-			(code "21")
+			(code "22")
 			(name "TOF_SDA")
 			(class "Default")
 			(node
@@ -5671,7 +5762,7 @@
 			)
 		)
 		(net
-			(code "22")
+			(code "23")
 			(name "TOF_XSHUT")
 			(class "Default")
 			(node
@@ -5693,7 +5784,7 @@
 			)
 		)
 		(net
-			(code "23")
+			(code "24")
 			(name "U0RXD")
 			(class "Default")
 			(node
@@ -5710,7 +5801,7 @@
 			)
 		)
 		(net
-			(code "24")
+			(code "25")
 			(name "U0TXD")
 			(class "Default")
 			(node
@@ -5727,7 +5818,7 @@
 			)
 		)
 		(net
-			(code "25")
+			(code "26")
 			(name "USB_DM")
 			(class "USB")
 			(node
@@ -5762,7 +5853,7 @@
 			)
 		)
 		(net
-			(code "26")
+			(code "27")
 			(name "USB_DP")
 			(class "USB")
 			(node
@@ -5797,7 +5888,7 @@
 			)
 		)
 		(net
-			(code "27")
+			(code "28")
 			(name "VBAT")
 			(class "Power")
 			(node
@@ -5836,7 +5927,7 @@
 			)
 		)
 		(net
-			(code "28")
+			(code "29")
 			(name "VBAT_SENSE")
 			(class "Default")
 			(node
@@ -5862,7 +5953,7 @@
 			)
 		)
 		(net
-			(code "29")
+			(code "30")
 			(name "VBUS")
 			(class "Power")
 			(node
@@ -5935,7 +6026,7 @@
 			)
 		)
 		(net
-			(code "30")
+			(code "31")
 			(name "VBUS_SENSE")
 			(class "Default")
 			(node
@@ -5956,7 +6047,7 @@
 			)
 		)
 		(net
-			(code "31")
+			(code "32")
 			(name "VSYS")
 			(class "Power")
 			(node
@@ -5965,9 +6056,15 @@
 				(pintype "passive")
 			)
 			(node
-				(ref "SW3")
+				(ref "D2")
+				(pin "1")
+				(pinfunction "K_1")
+				(pintype "passive")
+			)
+			(node
+				(ref "Q1")
 				(pin "2")
-				(pinfunction "B_2")
+				(pinfunction "S_2")
 				(pintype "passive")
 			)
 			(node
@@ -5987,29 +6084,6 @@
 				(pin "3")
 				(pinfunction "CE_3")
 				(pintype "input")
-			)
-		)
-		(net
-			(code "32")
-			(name "VSYS_IN")
-			(class "Power")
-			(node
-				(ref "D2")
-				(pin "1")
-				(pinfunction "K_1")
-				(pintype "passive")
-			)
-			(node
-				(ref "Q1")
-				(pin "2")
-				(pinfunction "S_2")
-				(pintype "passive")
-			)
-			(node
-				(ref "SW3")
-				(pin "1")
-				(pinfunction "A_1")
-				(pintype "passive")
 			)
 		)
 		(net
@@ -6036,17 +6110,6 @@
 		)
 		(net
 			(code "35")
-			(name "unconnected-(SW3-C-Pad3)")
-			(class "Default")
-			(node
-				(ref "SW3")
-				(pin "3")
-				(pinfunction "C_3")
-				(pintype "passive+no_connect")
-			)
-		)
-		(net
-			(code "36")
 			(name "unconnected-(U1-IO9-Pad13)")
 			(class "Default")
 			(node
@@ -6057,7 +6120,7 @@
 			)
 		)
 		(net
-			(code "37")
+			(code "36")
 			(name "unconnected-(U1-IO11-Pad15)")
 			(class "Default")
 			(node
@@ -6068,7 +6131,7 @@
 			)
 		)
 		(net
-			(code "38")
+			(code "37")
 			(name "unconnected-(U1-IO12-Pad16)")
 			(class "Default")
 			(node
@@ -6079,7 +6142,7 @@
 			)
 		)
 		(net
-			(code "39")
+			(code "38")
 			(name "unconnected-(U1-IO13-Pad17)")
 			(class "Default")
 			(node
@@ -6090,18 +6153,7 @@
 			)
 		)
 		(net
-			(code "40")
-			(name "unconnected-(U1-IO14-Pad18)")
-			(class "Default")
-			(node
-				(ref "U1")
-				(pin "18")
-				(pinfunction "IO14_18")
-				(pintype "bidirectional+no_connect")
-			)
-		)
-		(net
-			(code "41")
+			(code "39")
 			(name "unconnected-(U1-IO15-Pad19)")
 			(class "Default")
 			(node
@@ -6112,7 +6164,7 @@
 			)
 		)
 		(net
-			(code "42")
+			(code "40")
 			(name "unconnected-(U1-IO16-Pad20)")
 			(class "Default")
 			(node
@@ -6123,7 +6175,7 @@
 			)
 		)
 		(net
-			(code "43")
+			(code "41")
 			(name "unconnected-(U1-IO26-Pad26)")
 			(class "Default")
 			(node
@@ -6134,7 +6186,7 @@
 			)
 		)
 		(net
-			(code "44")
+			(code "42")
 			(name "unconnected-(U1-IO33-Pad28)")
 			(class "Default")
 			(node
@@ -6145,7 +6197,7 @@
 			)
 		)
 		(net
-			(code "45")
+			(code "43")
 			(name "unconnected-(U1-IO34-Pad29)")
 			(class "Default")
 			(node
@@ -6156,7 +6208,7 @@
 			)
 		)
 		(net
-			(code "46")
+			(code "44")
 			(name "unconnected-(U1-IO35-Pad31)")
 			(class "Default")
 			(node
@@ -6167,7 +6219,7 @@
 			)
 		)
 		(net
-			(code "47")
+			(code "45")
 			(name "unconnected-(U1-IO36-Pad32)")
 			(class "Default")
 			(node
@@ -6178,7 +6230,7 @@
 			)
 		)
 		(net
-			(code "48")
+			(code "46")
 			(name "unconnected-(U1-IO37-Pad33)")
 			(class "Default")
 			(node
@@ -6189,7 +6241,7 @@
 			)
 		)
 		(net
-			(code "49")
+			(code "47")
 			(name "unconnected-(U1-IO38-Pad34)")
 			(class "Default")
 			(node
@@ -6200,7 +6252,7 @@
 			)
 		)
 		(net
-			(code "50")
+			(code "48")
 			(name "unconnected-(U1-IO39-Pad35)")
 			(class "Default")
 			(node
@@ -6211,7 +6263,7 @@
 			)
 		)
 		(net
-			(code "51")
+			(code "49")
 			(name "unconnected-(U1-IO40-Pad36)")
 			(class "Default")
 			(node
@@ -6222,7 +6274,7 @@
 			)
 		)
 		(net
-			(code "52")
+			(code "50")
 			(name "unconnected-(U1-IO41-Pad37)")
 			(class "Default")
 			(node
@@ -6233,7 +6285,7 @@
 			)
 		)
 		(net
-			(code "53")
+			(code "51")
 			(name "unconnected-(U1-IO42-Pad38)")
 			(class "Default")
 			(node
@@ -6244,7 +6296,7 @@
 			)
 		)
 		(net
-			(code "54")
+			(code "52")
 			(name "unconnected-(U1-IO45-Pad41)")
 			(class "Default")
 			(node
@@ -6255,7 +6307,7 @@
 			)
 		)
 		(net
-			(code "55")
+			(code "53")
 			(name "unconnected-(U1-IO46-Pad44)")
 			(class "Default")
 			(node
@@ -6266,7 +6318,7 @@
 			)
 		)
 		(net
-			(code "56")
+			(code "54")
 			(name "unconnected-(U1-IO47-Pad27)")
 			(class "Default")
 			(node
@@ -6277,7 +6329,7 @@
 			)
 		)
 		(net
-			(code "57")
+			(code "55")
 			(name "unconnected-(U1-IO48-Pad30)")
 			(class "Default")
 			(node
@@ -6288,7 +6340,7 @@
 			)
 		)
 		(net
-			(code "58")
+			(code "56")
 			(name "unconnected-(U4-NC-Pad4)")
 			(class "Default")
 			(node
@@ -6299,7 +6351,7 @@
 			)
 		)
 		(net
-			(code "59")
+			(code "57")
 			(name "unconnected-(U7-INT2-Pad9)")
 			(class "Default")
 			(node
@@ -6310,7 +6362,7 @@
 			)
 		)
 		(net
-			(code "60")
+			(code "58")
 			(name "unconnected-(U7-NC-Pad10)")
 			(class "Default")
 			(node
@@ -6321,7 +6373,7 @@
 			)
 		)
 		(net
-			(code "61")
+			(code "59")
 			(name "unconnected-(U7-NC-Pad11)")
 			(class "Default")
 			(node

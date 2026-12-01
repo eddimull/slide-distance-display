@@ -7,8 +7,8 @@ one, `rev03/fin/build.sh` runs one).
 
 | Board | Files (in `rev03/<board>/fab/`) | Size | Notes |
 |---|---|---|---|
-| Main | `slidepod-main-gerbers.zip`, `-bom.csv` (25 lines), `-cpl.csv` (46 placements) | 36 × 20 mm, 4 layers | parts on both sides |
-| Fin | `slidepod-fin-gerbers.zip`, `-bom.csv` (3 lines), `-cpl.csv` (4 placements) | 16.8 × 10.8 mm flex, 2 layers | parts on the front only |
+| Main | `slidepod-main-gerbers.zip`, `-bom.csv` (25 lines), `-cpl.csv` (47 placements) | 36 × 20 mm, 4 layers | parts on both sides |
+| Fin | `slidepod-fin-gerbers.zip`, `-bom.csv` (3 lines), `-cpl.csv` (4 placements) | 16.2 × 8.5 mm flex, 2 layers | parts on the front only |
 
 The rev 0.2 notes (`hardware/fab/JLCPCB_ORDER.md`) cover the upload steps, the customs
 description and the placement preview in detail. Below are only the differences.
@@ -21,14 +21,15 @@ description and the placement preview in detail. Below are only the differences.
 quantity 5. The vias are 0.45/0.2 mm, the standard process.
 
 **Assembly:** Standard PCBA, **both sides**.
-- **Top (7 parts):** U1 (ESP32-S3), J1 (USB-C), SW3, LED1–LED3, D3.
-- **Bottom (39 parts):** everything else, including U7 (IMU) and J3 (fin connector).
+- **Top (7 parts):** U1 (ESP32-S3), J1 (USB-C), SW1 (side-push button), LED1–LED3, D3.
+- **Bottom (40 parts):** everything else, including U7 (IMU) and J3 (fin connector).
 
 **Parts new in rev 0.3: check stock and placement**
 
 | LCSC | Part | Ref | Side | Check |
 |---|---|---|---|---|
-| C221659 | C&K JS102011JCQN vertical slide switch | SW3 | Top | Extended part, ~1k in stock when picked. Check that the lever stands up from the board. |
+| C561513 | XKB TS-1186E-B-A side-push tact switch, 160 gf | SW1 | Top | Extended part, ~5.8k in stock when picked. Stem must point to the board's top edge (y = 0): check its orientation and the two peg holes in the preview, rotation not yet confirmed. |
+| C841192 | Richtek RT9080-33GJ5 LDO (2 µA) | U4 | Bottom | Extended, ~7.9k in stock. Replaces the ME6211; its rotation offsets are copied from the ME6211's, so check pin 1 in the preview. |
 | C5741854 | Hirose FH34SRJ-8S-0.5SH(99) | J3 | Bottom | Its mouth must face the board's **front** edge (the antenna end), and its flip-lock the module side. |
 
 **Placement corrections:** U1 (−2.5 mm toward the antenna) and J1 (1.1 mm toward the mouth)
@@ -75,8 +76,10 @@ Order it under **Flex PCB**, with these options:
 
 ## First order (2026-11-30): what the preview showed
 
-Quoted and put in the cart: main board 10 assembled ($249.57), fin 5 panels with 2 assembled
-($183.22). Settings that worked, and fixes now in `export_jlc.py`:
+Cancelled by JLC support before it was made (W2026120109476136, 2026-12-01): the board was respun with a push button for the
+power switch, a 2 µA regulator and J3 on the centre line, and the fin was redrawn with its
+tail level with the sensor, for the flat-board mount (`hardware/mount/slidepod_mount_rev03f.py`).
+The preview notes below still apply. Settings that worked, and fixes now in `export_jlc.py`:
 
 - **Main board bottom side:** with only the top-side rotation offsets, U3, U4, U7 and D2 came
   out turned 180 deg and Q1 90 deg (pin 1 off the footprint's silk pin-1 mark). `BOTTOM_ROT_FIX`
@@ -87,7 +90,9 @@ Quoted and put in the cart: main board 10 assembled ($249.57), fin 5 panels with
 - **Fin sensor (C3178291):** +180 deg, like the VL53L1CX (`LCSC_ROT_OFFSET`).
 - **Fin panel:** JLC assembles flex only on a panel with one side exactly 79/119/240 mm, the
   other >= 70 mm and 5 mm+ rails. Used 2 x 3 fins, column spacing 6.4, row spacing 8.3, rails
-  15 mm: 70 x 79 mm. Minimum 5 panels (30 fins); PCBA quantity 2 panels (12 fins). Placement
+  15 mm: 70 x 79 mm (old 16.8 x 10.8 fin). For the new 16.2 x 8.5 mm fin, same orientation:
+  column spacing 7.6, row spacing 11.75, rails 15 mm -> still 70 x 79 (2 x 16.2 + 7.6 + 30 = 70;
+  3 x 8.5 + 2 x 11.75 + 30 = 79). Minimum 5 panels (30 fins); PCBA quantity 2 panels (12 fins). Placement
   file "single piece, please repeat".
 - **Fin gold fingers:** thickness 0.3 mm; PI stiffener 0.225 mm (JLC's calculator: theoretical
   0.2295, it suggests 0.25; 0.225 gives ~0.296 mm, centred in the FH34's 0.27-0.33). FR4 0.6 mm
@@ -105,5 +110,8 @@ Quoted and put in the cart: main board 10 assembled ($249.57), fin 5 panels with
    either way, until it stops (about 3 mm), then close the lock. The tail must go in before
    the board goes into the mount: J3 is in the 2 mm gap behind the board.
 4. Battery into the tray, then the board and fin together: the fin drops into its slot in the
-   front wall while the tail passes through the notch in the front ledge.
+   front wall while the tail passes through the notch in the front ledge. (Flat mount: drop
+   the button pin, `slidepod_mount_rev03f_button.stl`, into its channel in the bell-side wall,
+   flange inward, so its inner end faces the switch's stem; the cover then goes on from below
+   with four M2 × 8 self-tapping screws and closes the channel.)
 5. Flash with `-DSLIDEPOD_REV=3`.

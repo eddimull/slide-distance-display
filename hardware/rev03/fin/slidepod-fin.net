@@ -2,7 +2,7 @@
 	(version "E")
 	(design
 		(source "/work/rev03/fin/slidepod-fin.kicad_sch")
-		(date "2026-11-30T12:27:36")
+		(date "2026-12-01T11:39:15")
 		(tool "Eeschema 10.0.8")
 		(sheet
 			(number "1")

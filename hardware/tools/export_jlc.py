@@ -32,6 +32,7 @@ LCSC_ROT_OFFSET = {
     "C15127":  90,   # AO3401A SOT-23: CPL 90 → 180
     "C424093": 270,  # MCP73831 SOT-23-5: CPL 0 → 270 (90° CW)
     "C82942":  270,  # ME6211 SOT-23-5: CPL 0 → 270 (90° CW)
+    "C841192": 270,  # RT9080 SOT-23-5: assumed like the ME6211, not yet seen in a preview
     "C7519":   270,  # USBLC6-2SC6 SOT-23-6: CPL 0 → 270 (90° CW)
     "C116490": 180,  # MCP6001 SOT-23-5: CPL 0 → 180
     "C190004": 180,  # VL53L1CX LGA-12: CPL 0 → 180
@@ -46,6 +47,7 @@ LCSC_ROT_OFFSET = {
 BOTTOM_ROT_FIX = {
     "C424093": 180,  # MCP73831 SOT-23-5
     "C82942":  180,  # ME6211 SOT-23-5
+    "C841192": 180,  # RT9080 SOT-23-5: assumed like the ME6211
     "C967633": 180,  # LSM6DS3TR-C LGA-14
     "C15127":  90,   # AO3401A SOT-23 (CPL 270: pin 1 on the silk triangle, bottom-left)
     "C8598":   180,  # B5819W SOD-123

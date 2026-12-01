@@ -18,6 +18,7 @@ from stackup import IN2_PLANE
 PCB = board.f("kicad_pcb")
 SES = board.f("ses")
 EDGE_VIA = 0.55   # board-edge clearance 0.3 + via radius 0.225
+EDGE_TRACK = 0.45  # board-edge clearance 0.3 + half the widest routed track (0.3)
 
 
 def export():
@@ -32,14 +33,20 @@ def export():
     # Freerouting ignores the board-edge clearance for vias: add a via-only keep-out frame.
     x0, y0 = min(r.GetLeft() for r in edges), min(r.GetTop() for r in edges)
     x1, y1 = max(r.GetRight() for r in edges), max(r.GetBottom() for r in edges)
-    d = pcbnew.FromMM(EDGE_VIA)
-    for rx0, ry0, rx1, ry1 in ((x0, y0, x1, y0 + d), (x0, y1 - d, x1, y1),
-                               (x0, y0, x0 + d, y1), (x1 - d, y0, x1, y1)):
+    # It can also run a track under the 0.3 mm edge clearance (it did along the rev 0.3 main
+    # board's top edge, where no pads sit near the edge): a track-only strip there.
+    frames = [(x0, y0, x1, y0 + pcbnew.FromMM(EDGE_VIA), False)]
+    for x0_, y0_, x1_, y1_ in ((x0, y1 - pcbnew.FromMM(EDGE_VIA), x1, y1),
+                               (x0, y0, x0 + pcbnew.FromMM(EDGE_VIA), y1),
+                               (x1 - pcbnew.FromMM(EDGE_VIA), y0, x1, y1)):
+        frames.append((x0_, y0_, x1_, y1_, False))
+    frames.append((x0, y0, x1, y0 + pcbnew.FromMM(EDGE_TRACK), True))
+    for rx0, ry0, rx1, ry1, tracks in frames:
         k = pcbnew.ZONE(b)
         k.SetIsRuleArea(True)
         k.SetLayerSet(pcbnew.LSET.AllCuMask())
-        k.SetDoNotAllowVias(True)
-        k.SetDoNotAllowTracks(False)
+        k.SetDoNotAllowVias(not tracks)
+        k.SetDoNotAllowTracks(tracks)
         k.SetDoNotAllowZoneFills(False)
         k.SetDoNotAllowPads(False)
         k.SetDoNotAllowFootprints(False)

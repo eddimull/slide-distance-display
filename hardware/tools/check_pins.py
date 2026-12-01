@@ -37,7 +37,8 @@ consts = dict((k, int(v)) for k, v in re.findall(r"constexpr int (PIN_\w+)\s*=\s
 consts["PIN_BOOT"] = int(re.search(r"PIN_BOOT\s*=\s*(\d+);\n\s*// PIEZO", src).group(1))
 want = {"PIN_LED_R": "LED_R", "PIN_LED_G": "LED_G", "PIN_LED_B": "LED_B", "PIN_SCL": "TOF_SCL",
         "PIN_SDA": "TOF_SDA", "PIN_TOF_INT": "TOF_INT", "PIN_TOF_XSHUT": "TOF_XSHUT",
-        "PIN_IMU_SCL": "IMU_SCL", "PIN_IMU_SDA": "IMU_SDA", "PIN_IMU_INT": "IMU_INT", "PIN_BOOT": "BOOT"}
+        "PIN_IMU_SCL": "IMU_SCL", "PIN_IMU_SDA": "IMU_SDA", "PIN_IMU_INT": "IMU_INT", "PIN_BOOT": "BOOT",
+        "PIN_BUTTON": "BTN"}
 bad = 0
 for k, g in sorted(consts.items()):
     got = gpio_net.get(g, "<unconnected>")
