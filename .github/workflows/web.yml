@@ -24,6 +24,11 @@ jobs:
     defaults:
       run:
         working-directory: app/slidepod
+    env:
+      # The app reports this release and dist (dart-defines below), and the
+      # source maps are uploaded under the same names, so Sentry matches them.
+      SENTRY_RELEASE: seventh-web@${{ github.sha }}
+      SENTRY_DIST: web
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -34,9 +39,29 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
-      - run: flutter build web --release --base-href /app/ --dart-define=SENTRY_DSN="$SENTRY_DSN"
+      - run: >-
+          flutter build web --release --base-href /app/ --source-maps
+          --dart-define=SENTRY_DSN="$SENTRY_DSN"
+          --dart-define=SENTRY_RELEASE="$SENTRY_RELEASE"
+          --dart-define=SENTRY_DIST="$SENTRY_DIST"
         env:
           SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+      # Source maps to Sentry (org, project, url_prefix: pubspec.yaml), for the
+      # builds that ship. A failed upload only costs readable stack traces, so
+      # it doesn't stop the release.
+      - name: Upload source maps to Sentry
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+        run: |
+          if [ -z "$SENTRY_AUTH_TOKEN" ]; then
+            echo "::warning::SENTRY_AUTH_TOKEN isn't set; web stack traces in Sentry stay minified."
+            exit 0
+          fi
+          dart run sentry_dart_plugin
+      # The maps go to Sentry only: seventh.app doesn't serve them.
+      - run: find build/web -name '*.map' -delete
       - run: tar -C build/web -czf slidepod-web.tar.gz .
       - uses: actions/upload-artifact@v4
         with:

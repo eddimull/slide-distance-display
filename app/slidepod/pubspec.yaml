@@ -62,6 +62,7 @@ dev_dependencies:
   plugin_platform_interface: ^2.1.8
   share_plus_platform_interface: ^7.2.0
   flutter_launcher_icons: ^0.14.4
+  sentry_dart_plugin: ^3.6.0
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
@@ -147,3 +148,19 @@ flutter_launcher_icons:
   windows:
     generate: true
     icon_size: 256
+
+# Sentry Dart plugin: uploads the web build's source maps after `flutter build
+# web --source-maps` (CI, .github/workflows/web.yml: SENTRY_AUTH_TOKEN, and
+# SENTRY_RELEASE / SENTRY_DIST matching what the build gave the app).
+sentry:
+  org: eddie-muller
+  project: seventh-app
+  upload_source_maps: true
+  upload_debug_symbols: false
+  # sentry_flutter 8.x has no debug IDs (9.1+), so source maps are matched by
+  # release, dist and file URL. The web app is served from seventh.app/app/.
+  legacy_web_symbolication: true
+  url_prefix: ~/app/
+  # No repository integration in Sentry: don't try to associate commits.
+  commits: false
+  ignore_missing: true

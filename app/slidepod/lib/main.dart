@@ -37,6 +37,12 @@ import 'ui/top_bar.dart';
 /// passes the SENTRY_DSN secret). Without it nothing is reported.
 const sentryDsn = String.fromEnvironment('SENTRY_DSN');
 
+/// Release and dist names, when the build sets them (the web build does, so
+/// they match the source maps CI uploads for it; see web.yml). Otherwise
+/// Sentry's default: `slidepod@<version>+<build>`.
+const sentryRelease = String.fromEnvironment('SENTRY_RELEASE');
+const sentryDist = String.fromEnvironment('SENTRY_DIST');
+
 Future<void> main() async {
   LicenseRegistry.addLicense(() async* {
     for (final (font, file) in [
@@ -56,6 +62,8 @@ Future<void> main() async {
     (o) {
       o.dsn = sentryDsn;
       o.environment = kReleaseMode ? 'production' : 'debug';
+      if (sentryRelease.isNotEmpty) o.release = sentryRelease;
+      if (sentryDist.isNotEmpty) o.dist = sentryDist;
       // No IPs or account details in events. Players can be young.
       o.sendDefaultPii = false;
       // A fifth of sessions traced; the API calls carry the trace on to
