@@ -37,6 +37,11 @@ static void tof_start() {
   Serial.printf("# tof %s: %u ms budget, continuous\n", TOF_NAME,
                 (unsigned)TOF_L4CD_BUDGET_MS);
 }
+// Stop ranging: the sensor drops to software standby. XSHUT is left alone
+// (its pull-up keeps it high), as for the VL53L1X.
+static void tof_stop() {
+  tof.stopContinuous();
+}
 static uint16_t tof_read() {
   const uint16_t mm = tof.read();
   tof_status = tof.timeoutOccurred() ? 255 : tof.ranging_data.range_status;

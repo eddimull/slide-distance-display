@@ -11,6 +11,7 @@
 //   TOF_NAME                         sensor name for the boot log
 //   bool tof_init()                  probe and configure; false if not found
 //   void tof_start()                 start continuous ranging
+//   void tof_stop()                  stop ranging (standby, for auto-off)
 //   uint16_t tof_read()              block until the next reading, return mm
 //   bool tof_ok()                    was the last reading valid?
 //   unsigned tof_status_code()       last range status (driver-specific)

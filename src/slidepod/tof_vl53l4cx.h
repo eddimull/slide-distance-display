@@ -108,6 +108,11 @@ static void tof_start() {
   tof_set_far(false);
 }
 
+// Stop ranging: the sensor drops to software standby. XSHUT is left alone
+// (its pull-up keeps it high), as for the VL53L1X.
+static void tof_stop() {
+  tof.VL53L4CX_StopMeasurement();
+}
 static uint16_t tof_read() {
   tof_valid = false;
   uint8_t ready = 0;

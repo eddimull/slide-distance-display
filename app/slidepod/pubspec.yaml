@@ -41,6 +41,11 @@ dependencies:
   path_provider: ^2.1.6
   just_audio: ^0.10.6
   share_plus: ^13.3.1
+  google_sign_in: ^7.2.0
+  sign_in_with_apple: ^8.1.0
+  http: ^1.6.0
+  google_sign_in_web: ^1.1.3
+  crypto: ^3.0.8
 
 dev_dependencies:
   flutter_test:
@@ -52,6 +57,10 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
+  flutter_blue_plus_platform_interface: ^9.0.4
+  plugin_platform_interface: ^2.1.8
+  share_plus_platform_interface: ^7.2.0
+  flutter_launcher_icons: ^0.14.4
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
@@ -80,6 +89,29 @@ flutter:
   # "family" key with the font family name, and a "fonts" key with a
   # list giving the asset and other descriptors for the font. For
   # example:
+  # The Seventh type: variable fonts (fontWeight drives the weight axis).
+  # SIL Open Font License; the licences are registered in main().
+  fonts:
+    - family: Space Grotesk
+      fonts:
+        - asset: fonts/SpaceGrotesk.ttf
+    - family: Inter
+      fonts:
+        - asset: fonts/Inter.ttf
+    - family: JetBrains Mono
+      fonts:
+        - asset: fonts/JetBrainsMono.ttf
+    # ♭ ♮ ♯ only (none of the above have them): a subset of Noto Music
+    # with Inter's line metrics, used as every style's fallback.
+    - family: Seventh Symbols
+      fonts:
+        - asset: fonts/SeventhSymbols.ttf
+  assets:
+    - fonts/OFL-SpaceGrotesk.txt
+    - fonts/OFL-Inter.txt
+    - fonts/OFL-JetBrainsMono.txt
+    - fonts/OFL-NotoMusic.txt
+
   # fonts:
   #   - family: Schyler
   #     fonts:
@@ -94,3 +126,23 @@ flutter:
   #
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
+
+# App icons on every platform, from assets/icon/ (regenerate with
+#   dart run flutter_launcher_icons
+# after changing them).
+flutter_launcher_icons:
+  image_path: assets/icon/icon.png
+  android: true
+  adaptive_icon_background: "#0F1115"
+  adaptive_icon_foreground: assets/icon/icon_foreground.png
+  ios: true
+  remove_alpha_ios: true
+  web:
+    generate: true
+    background_color: "#0F1115"
+    theme_color: "#0F1115"
+  macos:
+    generate: true
+  windows:
+    generate: true
+    icon_size: 256

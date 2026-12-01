@@ -1,7 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
+import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
+
+import 'firmware_update.dart';
+import 'pod_info.dart';
 
 class SlideData {
   /// Sent as raw_mm when the ToF has no valid reading this cycle (the slide
@@ -56,7 +61,43 @@ abstract class SlidePodSource {
   /// Holds the pod's LED at [rgb] (levels 0–255), or hands it back to the
   /// pod's own status colours when null. No-op if unsupported.
   Future<void> setLed((int, int, int)? rgb);
+
+  /// The connected pod: its serial, name and firmware. Null when not
+  /// connected, or on firmware before 0.3 (which can't say).
+  PodInfo? get pod;
+
+  /// Renames the connected pod (it advertises the new name from the next
+  /// disconnect). Throws [StateError] if the pod can't be renamed, and
+  /// [ArgumentError] for a name it won't take (see [podNameProblem]).
+  Future<void> rename(String name);
+
+  /// Flashes the pod's LED white a few times, to show which pod this is.
+  Future<void> blink();
+
+  /// The connected pod's battery, kept up to date (firmware 0.4 and up;
+  /// null otherwise).
+  PodPower? get power;
+  Stream<PodPower?> get powerStream;
+
+  /// Sends [image] (the [build] for this pod) and has the pod install it;
+  /// it reboots into it, so the link drops. Throws [OtaException].
+  Future<void> updateFirmware(Uint8List image, FirmwareBuild build,
+      {void Function(double)? onProgress});
+
+  /// Connects again to the last pod (after an update's reboot).
+  Future<bool> reconnect();
   void dispose();
+}
+
+/// Flashes [setLed] white twice, then hands the LED back to the pod.
+Future<void> blinkLed(Future<void> Function((int, int, int)?) setLed) async {
+  for (var i = 0; i < 2; i++) {
+    await setLed((255, 255, 255));
+    await Future<void>.delayed(const Duration(milliseconds: 180));
+    await setLed((0, 0, 0));
+    await Future<void>.delayed(const Duration(milliseconds: 140));
+  }
+  await setLed(null);
 }
 
 // ── Mock source: triangle wave matching firmware sim ─────────────────────
@@ -81,6 +122,40 @@ class SlidePodMock implements SlidePodSource {
   bool get connected => _connected;
   @override
   bool get isMock => true;
+
+  PodInfo _pod = const PodInfo(
+      serial: '000000000000', name: 'Mock pod', firmware: 'mock', hardware: 0);
+  @override
+  PodInfo? get pod => _connected ? _pod : null;
+
+  @override
+  Future<void> rename(String name) async {
+    final problem = podNameProblem(name);
+    if (problem != null) throw ArgumentError(problem);
+    _pod = _pod.withName(name);
+  }
+
+  @override
+  Future<void> blink() async {}
+
+  @override
+  Future<void> updateFirmware(Uint8List image, FirmwareBuild build,
+          {void Function(double)? onProgress}) =>
+      throw const OtaException('Mock pods have no firmware.');
+
+  @override
+  Future<bool> reconnect() async {
+    await connectFirst();
+    return true;
+  }
+
+  @override
+  PodPower? get power => _connected
+      ? const PodPower(percent: 72, usb: false, millivolts: 3960)
+      : null;
+  @override
+  Stream<PodPower?> get powerStream =>
+      _connectionController.stream.map((_) => power);
 
   @override
   Future<void> connectFirst() async {
@@ -169,7 +244,39 @@ class SlidePodBle implements SlidePodSource {
   static final _svcUuid = Guid("d5e40001-7537-4463-a441-27f2d3140fab");
   static final _posUuid = Guid("d5e40002-7537-4463-a441-27f2d3140fab");
   static final _ledUuid = Guid("d5e40003-7537-4463-a441-27f2d3140fab");
+  static final _nameUuid = Guid("d5e40004-7537-4463-a441-27f2d3140fab");
+  static final _infoUuid = Guid("d5e40005-7537-4463-a441-27f2d3140fab");
+  static final _powerUuid = Guid("d5e40006-7537-4463-a441-27f2d3140fab");
+  static final _otaCtrlUuid = Guid("d5e40007-7537-4463-a441-27f2d3140fab");
+  static final _otaDataUuid = Guid("d5e40008-7537-4463-a441-27f2d3140fab");
+  BluetoothCharacteristic? _otaCtrl, _otaData;
+  PodPower? _power;
+  StreamSubscription? _powerSub;
+  final _powerController = StreamController<PodPower?>.broadcast();
+
+  @override
+  PodPower? get power => _connected ? _power : null;
+  @override
+  Stream<PodPower?> get powerStream => _powerController.stream;
   BluetoothCharacteristic? _ledChr; // absent on older firmware
+  BluetoothCharacteristic? _nameChr; // firmware 0.3 and up
+  PodInfo? _pod;
+
+  @override
+  PodInfo? get pod => _connected ? _pod : null;
+
+  /// The name a scanned pod advertises (older firmware: "SlidePod").
+  static String advertisedName(ScanResult r) {
+    final adv = r.advertisementData.advName;
+    if (adv.isNotEmpty) return adv;
+    final p = r.device.platformName;
+    return p.isNotEmpty ? p : 'SlidePod';
+  }
+
+  /// A scanned pod's serial, from its advert; null on older firmware and
+  /// on the web (the browser's chooser doesn't pass adverts on).
+  static String? advertisedSerial(ScanResult r) =>
+      serialFromAdvert(r.advertisementData.manufacturerData);
 
   BluetoothDevice? _device;
   StreamSubscription? _notifySub;
@@ -190,6 +297,7 @@ class SlidePodBle implements SlidePodSource {
   bool get isMock => false;
 
   Future<List<ScanResult>> scan({Duration timeout = const Duration(seconds: 4)}) async {
+    if (kIsWeb) return scanWeb();
     final results = <ScanResult>[];
     final sub = FlutterBluePlus.onScanResults.listen((r) {
       for (final sr in r) {
@@ -209,6 +317,52 @@ class SlidePodBle implements SlidePodSource {
     // to end it before dropping the listener.
     await FlutterBluePlus.isScanning.where((s) => !s).first;
     await sub.cancel();
+    return results;
+  }
+
+  /// Device Information (0x180A): lets the web build read the pod's serial
+  /// once the firmware reports one.
+  static final _deviceInfoUuid = Guid("180a");
+
+  /// Web Bluetooth has no background scan: startScan opens the browser's
+  /// chooser and returns once the user has picked a pod (or closed it). The
+  /// filters keep the chooser to SlidePods, and the browser only lets the
+  /// page use services named here, so SlidePod's service must be listed
+  /// or discoverServices finds nothing. Must run from a tap (the browser
+  /// needs a user gesture) on an https page such as seventh.app/app.
+  @visibleForTesting
+  Future<List<ScanResult>> scanWeb() async {
+    if (!await FlutterBluePlus.isSupported) {
+      throw Exception('This browser has no Bluetooth: use Chrome or Edge');
+    }
+    final results = <ScanResult>[];
+    final picked = Completer<void>();
+    final sub = FlutterBluePlus.onScanResults.listen((r) {
+      for (final sr in r) {
+        if (!results.any((e) => e.device.remoteId == sr.device.remoteId)) {
+          results.add(sr);
+        }
+      }
+      if (results.isNotEmpty && !picked.isCompleted) picked.complete();
+    }, onError: (_) {
+      // The chooser was closed: nothing is coming.
+      if (!picked.isCompleted) picked.complete();
+    });
+    try {
+      await FlutterBluePlus.startScan(
+        withServices: [_svcUuid],
+        withNames: ['SlidePod'],
+        webOptionalServices: [_svcUuid, _deviceInfoUuid],
+      );
+      // The pick arrives during startScan but reaches onScanResults a moment
+      // after it returns (it's buffered); stopping now would drop it.
+      await picked.future.timeout(const Duration(seconds: 3), onTimeout: () {});
+    } catch (_) {
+      // The user closed the chooser: same as finding nothing.
+    } finally {
+      await FlutterBluePlus.stopScan();
+      await sub.cancel();
+    }
     return results;
   }
 
@@ -239,11 +393,26 @@ class SlidePodBle implements SlidePodSource {
     final services = await device.discoverServices();
 
     _ledChr = null;
+    _nameChr = null;
+    _otaCtrl = null;
+    _otaData = null;
+    _pod = null;
     for (final svc in services) {
       if (svc.serviceUuid != _svcUuid) continue;
+      BluetoothCharacteristic? infoChr, powerChr;
       for (final chr in svc.characteristics) {
         if (chr.characteristicUuid == _ledUuid) _ledChr = chr;
+        if (chr.characteristicUuid == _nameUuid) _nameChr = chr;
+        if (chr.characteristicUuid == _infoUuid) infoChr = chr;
+        if (chr.characteristicUuid == _powerUuid) powerChr = chr;
+        if (chr.characteristicUuid == _otaCtrlUuid) _otaCtrl = chr;
+        if (chr.characteristicUuid == _otaDataUuid) _otaData = chr;
       }
+      await _readIdentity(infoChr);
+      await _watchPower(powerChr);
+      // Show which pod this is before the data (and the app's LED colours)
+      // starts.
+      await blink();
       for (final chr in svc.characteristics) {
         if (chr.characteristicUuid == _posUuid) {
           await chr.setNotifyValue(true);
@@ -254,6 +423,94 @@ class SlidePodBle implements SlidePodSource {
         }
       }
     }
+  }
+
+  Future<void> _readIdentity(BluetoothCharacteristic? infoChr) async {
+    final nameChr = _nameChr;
+    if (infoChr == null || nameChr == null) return;
+    try {
+      final name = utf8.decode(await nameChr.read(), allowMalformed: true);
+      _pod = PodInfo.fromInfo(await infoChr.read(), name);
+    } catch (_) {
+      _pod = null; // identity is extra; never fail the connection over it
+    }
+  }
+
+  Future<void> _watchPower(BluetoothCharacteristic? chr) async {
+    _powerSub?.cancel();
+    _powerSub = null;
+    _power = null;
+    _powerController.add(null);
+    if (chr == null) return;
+    try {
+      _powerSub = chr.onValueReceived.listen((b) {
+        _power = PodPower.fromBytes(b);
+        _powerController.add(_power);
+      });
+      await chr.setNotifyValue(true);
+      _power = PodPower.fromBytes(await chr.read());
+      _powerController.add(_power);
+    } catch (_) {
+      // The battery is extra; never fail the connection over it.
+    }
+  }
+
+  @override
+  Future<void> rename(String name) async {
+    final chr = _nameChr;
+    final pod = _pod;
+    if (chr == null || pod == null || !_connected) {
+      throw StateError('This SlidePod needs newer firmware to be renamed.');
+    }
+    final problem = podNameProblem(name);
+    if (problem != null) throw ArgumentError(problem);
+    await chr.write(utf8.encode(name));
+    // The pod reads back its name: the old one if it refused the new one.
+    final now = utf8.decode(await chr.read(), allowMalformed: true);
+    if (now != name) throw ArgumentError('The SlidePod didn\'t take that name.');
+    _pod = pod.withName(now);
+  }
+
+  @override
+  Future<void> blink() => blinkLed(setLed);
+
+  @override
+  Future<void> updateFirmware(Uint8List image, FirmwareBuild build,
+      {void Function(double)? onProgress}) async {
+    final ctrl = _otaCtrl, data = _otaData, device = _device;
+    if (device == null || !_connected) {
+      throw const OtaException('Connect to the SlidePod first.');
+    }
+    if (ctrl == null || data == null) {
+      throw const OtaException(
+          'This SlidePod needs a USB update once before it can update over Bluetooth.');
+    }
+    await ctrl.setNotifyValue(true);
+    await runOta(
+      _BleOtaLink(ctrl, data,
+          // The browser doesn't say the MTU; 240 fits Chrome's usual 247+.
+          kIsWeb ? 240 : (device.mtuNow - 3 - 4).clamp(16, 500)),
+      image,
+      build,
+      onProgress: onProgress,
+    );
+  }
+
+  @override
+  Future<bool> reconnect() async {
+    final device = _device;
+    if (device == null) return false;
+    // The pod takes a few seconds to boot the new firmware.
+    for (var i = 0; i < 6; i++) {
+      await Future<void>.delayed(const Duration(seconds: 3));
+      try {
+        await connect(device);
+        return true;
+      } catch (_) {
+        // Not back yet.
+      }
+    }
+    return false;
   }
 
   @override
@@ -279,7 +536,23 @@ class SlidePodBle implements SlidePodSource {
   void dispose() {
     _notifySub?.cancel();
     _stateSub?.cancel();
+    _powerSub?.cancel();
     _dataController.close();
     _connectionController.close();
+    _powerController.close();
   }
+}
+
+class _BleOtaLink implements OtaLink {
+  final BluetoothCharacteristic ctrl, dataChr;
+  @override
+  final int chunk;
+  _BleOtaLink(this.ctrl, this.dataChr, this.chunk);
+
+  @override
+  Future<void> control(List<int> bytes) => ctrl.write(bytes);
+  @override
+  Future<void> data(List<int> bytes) => dataChr.write(bytes, withoutResponse: true);
+  @override
+  Stream<List<int>> get events => ctrl.onValueReceived;
 }

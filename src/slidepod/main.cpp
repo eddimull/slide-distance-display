@@ -8,8 +8,18 @@
  * run through YIN pitch detection every 20 ms.
  * Serial CSV output mirrors the BLE payload for debugging.
  *
+ * Auto-off: after SLIDEPOD_AUTO_OFF_MIN minutes (default 10) on battery with
+ * the slide still, no app connected and no update coming in, the pod blinks
+ * blue three times and goes into deep sleep with no wake source. Switching
+ * it off and on starts it again (the switch cuts power after the battery
+ * and USB are combined, so it always resets the chip). Rev 0.3 has no power
+ * switch: its side button (SW1, IO14) wakes it. See auto_off_tick().
+ *
  * BLE service: GATT notify, 8-byte payload (raw_mm + filt_mm + pos + pitch).
- * Advertises as "SlidePod". Connect with any BLE central (phone/laptop).
+ * Each pod has a serial (its chip's factory MAC, 12 hex digits) and a name,
+ * "SlidePod" plus the serial's last 4 digits until the app renames it. It
+ * advertises the name, the service and the serial (manufacturer data), so
+ * the app can tell pods apart before connecting. See ble_init().
  *
  * Build targets:
  *   pio run -e slidepod-sim   Wokwi simulation (mock ToF, no BLE)
@@ -20,6 +30,7 @@
 
 #include <Arduino.h>
 #include <Wire.h>
+#include <esp_sleep.h>
 #include "pitch_yin.h"
 
 // ── Sensor library — switched at compile time ────────────────────────────
@@ -30,6 +41,7 @@
   static bool     mock_sweep = true;
   static bool tof_init()  { return true; }
   static void tof_start() {}
+  static void tof_stop()  {}
   static uint16_t tof_read() {
     if (mock_sweep) {
       mock_dist += mock_step;
@@ -112,6 +124,10 @@ static constexpr uint16_t TOF_NO_READING = 0xFFFF;
   #endif
   static constexpr int PIN_BOOT      = 0;
   // PIEZO_ADC is GPIO1 = ADC1_CH0 (hard-wired in the DMA config below).
+  // Same on rev 0.1, 0.2 and 0.3 (module pins 6 and 14; hardware/tools/circuit.py,
+  // hardware/rev03/main/circuit.py).
+  static constexpr int PIN_VBAT_SENSE = 2;   // ADC1_CH1, VBAT through 1M/1M
+  static constexpr int PIN_VBUS_SENSE = 10;  // VBUS through 100k/100k: USB present
 #endif
 
 // ── Piezo pitch detection ────────────────────────────────────────────────
@@ -204,8 +220,75 @@ static volatile uint8_t g_ledR = 0, g_ledG = 0, g_ledB = 0;
 #define SLIDEPOD_SVC_UUID  "d5e40001-7537-4463-a441-27f2d3140fab"
 #define SLIDEPOD_POS_UUID  "d5e40002-7537-4463-a441-27f2d3140fab"
 #define SLIDEPOD_LED_UUID  "d5e40003-7537-4463-a441-27f2d3140fab"
+#define SLIDEPOD_NAME_UUID "d5e40004-7537-4463-a441-27f2d3140fab"
+#define SLIDEPOD_INFO_UUID "d5e40005-7537-4463-a441-27f2d3140fab"
+#define SLIDEPOD_POWER_UUID "d5e40006-7537-4463-a441-27f2d3140fab"
+#define SLIDEPOD_OTA_CTRL_UUID "d5e40007-7537-4463-a441-27f2d3140fab"
+#define SLIDEPOD_OTA_DATA_UUID "d5e40008-7537-4463-a441-27f2d3140fab"
+
+// Firmware version, reported in the info characteristic.
+#define SLIDEPOD_FW "0.5.4"
+
+// Longest name, in UTF-8 bytes: fits the scan response (31 bytes) with room
+// to spare, and the app's lists.
+static constexpr size_t POD_NAME_MAX = 20;
+
+#include <Preferences.h>
+#include <Update.h>
+#include <mbedtls/pk.h>
+#include <mbedtls/sha256.h>
+#include <freertos/stream_buffer.h>
+#include <esp_ota_ops.h>
+#include "ota_key.h"
+
+static char g_serial[13];          // e.g. "7CDFA1E23F2A"
+static std::string g_name;          // what the pod advertises
+
+// The chip's factory (base) MAC, as 12 hex digits. The BLE address is
+// derived from it, but the base MAC is what's printed for the chip and
+// doesn't change if the BLE address type does.
+static void load_serial() {
+  const uint64_t mac = ESP.getEfuseMac();  // byte 0 of the MAC is the low byte
+  snprintf(g_serial, sizeof g_serial, "%02X%02X%02X%02X%02X%02X",
+           (unsigned)(mac & 0xFF), (unsigned)((mac >> 8) & 0xFF),
+           (unsigned)((mac >> 16) & 0xFF), (unsigned)((mac >> 24) & 0xFF),
+           (unsigned)((mac >> 32) & 0xFF), (unsigned)((mac >> 40) & 0xFF));
+}
+
+static std::string default_name() {
+  return std::string("SlidePod ") + (g_serial + 8);
+}
+
+// A name is 1–POD_NAME_MAX bytes of valid UTF-8 with no control characters,
+// and not just spaces.
+static bool valid_name(const std::string& n) {
+  if (n.empty() || n.size() > POD_NAME_MAX) return false;
+  bool visible = false;
+  for (size_t i = 0; i < n.size();) {
+    const uint8_t c = n[i];
+    size_t len = c < 0x80 ? 1 : (c >> 5) == 0x6 ? 2 : (c >> 4) == 0xE ? 3
+               : (c >> 3) == 0x1E ? 4 : 0;
+    if (!len || i + len > n.size()) return false;
+    for (size_t k = 1; k < len; k++)
+      if ((uint8_t(n[i + k]) >> 6) != 0x2) return false;
+    if (len == 1 && (c < 0x20 || c == 0x7F)) return false;
+    if (c != ' ') visible = true;
+    i += len;
+  }
+  return visible;
+}
+
+static void load_name() {
+  Preferences prefs;
+  prefs.begin("slidepod", true);
+  const String saved = prefs.getString("name", "");
+  prefs.end();
+  g_name = saved.length() ? std::string(saved.c_str()) : default_name();
+  if (!valid_name(g_name)) g_name = default_name();
+}
 
 static NimBLECharacteristic* posChr = nullptr;
+static NimBLECharacteristic* powerChr = nullptr;
 
 // LED colour set by the app (Easy mode colour-codes positions; only the app
 // knows the calibrated position). Write [1, r, g, b] to hold a colour,
@@ -222,6 +305,252 @@ class LedWrite : public NimBLECharacteristicCallbacks {
   }
 };
 static LedWrite ledWriteCb;
+
+// The pod's name. Write 1–20 bytes of UTF-8 to rename it, or nothing (an
+// empty write) to go back to the default. Saved in flash; advertised from
+// the next disconnect (the pod doesn't advertise while connected).
+class NameWrite : public NimBLECharacteristicCallbacks {
+  void onWrite(NimBLECharacteristic* c) override {
+    std::string v = c->getValue();
+    if (v.empty()) {
+      v = default_name();
+    } else if (!valid_name(v)) {
+      c->setValue(g_name);  // refuse: keep reading back the current name
+      return;
+    }
+    Preferences prefs;
+    prefs.begin("slidepod", false);
+    if (v == default_name()) prefs.remove("name");
+    else prefs.putString("name", v.c_str());
+    prefs.end();
+    g_name = v;
+    c->setValue(g_name);
+    NimBLEDevice::setDeviceName(g_name);  // the GAP name, read after connecting
+    NimBLEDevice::getAdvertising()->setName(g_name);
+    Serial.printf("# renamed: %s\n", g_name.c_str());
+  }
+};
+static NameWrite nameWriteCb;
+
+// ── Firmware updates over BLE ───────────────────────────────────────────
+// Control (d5e40007, write + notify):
+//   app → pod  [1 BEGIN][size u32][hw u8][sha256 ×32]
+//              [3 END][sig len u8][ECDSA P-256 signature, DER]
+//              [2 ABORT]
+//   pod → app  [1 BEGIN][err]          ready (err 0) or refused
+//              [4 PROGRESS][bytes u32] written to flash, every 4 KB
+//              [5 RESEND][offset u32]  a chunk was missing or didn't fit:
+//                                      send again from offset
+//              [3 END][err]            installed (0): rebooting into it
+//              [6 ERROR][err]          gave up; the old firmware stays
+// Data (d5e40008, write without response): [offset u32][bytes].
+// Chunks queue in a buffer that a task writes to flash, hashing as it
+// goes; at END the hash must match and be signed by our key, or nothing is
+// installed. All little-endian.
+enum : uint8_t { OTA_BEGIN = 1, OTA_ABORT = 2, OTA_END = 3,
+                 OTA_PROGRESS = 4, OTA_RESEND = 5, OTA_ERROR = 6 };
+enum : uint8_t { OTA_OK = 0, OTA_E_SIZE = 1, OTA_E_HW = 2, OTA_E_FLASH = 4,
+                 OTA_E_HASH = 5, OTA_E_SIG = 6, OTA_E_STATE = 7,
+                 OTA_E_SHORT = 8, OTA_E_MSG = 9 };
+
+static NimBLECharacteristic* otaCtrlChr = nullptr;
+static volatile bool g_otaActive = false;
+static volatile uint8_t g_otaFailed = OTA_OK;   // set by the writer task
+static volatile uint32_t g_otaWritten = 0;      // bytes in flash
+static uint32_t g_otaSize = 0;
+static uint32_t g_otaQueued = 0;                // bytes accepted so far
+static bool g_otaResendSent = false;            // one RESEND per gap
+static uint8_t g_otaSha[32];
+static mbedtls_sha256_context g_otaShaCtx;
+static StreamBufferHandle_t g_otaBuf = nullptr;
+static uint32_t g_otaRebootAt = 0;
+// END, handed to the writer task: checking the signature needs more stack
+// than the BLE host task has (it overflowed and rebooted the pod).
+static volatile bool g_otaEndRequested = false;
+static uint8_t g_otaSig[80];
+static size_t g_otaSigLen = 0;
+static uint32_t g_otaEndAt = 0;
+
+static void ota_event(uint8_t kind, uint32_t value, bool u32) {
+  if (!otaCtrlChr) return;
+  uint8_t b[5] = {kind, (uint8_t)value, (uint8_t)(value >> 8),
+                  (uint8_t)(value >> 16), (uint8_t)(value >> 24)};
+  otaCtrlChr->setValue(b, u32 ? 5 : 2);
+  otaCtrlChr->notify();
+}
+
+static void ota_fail(uint8_t err) {
+  if (g_otaActive) Update.abort();
+  g_otaActive = false;
+  Serial.printf("# ota: failed, error %u\n", err);
+  ota_event(OTA_ERROR, err, false);
+}
+
+static uint8_t ota_verify(const uint8_t* sig, size_t sigLen) {
+  if (g_otaFailed) return g_otaFailed;
+  if (g_otaWritten != g_otaSize) return OTA_E_SHORT;
+  uint8_t hash[32];
+  mbedtls_sha256_finish(&g_otaShaCtx, hash);
+  if (memcmp(hash, g_otaSha, 32) != 0) return OTA_E_HASH;
+  mbedtls_pk_context pk;
+  mbedtls_pk_init(&pk);
+  int rc = mbedtls_pk_parse_public_key(
+      &pk, (const unsigned char*)SLIDEPOD_OTA_PUBLIC_KEY,
+      sizeof SLIDEPOD_OTA_PUBLIC_KEY);
+  if (rc == 0)
+    rc = mbedtls_pk_verify(&pk, MBEDTLS_MD_SHA256, hash, sizeof hash, sig, sigLen);
+  mbedtls_pk_free(&pk);
+  return rc == 0 ? OTA_OK : OTA_E_SIG;
+}
+
+// Checks the image and installs it (on the writer task: see g_otaSig).
+static void ota_finish() {
+  g_otaEndRequested = false;
+  const uint8_t err = ota_verify(g_otaSig, g_otaSigLen);
+  if (err) { ota_fail(err); return; }
+  if (!Update.end(true)) { ota_fail(OTA_E_FLASH); return; }
+  g_otaActive = false;
+  Serial.println("# ota: installed, rebooting");
+  ota_event(OTA_END, OTA_OK, false);
+  g_otaRebootAt = millis() + 1000;  // let the notify go out first
+}
+
+// Drains the buffer into flash (a flash erase takes tens of ms: not in the
+// BLE callback), and finishes the update once END has come and everything
+// queued is written.
+static void ota_task(void*) {
+  static uint8_t chunk[4096];
+  for (;;) {
+    const size_t n = xStreamBufferReceive(g_otaBuf, chunk, sizeof chunk, pdMS_TO_TICKS(50));
+    if (n && g_otaActive && !g_otaFailed) {
+      if (Update.write(chunk, n) != n) {
+        g_otaFailed = OTA_E_FLASH;
+      } else {
+        mbedtls_sha256_update(&g_otaShaCtx, chunk, n);
+        const uint32_t before = g_otaWritten;
+        g_otaWritten = before + n;
+        if (g_otaWritten / 4096 != before / 4096 || g_otaWritten == g_otaSize)
+          ota_event(OTA_PROGRESS, g_otaWritten, true);
+      }
+    }
+    if (g_otaEndRequested && g_otaActive) {
+      if (g_otaWritten >= g_otaQueued || g_otaFailed) ota_finish();
+      else if (millis() - g_otaEndAt > 3000) { g_otaEndRequested = false; ota_fail(OTA_E_SHORT); }
+    }
+  }
+}
+
+class OtaCtrlWrite : public NimBLECharacteristicCallbacks {
+  void onWrite(NimBLECharacteristic* c) override {
+    const std::string v = c->getValue();
+    if (v.empty()) return;
+    const uint8_t* b = (const uint8_t*)v.data();
+    switch (b[0]) {
+      case OTA_BEGIN: {
+        if (v.size() != 38) { ota_event(OTA_BEGIN, OTA_E_MSG, false); return; }
+        if (g_otaActive) Update.abort();
+        g_otaActive = false;
+        const uint32_t size = b[1] | (b[2] << 8) | (b[3] << 16) | ((uint32_t)b[4] << 24);
+        if (b[5] != SLIDEPOD_REV) { ota_event(OTA_BEGIN, OTA_E_HW, false); return; }
+        if (!size || !Update.begin(size)) { ota_event(OTA_BEGIN, OTA_E_SIZE, false); return; }
+        memcpy(g_otaSha, b + 6, 32);
+        mbedtls_sha256_init(&g_otaShaCtx);
+        mbedtls_sha256_starts(&g_otaShaCtx, 0);
+        if (!g_otaBuf) {
+          g_otaBuf = xStreamBufferCreate(16 * 1024, 1);
+          xTaskCreatePinnedToCore(ota_task, "ota", 12288, nullptr, 1, nullptr, 0);
+        }
+        xStreamBufferReset(g_otaBuf);
+        g_otaSize = size;
+        g_otaQueued = 0;
+        g_otaWritten = 0;
+        g_otaFailed = OTA_OK;
+        g_otaResendSent = false;
+        g_otaEndRequested = false;
+        g_otaActive = true;
+        Serial.printf("# ota: receiving %u bytes\n", size);
+        ota_event(OTA_BEGIN, OTA_OK, false);
+        return;
+      }
+      case OTA_END: {
+        if (!g_otaActive) { ota_event(OTA_ERROR, OTA_E_STATE, false); return; }
+        if (v.size() < 3 || v.size() != 2u + b[1] || b[1] > sizeof g_otaSig) {
+          ota_fail(OTA_E_MSG);
+          return;
+        }
+        memcpy(g_otaSig, b + 2, b[1]);
+        g_otaSigLen = b[1];
+        g_otaEndAt = millis();
+        g_otaEndRequested = true;  // the writer task checks and installs
+        return;
+      }
+      case OTA_ABORT:
+        if (g_otaActive) ota_fail(OTA_E_STATE);
+        return;
+    }
+  }
+};
+static OtaCtrlWrite otaCtrlCb;
+
+class OtaDataWrite : public NimBLECharacteristicCallbacks {
+  void onWrite(NimBLECharacteristic* c) override {
+    if (!g_otaActive || g_otaFailed) return;
+    const std::string v = c->getValue();
+    if (v.size() < 5) return;
+    const uint8_t* b = (const uint8_t*)v.data();
+    const uint32_t off = b[0] | (b[1] << 8) | (b[2] << 16) | ((uint32_t)b[3] << 24);
+    const size_t len = v.size() - 4;
+    if (off < g_otaQueued) return;  // a repeat of what we have
+    if (off > g_otaQueued || off + len > g_otaSize ||
+        xStreamBufferSpacesAvailable(g_otaBuf) < len) {
+      // A gap, or no room: ask for it again (once until it comes).
+      if (!g_otaResendSent) ota_event(OTA_RESEND, g_otaQueued, true);
+      g_otaResendSent = true;
+      return;
+    }
+    xStreamBufferSend(g_otaBuf, b + 4, len, 0);
+    g_otaQueued += len;
+    g_otaResendSent = false;
+  }
+};
+static OtaDataWrite otaDataCb;
+
+static bool ota_busy() { return g_otaActive; }
+
+static bool ble_connected() {
+  NimBLEServer* srv = NimBLEDevice::getServer();
+  return srv && srv->getConnectedCount() > 0;
+}
+
+// ── Rollback ────────────────────────────────────────────────────────────
+// After an update the bootloader starts the new firmware on probation: if
+// it resets before saying it works, the bootloader goes back to the
+// previous one. The Arduino core says so at once unless this returns true;
+// we say so once BLE is up and it has run CONFIRM_MS (see ota_confirm).
+// extern "C": the core's weak default is C; a C++ definition wouldn't
+// replace it (the first test image marked itself good straight away).
+extern "C" bool verifyRollbackLater() { return true; }
+
+static constexpr uint32_t CONFIRM_MS = 15000;
+
+static void ota_confirm() {
+  static bool done = false;
+  if (done || millis() < CONFIRM_MS) return;
+  done = true;
+  esp_ota_img_states_t state;
+  const esp_partition_t* running = esp_ota_get_running_partition();
+  if (esp_ota_get_state_partition(running, &state) == ESP_OK &&
+      state == ESP_OTA_IMG_PENDING_VERIFY) {
+    esp_ota_mark_app_valid_cancel_rollback();
+    Serial.println("# firmware confirmed after an update");
+  }
+}
+
+// The pod's loop: a failure the writer task flagged, and the reboot.
+static void ota_poll() {
+  if (g_otaActive && g_otaFailed) ota_fail(g_otaFailed);
+  if (g_otaRebootAt && (int32_t)(millis() - g_otaRebootAt) >= 0) ESP.restart();
+}
 
 // Debug: log raw GAP connect/disconnect events (status / reason codes).
 static int gap_log(struct ble_gap_event* ev, void*) {
@@ -274,6 +603,11 @@ static void ble_keep_fast() {
   if (!srv || !srv->getConnectedCount()) {
     tries = 0;
     g_ledFromApp = false;  // app gone: the pod owns the LED again
+    if (g_otaActive) {     // the app left mid-update: keep the old firmware
+      Update.abort();
+      g_otaActive = false;
+      Serial.println("# ota: app disconnected, abandoned");
+    }
     return;
   }
   if (!posChr->getSubscribedCount()) return;
@@ -284,7 +618,9 @@ static void ble_keep_fast() {
 }
 
 static void ble_init() {
-  NimBLEDevice::init("SlidePod");
+  load_serial();
+  load_name();
+  NimBLEDevice::init(g_name);
   NimBLEDevice::setPower(ESP_PWR_LVL_P9);
   NimBLEDevice::setCustomGapHandler(gap_log);
 
@@ -301,12 +637,52 @@ static void ble_init() {
     SLIDEPOD_LED_UUID,
     NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_NR
   )->setCallbacks(&ledWriteCb);
+  auto* nameChr = svc->createCharacteristic(
+    SLIDEPOD_NAME_UUID,
+    NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::WRITE
+  );
+  nameChr->setValue(g_name);
+  nameChr->setCallbacks(&nameWriteCb);
+  // Who this pod is, as JSON. A custom characteristic rather than Device
+  // Information's serial number, which Web Bluetooth blocks.
+  char info[96];
+  snprintf(info, sizeof info,
+           "{\"serial\":\"%s\",\"fw\":\"%s\",\"hw\":%d,\"ota\":1}",
+           g_serial, SLIDEPOD_FW, SLIDEPOD_REV);
+  svc->createCharacteristic(SLIDEPOD_INFO_UUID, NIMBLE_PROPERTY::READ)
+     ->setValue(std::string(info));
+  // Battery: see battery_update().
+  powerChr = svc->createCharacteristic(
+    SLIDEPOD_POWER_UUID,
+    NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::NOTIFY
+  );
+  // Firmware updates: see OtaCtrlWrite.
+  otaCtrlChr = svc->createCharacteristic(
+    SLIDEPOD_OTA_CTRL_UUID,
+    NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::NOTIFY
+  );
+  otaCtrlChr->setCallbacks(&otaCtrlCb);
+  svc->createCharacteristic(
+    SLIDEPOD_OTA_DATA_UUID,
+    NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_NR
+  )->setCallbacks(&otaDataCb);
   svc->start();
 
+  // Advertisement (31 bytes): flags (3) + the service UUID (18) + the serial
+  // as manufacturer data (10: company 0xFFFF, the "no company" test ID, then
+  // the 6 MAC bytes). The name doesn't fit, so NimBLE puts it in the scan
+  // response.
+  uint8_t mfg[8] = {0xFF, 0xFF};
+  const uint64_t mac = ESP.getEfuseMac();
+  for (int i = 0; i < 6; i++) mfg[2 + i] = (mac >> (8 * i)) & 0xFF;
   auto* adv = NimBLEDevice::getAdvertising();
   adv->addServiceUUID(SLIDEPOD_SVC_UUID);
+  adv->setManufacturerData(std::string((const char*)mfg, sizeof mfg));
   adv->setScanResponse(true);
+  adv->setName(g_name);
   adv->start();
+  Serial.printf("# %s, serial %s, firmware %s\n", g_name.c_str(), g_serial,
+                SLIDEPOD_FW);
 }
 
 // 8-byte LE payload: raw_mm(u16) + filt_mm(u16) + position(u16, 0–10000)
@@ -317,6 +693,7 @@ static void ble_init() {
 static void ble_notify(uint16_t raw, uint16_t filt, uint16_t pos10k,
                        uint16_t pitch10) {
   if (!posChr || !posChr->getSubscribedCount()) return;
+  if (g_otaActive) return;  // the link is busy with the update
   uint8_t buf[8];
   buf[0] = raw;       buf[1] = raw >> 8;
   buf[2] = filt;      buf[3] = filt >> 8;
@@ -328,6 +705,10 @@ static void ble_notify(uint16_t raw, uint16_t filt, uint16_t pos10k,
 #else
 static void ble_init() {}
 static void ble_keep_fast() {}
+static bool ota_busy() { return false; }
+static bool ble_connected() { return false; }
+static void ota_poll() {}
+static void ota_confirm() {}
 static void ble_notify(uint16_t, uint16_t, uint16_t, uint16_t) {}
 #endif
 
@@ -352,6 +733,164 @@ static void setRgb(bool r, bool g, bool b) {
   setRgb8(r ? 255 : 0, g ? 255 : 0, b ? 255 : 0);
 }
 
+// ── Battery ─────────────────────────────────────────────────────────────
+// 1S LiPo, read through a 1M/1M divider every 2 s and smoothed. Off USB the
+// level comes from the resting-voltage curve. On USB it's an estimate: the
+// charger's STAT pin isn't wired to us, and charging lifts the voltage.
+//  - constant current (~300 mA, below 4.18 V): the cell reads about
+//    CHARGE_LIFT_MV high, so take that off before the curve.
+//  - constant voltage (held at 4.2 V while the current tapers): the voltage
+//    says nothing more, so ramp from there to 100 % over CV_MINUTES, then
+//    call it full.
+static constexpr uint8_t BATTERY_UNKNOWN = 0xFF;
+static uint8_t g_batteryPct = BATTERY_UNKNOWN;
+static uint16_t g_batteryMv = 0;
+static bool g_usbPower = false;
+static bool g_charged = false;  // on USB, and (by the estimate) full
+static constexpr float CHARGE_LIFT_MV = 120;
+static constexpr float CV_ENTRY_MV = 4180;
+static constexpr float CV_MINUTES = 40;
+
+// Percent for a resting cell voltage (mV), from a typical LiPo curve.
+static uint8_t lipo_percent(float mv) {
+  static const float curve[][2] = {
+    {3300, 0}, {3500, 5}, {3600, 10}, {3700, 25}, {3750, 35}, {3800, 45},
+    {3850, 55}, {3900, 63}, {4000, 78}, {4100, 90}, {4200, 100},
+  };
+  constexpr int n = sizeof curve / sizeof curve[0];
+  if (mv <= curve[0][0]) return 0;
+  if (mv >= curve[n - 1][0]) return 100;
+  for (int i = 1; i < n; i++) {
+    if (mv <= curve[i][0]) {
+      const float t = (mv - curve[i - 1][0]) / (curve[i][0] - curve[i - 1][0]);
+      return (uint8_t)(curve[i - 1][1] + t * (curve[i][1] - curve[i - 1][1]) + 0.5f);
+    }
+  }
+  return 100;
+}
+
+#if !defined(WOKWI_SIM)
+// Returns true when the reading changed enough to tell the app.
+static bool battery_update() {
+  static uint32_t last = 0;
+  static float smooth = 0;
+  if (last && millis() - last < 2000) return false;
+  last = millis();
+  uint32_t sum = 0;
+  for (int i = 0; i < 16; i++) sum += analogReadMilliVolts(PIN_VBAT_SENSE);
+  const float mv = 2.0f * sum / 16;  // undo the 1M/1M divider
+  smooth = smooth == 0 ? mv : smooth + 0.2f * (mv - smooth);
+  const bool usb = analogReadMilliVolts(PIN_VBUS_SENSE) > 1500;  // 2.5 V on USB
+  static uint32_t cvSince = 0;  // when charging reached constant voltage
+  static uint8_t cvFrom = 0;    // the estimate then
+  uint8_t pct;
+  bool charged = false;
+  if (smooth < 2500) {
+    // No cell (or a dead one behind its protection).
+    pct = BATTERY_UNKNOWN;
+    cvSince = 0;
+  } else if (!usb) {
+    pct = lipo_percent(smooth);
+    cvSince = 0;
+  } else if (smooth < CV_ENTRY_MV) {
+    pct = lipo_percent(smooth - CHARGE_LIFT_MV);
+    cvSince = 0;
+  } else {
+    if (!cvSince) {
+      cvSince = millis() | 1;
+      cvFrom = lipo_percent(CV_ENTRY_MV - CHARGE_LIFT_MV);
+    }
+    const float mins = (millis() - cvSince) / 60000.0f;
+    pct = (uint8_t)min(100.0f, cvFrom + (100 - cvFrom) * mins / CV_MINUTES + 0.5f);
+    charged = mins >= CV_MINUTES;
+  }
+  // The estimate only rises while charging (the voltage jitters).
+  if (usb && g_usbPower && pct != BATTERY_UNKNOWN && g_batteryPct != BATTERY_UNKNOWN &&
+      pct < g_batteryPct)
+    pct = g_batteryPct;
+  const bool changed =
+      pct != g_batteryPct || usb != g_usbPower || charged != g_charged;
+  g_charged = charged;
+  g_batteryPct = pct;
+  g_batteryMv = (uint16_t)smooth;
+  g_usbPower = usb;
+  return changed;
+}
+#else
+static bool battery_update() { return false; }
+#endif
+
+#if !defined(WOKWI_SIM) && !defined(SLIDEPOD_NO_BLE)
+// 4 bytes: percent (0–100, 0xFF = unknown; on USB, an estimate), flags
+// (bit 0: on USB power, bit 1: charged), battery mV (u16 LE).
+static void ble_power(bool notify) {
+  if (!powerChr) return;
+  const uint8_t v[4] = {g_batteryPct,
+                        (uint8_t)((g_usbPower ? 1 : 0) | (g_charged ? 2 : 0)),
+                        (uint8_t)g_batteryMv, (uint8_t)(g_batteryMv >> 8)};
+  powerChr->setValue(v, sizeof v);
+  if (notify && powerChr->getSubscribedCount()) powerChr->notify();
+}
+#else
+static void ble_power(bool) {}
+#endif
+
+// ── Auto-off ─────────────────────────────────────────────────────────────
+// A pod left on (a student forgetting the switch in the case) would run its
+// battery flat in about 6 h. After AUTO_OFF_MS on battery with the slide
+// still, no app connected and no update coming in, it turns itself off:
+// deep sleep with no wake source (a few hundred µA for the whole board).
+// The switch is the way back on. Rev 0.3 has no switch, so there the side
+// button wakes it instead (a deep-sleep wake restarts from setup()).
+#if !defined(WOKWI_SIM) && SLIDEPOD_REV >= 3
+  #define AUTO_OFF_HOW_ON "press the button"
+#else
+  #define AUTO_OFF_HOW_ON "switch off and on"
+#endif
+#ifndef SLIDEPOD_AUTO_OFF_MIN
+#define SLIDEPOD_AUTO_OFF_MIN 10
+#endif
+static constexpr uint32_t AUTO_OFF_MS = SLIDEPOD_AUTO_OFF_MIN * 60UL * 1000UL;
+static constexpr int AUTO_OFF_MOVE_MM = 15;   // smaller changes are noise
+
+static uint32_t g_lastActivityMs = 0;
+static int g_activityMm = -1;   // the reading at the last movement
+
+static void auto_off() {
+  Serial.printf("# auto-off: idle %d min on battery; " AUTO_OFF_HOW_ON " to start\n",
+                SLIDEPOD_AUTO_OFF_MIN);
+  tof_stop();
+  // Three blue blinks, so it's clear the pod turned itself off.
+  for (int i = 0; i < 3; i++) {
+    setRgb(false, false, true);
+    delay(150);
+    setRgb(false, false, false);
+    delay(150);
+  }
+  // High-Z the LED pins so nothing sinks current through the LEDs asleep.
+  pinMode(PIN_LED_R, INPUT);
+  pinMode(PIN_LED_G, INPUT);
+  pinMode(PIN_LED_B, INPUT);
+  Serial.flush();
+  esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
+#if !defined(WOKWI_SIM) && SLIDEPOD_REV >= 3
+  // SW1 pulls IO14 to GND against its 100k board pull-up: wake on low.
+  esp_sleep_enable_ext0_wakeup((gpio_num_t)PIN_BUTTON, 0);
+#endif
+  esp_deep_sleep_start();   // doesn't return: a power cycle (rev 0.3: the button) wakes it
+}
+
+// Once per loop, with the reading (-1 when there was no valid one).
+static void auto_off_tick(int mm) {
+  const uint32_t now = millis();
+  const bool moved = mm >= 0 &&
+      (g_activityMm < 0 || abs(mm - g_activityMm) > AUTO_OFF_MOVE_MM);
+  if (moved) g_activityMm = mm;
+  // On USB the battery isn't used: stay on, ready for the app.
+  if (moved || ble_connected() || ota_busy() || g_usbPower) g_lastActivityMs = now;
+  if (now - g_lastActivityMs > AUTO_OFF_MS) auto_off();
+}
+
 void setup() {
   Serial.begin(115200);
 #if ARDUINO_USB_CDC_ON_BOOT && ARDUINO_USB_MODE
@@ -370,6 +909,7 @@ void setup() {
   setRgb(true, false, false);   // red = booting
 
   Serial.println("# SlidePod booting...");
+  Serial.printf("# reset reason %d\n", (int)esp_reset_reason());
 
 #ifndef WOKWI_SIM
   Wire.begin(PIN_SDA, PIN_SCL);
@@ -395,13 +935,27 @@ void setup() {
 
   piezo_init();
   ble_init();
+#ifdef SLIDEPOD_CRASH_TEST
+  // Tests rollback: a firmware that dies once BLE is up.
+  delay(2000);
+  abort();
+#endif
+  battery_update();
+  ble_power(false);
+  Serial.printf("# battery %u mV, %u%%, usb=%d\n", g_batteryMv, g_batteryPct, g_usbPower);
 
   setRgb(false, true, false);   // green = ready
+  g_lastActivityMs = millis();
   Serial.printf("# SlidePod ready (ToF %s)\n", TOF_NAME);
   Serial.println("# dist_raw_mm,position,pitch_hz,piezo_rms");
 }
 
 void loop() {
+#if defined(SLIDEPOD_TOF_SWEEP) && !defined(WOKWI_SIM)
+  ble_keep_fast();
+  tof_sweep();
+  return;
+#endif
 #ifdef WOKWI_SIM
   // BOOT button toggles between sweep and hold-at-closed.
   static bool prev_btn = LOW;
@@ -414,6 +968,12 @@ void loop() {
 #endif
 
   ble_keep_fast();
+  ota_poll();
+  ota_confirm();
+  if (battery_update()) {
+    ble_power(true);
+    Serial.printf("# battery %u mV, %u%%, usb=%d\n", g_batteryMv, g_batteryPct, g_usbPower);
+  }
 
   uint16_t raw = tof_read();
   if (!tof_ok()) {
@@ -425,16 +985,21 @@ void loop() {
                (uint16_t)(g_pitchHz * 10.0f + 0.5f));
     Serial.printf("# no reading status=%u mode=%s\n", tof_status_code(),
                   tof_mode_name());
+    auto_off_tick(-1);
     return;
   }
+  auto_off_tick(raw);
 
   float pos  = constrain(
     ((float)raw - DIST_CLOSED) / (DIST_OPEN - DIST_CLOSED),
     0.0f, 1.0f);
 
-  // LED: the app's colour if it set one (Easy mode), otherwise green at
-  // rest and blue when the slide is out.
-  if (g_ledFromApp)
+  // LED: purple, blinking, while an update comes in; else the app's colour
+  // if it set one (Easy mode), otherwise green at rest and blue when the
+  // slide is out.
+  if (ota_busy())
+    setRgb8((millis() / 250) % 2 ? 120 : 0, 0, (millis() / 250) % 2 ? 255 : 0);
+  else if (g_ledFromApp)
     setRgb8(g_ledR, g_ledG, g_ledB);
   else if (pos > 0.03f)
     setRgb(false, false, true);
