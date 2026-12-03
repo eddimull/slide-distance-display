@@ -391,8 +391,9 @@ class FlashCardRound {
   /// in one); playing levels: the pitch over the hold so far.
   int? _enteredAt, _enteredPos;
 
-  /// When the sensor last had a reading.
+  /// When the sensor last had a reading, and what it was.
   int? _seenAt;
+  double? _lastSemis;
 
   /// A gap in the readings this short doesn't break a hold: far out (6th,
   /// 7th) the sensor misses about half its readings. Not a scoring rule.
@@ -482,6 +483,7 @@ class FlashCardRound {
     if (semis != null) {
       _at = (1 + semis.round()).clamp(1, 7);
       _seenAt = now;
+      _lastSemis = semis;
     }
     switch (phase) {
       case FlashPhase.idle:
@@ -521,6 +523,20 @@ class FlashCardRound {
           // The right note, sounding, or it isn't there yet.
           if (cents == null || cents.abs() > rules.pitchGateCents!) zone = null;
         }
+        // In tune on a note the horn only gives in one place (C2: T6 on a
+        // tenor with F): the slide is there, whatever the sensor says far
+        // out, where it jumps about or reads nothing.
+        var pinned = false;
+        if (zone == null &&
+            rules.needsPitch &&
+            cents != null &&
+            cents.abs() <= rules.pitchGateCents!) {
+          final s = horn.placeByPitch(card!.midi!, near: _lastSemis);
+          if (s != null && card!.positions.contains(s.code)) {
+            zone = s.code;
+            pinned = true;
+          }
+        }
         if (zone != null) {
           hint = null;
         } else if (semis != null &&
@@ -538,8 +554,10 @@ class FlashCardRound {
                 '(needs ${rules.holdMs}ms)');
           }
           if (cents != null) _holdCents.add(cents);
-          // A gap can carry a hold, but it finishes on a real reading.
-          if (now - _enteredAt! >= rules.holdMs && semis != null) {
+          // A gap can carry a hold, but it finishes on a real reading (or
+          // the pitch alone placing it).
+          if (now - _enteredAt! >= rules.holdMs && (semis != null || pinned)) {
+            if (pinned) _at = Spot(zone).nearest;
             _log(now, 'HIT $zone: held ${now - _enteredAt!}ms, '
                 'arrived at ${_enteredAt! - _shownAt}ms');
             _finish(now, _enteredAt! - _shownAt, zone);

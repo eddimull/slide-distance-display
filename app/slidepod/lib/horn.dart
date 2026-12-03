@@ -181,6 +181,33 @@ enum Horn {
             Spot.of(t, k),
       ];
 
+  /// Where [midi] has to be played with a valve, from the pitch alone: the
+  /// only spot that gives it on the 2nd–4th partials, or the one nearest
+  /// [near] (the slide's last reading) when every other is at least
+  /// [apart] semitones further; null when the pitch can't say, or it's an
+  /// open position (the open horn goes by the sensor, which reads well
+  /// there). Low partials only: a note
+  /// can't be lipped a semitone there, so in tune means the slide is there
+  /// (C2 with an F trigger is T6, whatever a jumpy reading far out says).
+  Spot? placeByPitch(int midi, {double? near, double apart = 2}) {
+    final c = [
+      for (final s in spots)
+        for (var n = 2; n <= 4; n++)
+          if (midiAtSpot(n, s) == midi) s,
+    ];
+    Spot? pick() {
+      if (c.isEmpty) return null;
+      if (c.length == 1) return c.single;
+      if (near == null) return null;
+      c.sort((a, b) => (a.semis - near).abs().compareTo((b.semis - near).abs()));
+      final gap = (c[1].semis - near).abs() - (c[0].semis - near).abs();
+      return gap >= apart ? c[0] : null;
+    }
+
+    final s = pick();
+    return s == null || s.tubing == Tubing.open ? null : s;
+  }
+
   /// How much nearer (semitones) a valve's match must be than the open
   /// horn's to be taken: where both give the note at the same slide (F3
   /// in 1st, open or with the F trigger) the player is most likely open.

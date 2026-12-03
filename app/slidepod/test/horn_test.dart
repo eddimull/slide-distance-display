@@ -220,4 +220,28 @@ void main() {
     }
     expect(plain.hint, isNull);
   });
+
+  test('C2 in tune with the trigger counts at T6, however the sensor jumps', () {
+    const rules = FlashCardRules(pitchGateCents: 25, tolerance: 0.6);
+    final deck = NoteDeck(
+        horn: Horn.bass, tubings: const [Tubing.f], lowMidi: 36, highMidi: 36,
+        maxPartial: 2);
+    final r = FlashCardRound(rules: rules, deck: deck, horn: Horn.tenorF)..start(0);
+    final rng = math.Random(3);
+    for (var t = 0; t <= 4000 && r.results.isEmpty; t += 20) {
+      // Far out: no reading half the time, the rest anywhere from 4.5 to 7.
+      final semis = t <= 3000 ? 3.0 : (rng.nextBool() ? null : 4.5 + rng.nextDouble() * 2.5);
+      r.update(t, semis, freq: t <= 3000 ? null : hz(36));
+    }
+    final hit = r.results.first;
+    expect(hit.position, 16);
+    expect(hit.ms, lessThan(200));
+    expect(Horn.tenorF.placeByPitch(36), const Spot(16));
+    // On a bass C2 is T6 or both valves in 3rd: the reading picks.
+    expect(Horn.bass.placeByPitch(36), isNull);
+    expect(Horn.bass.placeByPitch(36, near: 6.8), const Spot(16));
+    // Live too.
+    final live = LivePosition(horn: Horn.tenorF)..update(4.6, freq: hz(36));
+    expect(live.spot, const Spot(16));
+  });
 }

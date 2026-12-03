@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'horn.dart';
 import 'trombone_chart.dart';
 
@@ -28,6 +30,9 @@ class LivePosition {
   /// horn's (they tie where both give the note at the same slide).
   static const double openBiasCents = 15;
 
+  /// How close to a note the pitch has to be for it to place the slide.
+  static const double pinnedCents = 35;
+
   int? _held;
   Spot? _valve;
 
@@ -47,6 +52,17 @@ class LivePosition {
     }
     _valve = null;
     if (freq != null && freq > 30) {
+      // A note only one place gives, in tune: it's there (far out the
+      // reading jumps, and C2 with the trigger is T6 whatever it says).
+      final midi = (69 + 12 * math.log(freq / 440) / math.ln2).round();
+      final cents = 1200 * math.log(freq / TromboneChart.frequency(midi)) / math.ln2;
+      if (cents.abs() <= pinnedCents) {
+        if (horn.placeByPitch(midi, near: semis) case final s?) {
+          _valve = s;
+          _held = s.nearest;
+          return _held!;
+        }
+      }
       Spot? best;
       double? bestScore;
       for (final s in horn.spots) {
