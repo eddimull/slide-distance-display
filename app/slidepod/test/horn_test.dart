@@ -1,10 +1,12 @@
 import 'dart:math' as math;
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slidepod/flash_card_game.dart';
 import 'package:slidepod/flash_card_screen.dart';
 import 'package:slidepod/learn_screen.dart';
 import 'package:slidepod/live_position.dart';
+import 'package:slidepod/live_view.dart';
 import 'package:slidepod/slide_calibration.dart';
 import 'package:slidepod/trombone_chart.dart';
 
@@ -149,5 +151,20 @@ void main() {
       expect(hit.from, 1);
       expect(hit.distance, 1);
     });
+  });
+
+  testWidgets('Live: the trigger row lights what the note says is down',
+      (tester) async {
+    Future<void> show(Horn horn, Tubing? down) => tester.pumpWidget(MaterialApp(
+        home: Scaffold(body: TriggerRow(horn: horn, down: down))));
+    await show(Horn.tenorF, Tubing.f);
+    expect(find.text('F'), findsOneWidget);
+    expect(find.text('down'), findsOneWidget);
+    await show(Horn.tenorF, null);
+    expect(find.text('up'), findsOneWidget);
+    // A bass shows both valves; both down lights both.
+    await show(Horn.bass, Tubing.both);
+    expect(find.text('G♭'), findsOneWidget);
+    expect(find.bySemanticsLabel('both valves down'), findsOneWidget);
   });
 }
