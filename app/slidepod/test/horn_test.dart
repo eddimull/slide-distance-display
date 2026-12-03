@@ -284,31 +284,26 @@ void main() {
       }
     }
 
-    test('E3: open 2nd and T2 are told apart by the slide', () {
-      final deck = NoteDeck(
-          horn: Horn.bass, tubings: const [Tubing.f], lowMidi: 52, highMidi: 52,
-          maxPartial: 4);
-      expect(deck.cards.single.positions, {12});
-      final open = round(deck, Horn.tenorF);
-      hold(open, 1.0, 52);
-      expect(open.results, isEmpty);
-      expect(open.hint, TriggerHint.useTrigger);
-      final t2 = round(deck, Horn.tenorF);
-      hold(t2, 1.4, 52);
-      expect(t2.results.single.position, 12);
-
-      // Play the Note on a tenor with F: E3 at T2 isn't open 2nd.
+    test('above C3 the trigger isn\'t looked for: E3 is open 2nd', () {
+      // Not dealt on the trigger.
+      expect(NoteDeck(horn: Horn.bass, tubings: const [Tubing.f], lowMidi: 49,
+              highMidi: 53, maxPartial: 4).cards, isEmpty);
+      // Play the Note on a tenor with F: E3 a little long of 2nd is still
+      // 2nd, with no warning.
       final plain = NoteDeck(lowMidi: 52, highMidi: 52);
-      final wrong = round(plain, Horn.tenorF);
-      hold(wrong, 1.4, 52);
-      expect(wrong.results, isEmpty);
-      expect(wrong.hint, TriggerHint.noTrigger);
-
-      // Live too.
+      final r = round(plain, Horn.tenorF);
+      hold(r, 1.4, 52);
+      expect(r.results.single.position, 2);
+      expect(r.hint, isNull);
+      // Live: open 2nd, not T2.
       expect((LivePosition(horn: Horn.tenorF)..update(1.4, freq: hz(52))).spot,
-          const Spot(12));
-      expect((LivePosition(horn: Horn.tenorF)..update(1.0, freq: hz(52))).spot,
           const Spot(2));
+      // Resolving the pitch: open only.
+      final e3 = 440.0 * math.pow(2, (52 - 69) / 12);
+      expect(Horn.tenorF.resolve(e3, 1.32)?.tubing, Tubing.open);
+      // C3 still is: T1 for a C3 played with the slide in.
+      final c3 = 440.0 * math.pow(2, (48 - 69) / 12);
+      expect(Horn.tenorF.resolve(c3, 0)?.tubing, Tubing.f);
     });
 
     test('F3 in T1 and G2 in TT3 aren\'t dealt: they look like open', () {
@@ -337,8 +332,8 @@ void main() {
     });
 
     test('resolve: a match out of reach doesn\'t hide one in reach', () {
-      final f3 = 440.0 * math.pow(2, (53 - 69) / 12);
-      final h = Horn.tenorF.resolve(f3, -0.99);
+      final c3 = 440.0 * math.pow(2, (48 - 69) / 12);
+      final h = Horn.tenorF.resolve(c3, -0.95);
       expect(h?.tubing, Tubing.f);
     });
 

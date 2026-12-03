@@ -341,12 +341,12 @@ NoteDeck _triggerFirstTwo() => NoteDeck(
 NoteDeck _triggerLow() => NoteDeck(
     horn: Horn.bass, tubings: const [Tubing.f], lowMidi: 36, highMidi: 41,
     maxPartial: 2);
-// Up to D3 (T4): E♭3–F3 in T3–T1 are hardly ever played with the trigger.
+// Up to C3 (Horn.triggerTop): above it the trigger is hardly ever used.
 NoteDeck _triggerAllF() => NoteDeck(
-    horn: Horn.bass, tubings: const [Tubing.f], lowMidi: 36, highMidi: 50,
+    horn: Horn.bass, tubings: const [Tubing.f], lowMidi: 36, highMidi: 48,
     maxPartial: 4);
 NoteDeck _triggerGb() => NoteDeck(
-    horn: Horn.bass, tubings: const [Tubing.gb], lowMidi: 37, highMidi: 49,
+    horn: Horn.bass, tubings: const [Tubing.gb], lowMidi: 37, highMidi: 48,
     maxPartial: 3);
 NoteDeck _triggerBoth() => NoteDeck(
     horn: Horn.bass, tubings: const [Tubing.both], lowMidi: 34, highMidi: 45,
@@ -360,11 +360,11 @@ final triggerZoneLevels = [
     ('_low', 'Low register', 'C2–F2: the notes only the trigger has',
         'C2 to F2', 'Play it with the F trigger: T1 to T6.',
         _triggerLow, [Tubing.f]),
-    ('_f', 'Whole F side', 'C2–D3 with the F trigger',
-        'C2 to D3', 'Play it with the F trigger, in its T position.',
+    ('_f', 'Whole F side', 'C2–C3 with the F trigger',
+        'C2 to C3', 'Play it with the F trigger, in its T position.',
         _triggerAllF, [Tubing.f]),
-    ('_gb', 'G♭ valve', 'D♭2–D♭3 on the G♭ valve alone · bass',
-        'D♭2 to D♭3', 'Play it with the G♭ valve alone.',
+    ('_gb', 'G♭ valve', 'D♭2–C3 on the G♭ valve alone · bass',
+        'D♭2 to C3', 'Play it with the G♭ valve alone.',
         _triggerGb, [Tubing.gb]),
     ('_both', 'Both valves', 'B♭1–A2 with both valves down · bass',
         'B♭1 to A2', 'Play it with both valves down.',

@@ -194,6 +194,11 @@ enum Horn {
     return false;
   }
 
+  /// The highest note (MIDI) looked for on a valve: C3. Above it the
+  /// trigger is hardly ever used, so a note there is always the open
+  /// horn's: no valve positions, no trigger warnings.
+  static const int triggerTop = 48;
+
   /// Slides closer than this (semitones) are one place to the sensor.
   static const double sameSlide = 0.25;
 
@@ -217,6 +222,7 @@ enum Horn {
     Spot? best;
     var bestD = double.infinity;
     for (final s in spots) {
+      if (s.tubing != Tubing.open && midi > triggerTop) continue;
       if (!s.contains(semis, tolerance) || !plays(s, midi)) continue;
       final d = s.distanceTo(semis) + (s.tubing == Tubing.open ? 0 : openBias);
       if (d < bestD) {
@@ -240,6 +246,7 @@ enum Horn {
   /// (C2 with an F trigger is T6, whatever a jumpy reading far out says).
   Spot? placeByPitch(int midi,
       {double? near, double apart = 1, double? fresh, double freshTolerance = 0.6}) {
+    if (midi > triggerTop) return null;
     final c = [
       for (final s in spots)
         for (var n = 2; n <= 4; n++)
@@ -279,7 +286,9 @@ enum Horn {
       bool openOnly = false}) {
     PitchHit? best;
     var bestDist = double.infinity;
-    for (final t in openOnly ? const [Tubing.open] : tubings) {
+    final midi = (69 + 12 * math.log(freq / 440) / math.ln2).round();
+    final valves = !openOnly && midi <= triggerTop;
+    for (final t in valves ? tubings : const [Tubing.open]) {
       final open = t == Tubing.open;
       final end = open ? 6.0 : t.slideSemis(t.positions);
       for (var n = minPartial; n <= maxPartial; n++) {

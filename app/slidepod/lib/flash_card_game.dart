@@ -223,6 +223,7 @@ class NoteDeck extends FlashDeck {
             if (horn.midiAt(n, 1, t) - midi case final d
                 when d >= 0 &&
                     d <= (t == Tubing.open ? 6 : math.min(t.positions, maxValvePosition) - 1) &&
+                    (t == Tubing.open || midi <= Horn.triggerTop) &&
                     horn.tellable(Spot.of(t, d + 1), midi))
               Spot.of(t, d + 1).code,
       };

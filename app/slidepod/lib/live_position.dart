@@ -75,6 +75,7 @@ class LivePosition {
         if (!s.contains(semis, tolerance)) continue;
         final (note, c) = TromboneChart.closestAtSpot(s, freq, horn: horn);
         if (note.partial < 2 || c.abs() >= 100) continue;
+        if (s.tubing != Tubing.open && note.midi > Horn.triggerTop) continue;
         final score = c.abs() + (s.tubing == Tubing.open ? 0 : openBiasCents);
         if (bestScore == null || score < bestScore) {
           best = s;
