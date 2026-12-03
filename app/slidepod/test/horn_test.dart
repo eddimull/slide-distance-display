@@ -244,4 +244,33 @@ void main() {
     final live = LivePosition(horn: Horn.tenorF)..update(4.6, freq: hz(36));
     expect(live.spot, const Spot(16));
   });
+
+  test('G2 in T6 counts with a jumpy sensor, and open 4th still warns', () {
+    const rules = FlashCardRules(pitchGateCents: 25, tolerance: 0.6);
+    final deck = NoteDeck(
+        horn: Horn.bass, tubings: const [Tubing.f], lowMidi: 43, highMidi: 43,
+        maxPartial: 3);
+    FlashCardRound play(double? Function(math.Random) reading) {
+      final r = FlashCardRound(rules: rules, deck: deck, horn: Horn.tenorF)..start(0);
+      final rng = math.Random(5);
+      for (var t = 0; t <= 4500 && r.results.isEmpty; t += 20) {
+        r.update(t, t <= 3000 ? 1.0 : reading(rng), freq: t <= 3000 ? null : hz(43));
+      }
+      return r;
+    }
+
+    // Far out: nothing half the time, else anywhere from 4.3 to 7.
+    final far = play((rng) => rng.nextBool() ? null : 4.3 + rng.nextDouble() * 2.7);
+    expect(far.results.single.position, 16);
+    // Open 4th, read steadily: not a hit, and told to use the trigger.
+    final open = play((rng) => 3.0 + (rng.nextDouble() - 0.5) * 0.2);
+    expect(open.results, isEmpty);
+    expect(open.hint, TriggerHint.useTrigger);
+    // Live: T6 while far, 4th when it reads 4th.
+    final live = LivePosition(horn: Horn.tenorF);
+    live.update(6.0, freq: hz(43), blind: true);
+    expect(live.spot, const Spot(16));
+    final live4 = LivePosition(horn: Horn.tenorF)..update(3.0, freq: hz(43));
+    expect(live4.spot, const Spot(4));
+  });
 }

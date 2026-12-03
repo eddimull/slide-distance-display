@@ -189,7 +189,7 @@ enum Horn {
   /// there). Low partials only: a note
   /// can't be lipped a semitone there, so in tune means the slide is there
   /// (C2 with an F trigger is T6, whatever a jumpy reading far out says).
-  Spot? placeByPitch(int midi, {double? near, double apart = 2}) {
+  Spot? placeByPitch(int midi, {double? near, double apart = 1}) {
     final c = [
       for (final s in spots)
         for (var n = 2; n <= 4; n++)
@@ -248,4 +248,30 @@ enum Horn {
     }
     return bestRaw <= maxDistance ? best : null;
   }
+}
+
+/// Where the slide has been lately, for placing a note by its pitch
+/// ([Horn.placeByPitch]): the furthest out it's read in the last moment.
+/// Far out the sensor reads short or nothing, never long, so the furthest
+/// recent reading is the best guess, and no reading at all means it's far
+/// out (it only goes blind past about 6th). Coming back in, it follows at
+/// [decayPerSec].
+class FarReading {
+  static const double decayPerSec = 3.0;
+
+  /// Taken as the slide's place while the sensor reads nothing.
+  static const double blindSemis = 6.0;
+
+  double? _semis;
+
+  double? get semis => _semis;
+
+  /// Feeds a reading ([semis] null: none) [dtSec] after the last.
+  double update(double? semis, double dtSec) {
+    final prev = _semis == null ? null : _semis! - decayPerSec * dtSec;
+    final now = semis ?? blindSemis;
+    return _semis = prev == null || now > prev ? now : prev;
+  }
+
+  void reset() => _semis = null;
 }

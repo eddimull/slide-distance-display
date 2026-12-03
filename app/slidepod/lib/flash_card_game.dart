@@ -393,7 +393,10 @@ class FlashCardRound {
 
   /// When the sensor last had a reading, and what it was.
   int? _seenAt;
-  double? _lastSemis;
+
+  /// Where the slide's been lately, for placing a note by its pitch.
+  final _far = FarReading();
+  int? _lastUpdate;
 
   /// A gap in the readings this short doesn't break a hold: far out (6th,
   /// 7th) the sensor misses about half its readings. Not a scoring rule.
@@ -480,10 +483,11 @@ class FlashCardRound {
   ///
   /// [mm] is the raw sensor reading behind [semis], for the log only.
   void update(int now, double? semis, {double? freq, double? mm}) {
+    _far.update(semis, _lastUpdate == null ? 0 : (now - _lastUpdate!) / 1000);
+    _lastUpdate = now;
     if (semis != null) {
       _at = (1 + semis.round()).clamp(1, 7);
       _seenAt = now;
-      _lastSemis = semis;
     }
     switch (phase) {
       case FlashPhase.idle:
@@ -531,7 +535,7 @@ class FlashCardRound {
             rules.needsPitch &&
             cents != null &&
             cents.abs() <= rules.pitchGateCents!) {
-          final s = horn.placeByPitch(card!.midi!, near: _lastSemis);
+          final s = horn.placeByPitch(card!.midi!, near: _far.semis);
           if (s != null && card!.positions.contains(s.code)) {
             zone = s.code;
             pinned = true;

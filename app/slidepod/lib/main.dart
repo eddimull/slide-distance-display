@@ -402,7 +402,10 @@ class _HomePageState extends State<HomePage> {
       hasPiezo: raw?.hasPiezo ?? _data.hasPiezo,
     );
     _livePos.horn = _cal.horn;
-    _slide = _livePos.update(d.position * 6, freq: freq);
+    _slide = _livePos.update(d.position * 6,
+        freq: freq,
+        blind: filt == null,
+        dtSec: now.difference(_prevTime).inMicroseconds / 1e6);
     _syncLed(_slide);
     final dt = now.difference(_prevTime).inMicroseconds / 1e6;
     if (dt > 0.001) {

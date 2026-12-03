@@ -45,7 +45,11 @@ class LivePosition {
 
   /// [semis] is the slide's extension (0 = 1st, 6 = 7th); [freq] the pitch
   /// heard (null or ≤ 30 Hz = silence).
-  int update(double semis, {double? freq}) {
+  ///
+  /// [blind]: the sensor had no reading ([semis] is from the pitch), which
+  /// happens far out. [dtSec]: time since the last update.
+  int update(double semis, {double? freq, bool blind = false, double dtSec = 0.02}) {
+    final far = _far.update(blind ? null : semis, dtSec);
     final held = _held;
     if (held == null || (semis - (held - 1)).abs() > tolerance) {
       _held = (1 + semis.round()).clamp(1, 7);
@@ -57,7 +61,7 @@ class LivePosition {
       final midi = (69 + 12 * math.log(freq / 440) / math.ln2).round();
       final cents = 1200 * math.log(freq / TromboneChart.frequency(midi)) / math.ln2;
       if (cents.abs() <= pinnedCents) {
-        if (horn.placeByPitch(midi, near: semis) case final s?) {
+        if (horn.placeByPitch(midi, near: far) case final s?) {
           _valve = s;
           _held = s.nearest;
           return _held!;
@@ -87,7 +91,10 @@ class LivePosition {
     return _held!;
   }
 
+  final _far = FarReading();
+
   void reset() {
+    _far.reset();
     _held = null;
     _valve = null;
   }
