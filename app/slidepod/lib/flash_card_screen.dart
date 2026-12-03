@@ -341,8 +341,9 @@ NoteDeck _triggerFirstTwo() => NoteDeck(
 NoteDeck _triggerLow() => NoteDeck(
     horn: Horn.bass, tubings: const [Tubing.f], lowMidi: 36, highMidi: 41,
     maxPartial: 2);
+// Up to D3 (T4): E♭3–F3 in T3–T1 are hardly ever played with the trigger.
 NoteDeck _triggerAllF() => NoteDeck(
-    horn: Horn.bass, tubings: const [Tubing.f], lowMidi: 36, highMidi: 53,
+    horn: Horn.bass, tubings: const [Tubing.f], lowMidi: 36, highMidi: 50,
     maxPartial: 4);
 NoteDeck _triggerGb() => NoteDeck(
     horn: Horn.bass, tubings: const [Tubing.gb], lowMidi: 37, highMidi: 49,
@@ -359,8 +360,8 @@ final triggerZoneLevels = [
     ('_low', 'Low register', 'C2–F2: the notes only the trigger has',
         'C2 to F2', 'Play it with the F trigger: T1 to T6.',
         _triggerLow, [Tubing.f]),
-    ('_f', 'Whole F side', 'C2–F3 with the F trigger',
-        'C2 to F3', 'Play it with the F trigger, in its T position.',
+    ('_f', 'Whole F side', 'C2–D3 with the F trigger',
+        'C2 to D3', 'Play it with the F trigger, in its T position.',
         _triggerAllF, [Tubing.f]),
     ('_gb', 'G♭ valve', 'D♭2–D♭3 on the G♭ valve alone · bass',
         'D♭2 to D♭3', 'Play it with the G♭ valve alone.',
