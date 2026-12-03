@@ -1,10 +1,12 @@
 import 'dart:math' as math;
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slidepod/flash_card_game.dart';
 import 'package:slidepod/flash_card_screen.dart';
 import 'package:slidepod/learn_screen.dart';
 import 'package:slidepod/live_position.dart';
+import 'package:slidepod/live_view.dart';
 import 'package:slidepod/slide_calibration.dart';
 import 'package:slidepod/trombone_chart.dart';
 
@@ -149,5 +151,39 @@ void main() {
       expect(hit.from, 1);
       expect(hit.distance, 1);
     });
+  });
+
+  testWidgets('Live: a trigger position doesn\'t move the layout',
+      (tester) async {
+    // Where the playing card starts, below the position and the rail.
+    Future<double> cardTop(Spot? spot) async {
+      await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+              body: LiveView(
+        connected: true,
+        status: '',
+        onConnect: null,
+        reading: LiveReading(
+            position: 1 / 6, at: 2, spot: spot, horn: Horn.tenorF, freq: hz(47)),
+        detail: false,
+        micActive: true,
+        isMock: false,
+        onMicToggle: () {},
+        onPractice: null,
+        onHidePractice: () {},
+        calibrated: true,
+        upperLearned: 0,
+        onCalibrate: () {},
+        positionHistory: const [],
+        pitchHistory: const [],
+      ))));
+      return tester.getTopLeft(find.text('PLAYING')).dy;
+    }
+
+    final open = await cardTop(null);
+    expect(find.text('2'), findsWidgets);
+    final trigger = await cardTop(const Spot(12));
+    expect(find.text('T2'), findsOneWidget);
+    expect(trigger, open);
   });
 }

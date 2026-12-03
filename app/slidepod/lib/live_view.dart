@@ -220,8 +220,11 @@ class _PositionBlock extends StatelessWidget {
         excludeSemantics: true,
         child: Row(
           children: [
+            // Fixed size: "T4" is scaled down to fit, and the block mustn't
+            // change height when it does.
             SizedBox(
               width: 92,
+              height: 108,
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
