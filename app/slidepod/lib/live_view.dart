@@ -326,11 +326,7 @@ class _PlayingCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Text(
-                          hearing && r.valve != null
-                              ? 'PLAYING · ${r.valve!.label}'
-                              : 'PLAYING',
-                          style: Seventh.label),
+                      const Text('PLAYING', style: Seventh.label),
                       Text(
                         hearing ? prettyNote(note.name) : '–',
                         style: Seventh.screenTitle.copyWith(
@@ -360,10 +356,6 @@ class _PlayingCard extends StatelessWidget {
               ],
             ),
           ),
-          if (r.horn.hasValves) ...[
-            const SizedBox(height: 10),
-            TriggerRow(horn: r.horn, down: hearing ? r.valve?.tubing : null),
-          ],
           const SizedBox(height: 10),
           CentsMeter(cents: hearing ? c : null),
           if (detail) ...[
@@ -730,60 +722,4 @@ class _Card extends StatelessWidget {
             color: Seventh.card, borderRadius: BorderRadius.circular(Seventh.cardRadius)),
         child: child,
       );
-}
-
-/// A horn's valves, lit when the note heard says they're down ("F" alone,
-/// or "F" and "G♭" for both on a bass). Told from the pitch, so they only
-/// light while a note sounds.
-class TriggerRow extends StatelessWidget {
-  final Horn horn;
-
-  /// The tubing the note is on; null or open: none down.
-  final Tubing? down;
-  const TriggerRow({super.key, required this.horn, this.down});
-
-  bool _isDown(Tubing valve) => switch (down) {
-        Tubing.both => valve == Tubing.f || valve == Tubing.gb,
-        final d => d == valve,
-      };
-
-  @override
-  Widget build(BuildContext context) {
-    final valves = [for (final t in horn.valves) if (t != Tubing.both) t];
-    final any = valves.any(_isDown);
-    return Semantics(
-      label: any
-          ? '${down!.name} down'
-          : 'Trigger up',
-      excludeSemantics: true,
-      child: Row(
-        children: [
-          const Text('TRIGGER', style: Seventh.label),
-          const SizedBox(width: 10),
-          for (final v in valves) ...[
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 120),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-              decoration: BoxDecoration(
-                color: _isDown(v) ? Seventh.accent : Colors.transparent,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                    color: _isDown(v) ? Seventh.accent : Seventh.faint),
-              ),
-              child: Text(v.key,
-                  style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: _isDown(v) ? Seventh.ground : Seventh.muted)),
-            ),
-            const SizedBox(width: 8),
-          ],
-          const Spacer(),
-          Text(any ? 'down' : 'up',
-              style: TextStyle(
-                  fontSize: 13, color: any ? Seventh.text : Seventh.muted)),
-        ],
-      ),
-    );
-  }
 }
