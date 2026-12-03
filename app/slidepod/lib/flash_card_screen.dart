@@ -9,6 +9,8 @@ import 'flash_card_game.dart';
 import 'gliss_take.dart';
 import 'high_scores.dart';
 import 'high_scores_screen.dart';
+import 'learn_screen.dart' show levelUpScore;
+import 'rank.dart';
 import 'seventh_api.dart';
 import 'slide_calibration.dart';
 import 'staff_note.dart';
@@ -429,6 +431,14 @@ class FlashCardScreen extends StatefulWidget {
   final math.Random? rng;
   final int Function()? clock;
 
+  /// The game's next level (null: the last, or not in a game), and how to
+  /// play another level from the results (this screen gives way to it).
+  final FlashGameSpec? next;
+  final ValueChanged<FlashGameSpec>? onPlay;
+
+  /// The player's seat as the scores stand now (null: no ranks here).
+  final SeatStanding Function()? standing;
+
   const FlashCardScreen({
     super.key,
     required this.frames,
@@ -441,6 +451,9 @@ class FlashCardScreen extends StatefulWidget {
     this.pod,
     this.rng,
     this.clock,
+    this.next,
+    this.onPlay,
+    this.standing,
   });
 
   @override
@@ -545,6 +558,7 @@ class _FlashCardScreenState extends State<FlashCardScreen>
   bool _seen = false; // any reading yet
   int? _rank; // place on the table after a round
   int? _bestBefore;
+  SeatStanding? _standingBefore, _standingAfter;
   bool _submitted = false;
 
   /// The online leaderboards, after a round: where it placed, or why it
@@ -596,6 +610,8 @@ class _FlashCardScreenState extends State<FlashCardScreen>
     _posted = null;
     _postError = null;
     _bestBefore = widget.scores.best(widget.spec.id)?.score;
+    _standingBefore = widget.standing?.call();
+    _standingAfter = null;
     _round.start(_now);
     if (!_ticker.isActive) _ticker.start();
     setState(() {});
@@ -614,7 +630,12 @@ class _FlashCardScreenState extends State<FlashCardScreen>
             '${avg == null ? '' : ' · avg ${seconds(avg)}'}',
       ),
     );
-    if (mounted) setState(() => _rank = rank);
+    if (mounted) {
+      setState(() {
+        _rank = rank;
+        _standingAfter = widget.standing?.call();
+      });
+    }
     await _post();
   }
 
@@ -1232,69 +1253,377 @@ class _FlashCardScreenState extends State<FlashCardScreen>
     ];
   }
 
+  /// This round passed its level for the first time.
+  bool get _passedNow =>
+      _round.score >= levelUpScore && (_bestBefore ?? 0) < levelUpScore;
+
+  /// The level this round opened; null if none.
+  FlashGameSpec? get _unlocked => _passedNow ? widget.next : null;
+
+  /// The seat this round moved the player up to; null if it didn't.
+  Seat? get _seatUp {
+    final b = _standingBefore, a = _standingAfter;
+    return b != null && a != null && a.seat.index > b.seat.index ? a.seat : null;
+  }
+
   Widget _results() {
-    final avg = _round.avgMs;
-    final byPos = _round.avgMsByPosition();
-    final slowest = byPos.isEmpty
-        ? null
-        : byPos.entries.reduce((a, b) => a.value >= b.value ? a : b);
     final newBest = _rank == 1;
     final beat = _bestBefore == null ? null : _round.score - _bestBefore!;
-    const label = TakeStyle.sectionLabel;
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+    final unlocked = _unlocked;
+    final seatUp = _seatUp;
+    final wasPassed = (_bestBefore ?? 0) >= levelUpScore;
+    final Widget pill;
+    if (_passedNow) {
+      pill = _pill(Icons.check, 'Level ${widget.spec.level} passed',
+          Seventh.inTuneBg, Seventh.inTune);
+    } else if (newBest) {
+      pill = _pill(Icons.emoji_events_outlined, 'New high score',
+          Seventh.inTuneBg, Seventh.inTune);
+    } else {
+      pill = Text(_rank != null ? 'Number $_rank on your table' : 'Round over',
+          style: const TextStyle(fontSize: 14, color: TakeStyle.muted));
+    }
+    return Column(
       children: [
-        Center(
-          child: newBest
-              ? Container(
-                  height: 30,
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+            children: [
+              Center(child: pill),
+              const SizedBox(height: 6),
+              Text(thousands(_round.score),
+                  semanticsLabel: '${_round.score}',
+                  textAlign: TextAlign.center,
+                  style: TakeStyle.mono.copyWith(
+                      fontSize: 72,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: -2,
+                      color: TakeStyle.text)),
+              if (newBest && beat != null && beat > 0)
+                Text('$beat more than your last best',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 13, color: TakeStyle.muted)),
+              if (_onlineLine case final line?)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(line,
+                      key: const Key('online'),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                          fontSize: 13,
+                          color: _postError != null ? TakeStyle.warn : TakeStyle.accent)),
+                ),
+              if (!wasPassed && !_passedNow) ...[
+                const SizedBox(height: 18),
+                _toPass(),
+              ],
+              if (seatUp != null) ...[
+                const SizedBox(height: 18),
+                _seatPanel(seatUp),
+              ],
+              if (unlocked != null) ...[
+                SizedBox(height: seatUp == null ? 18 : 12),
+                _unlockPanel(unlocked),
+              ],
+              const SizedBox(height: 18),
+              _analysisMenu(),
+            ],
+          ),
+        ),
+        SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (unlocked == null)
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(60),
+                      backgroundColor: TakeStyle.accent,
+                      foregroundColor: TakeStyle.onAccent,
+                      textStyle:
+                          const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+                    ),
+                    onPressed: _start,
+                    icon: const Icon(Icons.replay),
+                    label: const Text('Play again'),
+                  )
+                else
+                  OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(52),
+                      foregroundColor: TakeStyle.text,
+                      side: const BorderSide(color: TakeStyle.line),
+                    ),
+                    onPressed: _start,
+                    child: Text('Play Level ${widget.spec.level} again'),
+                  ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    TextButton(
+                      style: TextButton.styleFrom(foregroundColor: TakeStyle.body),
+                      onPressed: _openScores,
+                      child: const Text('Scores'),
+                    ),
+                    TextButton(
+                      style: TextButton.styleFrom(foregroundColor: TakeStyle.body),
+                      onPressed: () => Navigator.of(context).maybePop(),
+                      child: const Text('Other levels'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _pill(IconData icon, String text, Color bg, Color fg) => Container(
+        height: 30,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration:
+            BoxDecoration(color: bg, borderRadius: BorderRadius.circular(15)),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 16, color: fg),
+            const SizedBox(width: 6),
+            Text(text,
+                style: TextStyle(
+                    fontSize: 13, fontWeight: FontWeight.w600, color: fg)),
+          ],
+        ),
+      );
+
+  /// How far the best is from passing: a bar to [levelUpScore].
+  Widget _toPass() {
+    final best = math.max(_round.score, _bestBefore ?? 0);
+    final left = levelUpScore - best;
+    final next = widget.next;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(5),
+          child: LinearProgressIndicator(
+            value: (best / levelUpScore).clamp(0.0, 1.0),
+            minHeight: 10,
+            backgroundColor: TakeStyle.chip,
+            color: TakeStyle.accent,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                  next == null
+                      ? '${thousands(left)} to pass Level ${widget.spec.level}'
+                      : '${thousands(left)} to unlock Level ${next.level}',
+                  style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: Seventh.accentSoft)),
+            ),
+            Text(thousands(levelUpScore),
+                style: TakeStyle.mono.copyWith(fontSize: 12, color: TakeStyle.muted)),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _seatPanel(Seat seat) {
+    final st = _standingAfter!;
+    return Container(
+      key: const Key('seat-up'),
+      padding: const EdgeInsets.fromLTRB(18, 20, 18, 18),
+      decoration: BoxDecoration(
+        color: Seventh.closeBg,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: const Color(0xFF5A4A26)),
+      ),
+      child: Column(
+        children: [
+          const Icon(Icons.star_rounded, size: 36, color: Seventh.close),
+          const SizedBox(height: 4),
+          Text('YOU MOVED UP',
+              style: TakeStyle.sectionLabel.copyWith(color: Seventh.close)),
+          Text(seat.label,
+              style: Seventh.screenTitle.copyWith(fontSize: 28, color: TakeStyle.text)),
+          Text('${st.passed} of ${st.total} levels passed',
+              style: const TextStyle(fontSize: 13, color: TakeStyle.body)),
+          const SizedBox(height: 14),
+          SeatLadder(st, color: Seventh.close),
+        ],
+      ),
+    );
+  }
+
+  Widget _unlockPanel(FlashGameSpec next) => Container(
+        key: const Key('unlocked'),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: const Color(0xFF1B2530),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: const Color(0xFF2E4A63)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 48,
+                  height: 48,
                   decoration: BoxDecoration(
-                      color: const Color(0xFF1E3A24),
-                      borderRadius: BorderRadius.circular(15)),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
+                      color: TakeStyle.accent,
+                      borderRadius: BorderRadius.circular(14)),
+                  child: const Icon(Icons.lock_open, color: TakeStyle.onAccent),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(Icons.emoji_events_outlined,
-                          size: 16, color: Color(0xFF8FD694)),
-                      SizedBox(width: 6),
-                      Text('New high score',
-                          style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: Color(0xFF8FD694))),
+                      Text('UNLOCKED',
+                          style: TakeStyle.sectionLabel
+                              .copyWith(color: Seventh.accentSoft)),
+                      Text('Level ${next.level} · ${next.levelName}',
+                          style: Seventh.screenTitle
+                              .copyWith(fontSize: 20, color: TakeStyle.text)),
+                      Text(next.summary,
+                          style: const TextStyle(fontSize: 12, color: TakeStyle.body)),
                     ],
                   ),
-                )
-              : Text(
-                  _rank != null ? 'Number $_rank on your table' : 'Round over',
-                  style: const TextStyle(fontSize: 14, color: TakeStyle.muted)),
+                ),
+              ],
+            ),
+            if (widget.onPlay != null) ...[
+              const SizedBox(height: 14),
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(52),
+                  backgroundColor: TakeStyle.accent,
+                  foregroundColor: TakeStyle.onAccent,
+                  textStyle:
+                      const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                ),
+                onPressed: () => widget.onPlay!(next),
+                iconAlignment: IconAlignment.end,
+                icon: const Icon(Icons.arrow_forward),
+                label: Text('Play Level ${next.level}'),
+              ),
+            ],
+          ],
         ),
-        const SizedBox(height: 6),
-        Text(thousands(_round.score),
-            semanticsLabel: '${_round.score}',
-            textAlign: TextAlign.center,
-            style: TakeStyle.mono.copyWith(
-                fontSize: 72,
-                fontWeight: FontWeight.w600,
-                letterSpacing: -2,
-                color: TakeStyle.text)),
-        if (newBest && beat != null && beat > 0)
-          Text('$beat more than your last best',
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 13, color: TakeStyle.muted)),
-        if (_onlineLine case final line?)
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Text(line,
-                key: const Key('online'),
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                    fontSize: 13,
-                    color: _postError != null ? TakeStyle.warn : TakeStyle.accent)),
+      );
+
+  /// The round's analysis, a row per page.
+  Widget _analysisMenu() {
+    final avg = _round.avgMs;
+    final byPos = _round.avgMsByPosition();
+    final byCard = _round.avgMsByCard();
+    String? slowest;
+    if (widget.spec.notes && byCard.isNotEmpty) {
+      final e = byCard.entries.reduce((a, b) => a.value >= b.value ? a : b);
+      slowest = '${prettyNote(e.key)} · ${seconds(e.value)}';
+    } else if (!widget.spec.notes && byPos.isNotEmpty) {
+      final e = byPos.entries.reduce((a, b) => a.value >= b.value ? a : b);
+      slowest = '${ordinalPos(e.key)} · ${seconds(e.value)}';
+    }
+    final inTune = _round.results.where((c) => c.inTune).length;
+    final rows = <(IconData, String, String, List<Widget> Function())>[
+      (
+        Icons.grid_view_rounded,
+        'Each card',
+        '${_round.hits}/${_round.results.length} found',
+        () => [_cardGrid()],
+      ),
+      if (slowest != null)
+        widget.spec.notes
+            ? (Icons.schedule, 'Slowest notes', slowest, _slowNotes)
+            : (Icons.schedule, 'Time per position', slowest, _positionTimes),
+      (
+        Icons.bolt,
+        widget.spec.needsPitch ? 'In tune and combo' : 'Speed and combo',
+        widget.spec.needsPitch
+            ? '$inTune/${_round.hits} in tune · ×${_r.multiplier(_round.bestCombo)}'
+            : '${avg == null ? '–' : seconds(avg)} · ×${_r.multiplier(_round.bestCombo)}',
+        () => [_statTiles()],
+      ),
+    ];
+    return Container(
+      decoration: BoxDecoration(
+          color: TakeStyle.card, borderRadius: BorderRadius.circular(14)),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          for (final (i, (icon, title, value, page)) in rows.indexed)
+            Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: () => _openAnalysis(title, page),
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 52),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  decoration: BoxDecoration(
+                    border: i == 0
+                        ? null
+                        : const Border(top: BorderSide(color: TakeStyle.line)),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(icon, size: 18, color: TakeStyle.muted),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(title,
+                            style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w500,
+                                color: TakeStyle.text)),
+                      ),
+                      Text(value,
+                          style: TakeStyle.mono
+                              .copyWith(fontSize: 13, color: TakeStyle.muted)),
+                      const SizedBox(width: 4),
+                      const Icon(Icons.chevron_right,
+                          size: 18, color: TakeStyle.muted),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  void _openAnalysis(String title, List<Widget> Function() page) =>
+      Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => Scaffold(
+          backgroundColor: TakeStyle.ground,
+          appBar: AppBar(
+            backgroundColor: TakeStyle.ground,
+            foregroundColor: TakeStyle.text,
+            title: Text(title,
+                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
           ),
-        const SizedBox(height: 16),
-        Row(
+          body: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+            children: page(),
+          ),
+        ),
+      ));
+
+  Widget _statTiles() {
+    final avg = _round.avgMs;
+    return Row(
           children: [
             Expanded(
                 child: StatTile(
@@ -1324,8 +1653,14 @@ class _FlashCardScreenState extends State<FlashCardScreen>
                     label: 'Best combo',
                     color: multColor(_r.multiplier(_round.bestCombo)).$2)),
           ],
-        ),
-        const SizedBox(height: 18),
+        );
+  }
+
+  Widget _cardGrid() {
+    const label = TakeStyle.sectionLabel;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
         const Text('EACH CARD', style: label),
         const SizedBox(height: 8),
         GridView.count(
@@ -1386,9 +1721,17 @@ class _FlashCardScreenState extends State<FlashCardScreen>
               ),
           ],
         ),
-        if (widget.spec.notes) ..._slowNotes(),
-        if (byPos.isNotEmpty && !widget.spec.notes) ...[
-          const SizedBox(height: 18),
+      ],
+    );
+  }
+
+  List<Widget> _positionTimes() {
+    final byPos = _round.avgMsByPosition();
+    final slowest = byPos.isEmpty
+        ? null
+        : byPos.entries.reduce((a, b) => a.value >= b.value ? a : b);
+    const label = TakeStyle.sectionLabel;
+    return [
           const Text('TIME TO FIND EACH POSITION', style: label),
           const SizedBox(height: 8),
           for (var p = 1; p <= 7; p++)
@@ -1437,41 +1780,7 @@ class _FlashCardScreenState extends State<FlashCardScreen>
                 '${ordinalPos(slowest.key)} took you longest: worth some extra practice.',
                 style: const TextStyle(fontSize: 13, color: TakeStyle.muted)),
           ],
-        ],
-        const SizedBox(height: 28),
-        Row(
-          children: [
-            Expanded(
-              flex: 5,
-              child: OutlinedButton(
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size.fromHeight(56),
-                  foregroundColor: TakeStyle.text,
-                  side: const BorderSide(color: TakeStyle.line),
-                ),
-                onPressed: _openScores,
-                child: const Text('Scores'),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              flex: 7,
-              child: FilledButton(
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(56),
-                  backgroundColor: TakeStyle.accent,
-                  foregroundColor: TakeStyle.onAccent,
-                  textStyle:
-                      const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-                ),
-                onPressed: _start,
-                child: const Text('Play again'),
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
+    ];
   }
 }
 
