@@ -1,3 +1,4 @@
+import 'horn.dart';
 import 'trombone_chart.dart';
 
 /// Which position (1–7) the Live view shows for the slide.
@@ -16,10 +17,26 @@ import 'trombone_chart.dart';
 class LivePosition {
   static const tolerance = 0.6;
 
+  /// The horn: on one with valves, a note the open horn doesn't give
+  /// where the slide is, but a valve does, shows that valve's position
+  /// ("T2"): the trigger is told by the pitch.
+  Horn horn;
+
+  LivePosition({this.horn = Horn.tenor});
+
+  /// A valve's match has to be this many cents better than the open
+  /// horn's (they tie where both give the note at the same slide).
+  static const double openBiasCents = 15;
+
   int? _held;
+  Spot? _valve;
 
   /// The position shown last; null before any reading.
   int? get position => _held;
+
+  /// Where the note is played: the open [position], or a valve's while a
+  /// note on it sounds.
+  Spot? get spot => _valve ?? (_held == null ? null : Spot(_held!));
 
   /// [semis] is the slide's extension (0 = 1st, 6 = 7th); [freq] the pitch
   /// heard (null or ≤ 30 Hz = silence).
@@ -28,22 +45,34 @@ class LivePosition {
     if (held == null || (semis - (held - 1)).abs() > tolerance) {
       _held = (1 + semis.round()).clamp(1, 7);
     }
+    _valve = null;
     if (freq != null && freq > 30) {
-      int? best;
-      double? bestCents;
-      for (var p = 1; p <= 7; p++) {
-        if ((semis - (p - 1)).abs() > tolerance) continue;
-        final (note, c) = TromboneChart.closestAt(p, freq);
+      Spot? best;
+      double? bestScore;
+      for (final s in horn.spots) {
+        if ((semis - s.semis).abs() > tolerance) continue;
+        final (note, c) = TromboneChart.closestAtSpot(s, freq, horn: horn);
         if (note.partial < 2 || c.abs() >= 100) continue;
-        if (bestCents == null || c.abs() < bestCents) {
-          best = p;
-          bestCents = c.abs();
+        final score = c.abs() + (s.tubing == Tubing.open ? 0 : openBiasCents);
+        if (bestScore == null || score < bestScore) {
+          best = s;
+          bestScore = score;
         }
       }
-      if (best != null) _held = best;
+      if (best != null) {
+        if (best.tubing == Tubing.open) {
+          _held = best.position;
+        } else {
+          _valve = best;
+          _held = best.nearest;
+        }
+      }
     }
     return _held!;
   }
 
-  void reset() => _held = null;
+  void reset() {
+    _held = null;
+    _valve = null;
+  }
 }

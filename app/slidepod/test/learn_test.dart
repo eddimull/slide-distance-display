@@ -96,7 +96,7 @@ void main() {
     });
 
     test('the levels: ids, ranges and names', () {
-      expect({for (final l in allGameSpecs) l.id}, hasLength(14));
+      expect({for (final l in allGameSpecs) l.id}, hasLength(31));
       expect(positionFlash.deck().cards.map((c) => c.label), ['1', '2', '3', '4']);
       expect(positionFlashAll.deck().cards, hasLength(7));
       final octave = noteFlashLevels[0].deck().cards;
@@ -174,7 +174,14 @@ void main() {
       expect(find.text('Level 2 of 2 · All seven'), findsOneWidget);
       expect(find.text('10,800'), findsOneWidget);
       expect(find.text('Level 1 of 6 · One octave'), findsNWidgets(2));
-      expect(find.widgetWithText(FilledButton, 'Play'), findsNWidgets(3));
+      // Trigger Zone too, greyed out: a tenor without a trigger can't play it.
+      expect(find.widgetWithText(FilledButton, 'Play'), findsNWidgets(4));
+      expect(find.text('Trigger Zone'), findsOneWidget);
+      expect(
+          tester.widget<FilledButton>(find.ancestor(
+              of: find.text('Play').last, matching: find.byType(FilledButton))).onPressed,
+          isNull);
+      expect(find.text('Alto Note Flash'), findsNothing);
 
       // A game's levels: passed, current, locked.
       await tester.tap(find.text('Position Flash'));

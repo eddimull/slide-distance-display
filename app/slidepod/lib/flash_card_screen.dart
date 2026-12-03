@@ -49,6 +49,10 @@ class FlashGameSpec {
   /// scoring.
   final int rulesVersion;
 
+  /// The valves its answers need (Trigger Zone): a horn without them
+  /// can't play it.
+  final List<Tubing> valves;
+
   const FlashGameSpec({
     required this.id,
     required this.title,
@@ -63,9 +67,13 @@ class FlashGameSpec {
     required this.deck,
     this.rules = const FlashCardRules(),
     this.rulesVersion = 1,
+    this.valves = const [],
   });
 
   bool get needsPitch => rules.needsPitch;
+
+  /// Whether [horn] can play it.
+  bool playableOn(Horn horn) => valves.every(horn.tubings.contains);
 
   String get levelLabel => 'LEVEL $level · ${levelName.toUpperCase()}';
 }
@@ -216,8 +224,179 @@ final playTheNoteLevels = [
 final noteFlash = noteFlashLevels.first;
 final playTheNote = playTheNoteLevels.first;
 
+// ── Alto ──
+// The same three games for an E♭ alto: its positions sit closer together
+// (a shorter slide) and give other notes (E♭3 on the 2nd partial in 1st),
+// so they're games, and leaderboards, of their own.
+
+PositionDeck _altoFirstFour() => PositionDeck(maxPosition: 4);
+PositionDeck _altoAllSeven() => PositionDeck();
+
+const altoPositionFlashLevels = [
+  FlashGameSpec(
+    id: 'alto_position_flash',
+    title: 'Alto Position Flash',
+    level: 1,
+    levelName: 'First four',
+    summary: 'Positions 1–4 on the alto',
+    headline: 'Get to the position, fast',
+    firstStep: ('A number from 1 to 4 comes up.', 'It\'s the position to go to.'),
+    notes: false,
+    deck: _altoFirstFour,
+    rules: _silent,
+  ),
+  FlashGameSpec(
+    id: 'alto_position_flash_all',
+    title: 'Alto Position Flash',
+    level: 2,
+    levelName: 'All seven',
+    summary: 'Positions 1–7 on the alto',
+    headline: 'All seven positions',
+    firstStep: ('A number from 1 to 7 comes up.', 'It\'s the position to go to.'),
+    notes: false,
+    deck: _altoAllSeven,
+    rules: _silent,
+  ),
+];
+
+// Alto ranges: one octave E♭3–E♭4 (partials 2–4); all of it, A2 (7th) to
+// E♭5 (1st, 8th partial). Alto parts are in the alto clef, sometimes tenor.
+NoteDeck _altoOctave() => NoteDeck(
+    horn: Horn.alto, lowMidi: 51, highMidi: 63, maxPartial: 4,
+    clefs: const [Clef.alto]);
+NoteDeck _altoWide() => NoteDeck(
+    horn: Horn.alto, lowMidi: 45, highMidi: 75, maxPartial: 8,
+    clefs: const [Clef.alto]);
+NoteDeck _altoTenor() => NoteDeck(
+    horn: Horn.alto, lowMidi: 50, highMidi: 70, maxPartial: 8,
+    clefs: const [Clef.tenor]);
+NoteDeck _altoMixed() => NoteDeck(
+    horn: Horn.alto,
+    lowMidi: 45,
+    highMidi: 75,
+    maxPartial: 8,
+    clefs: const [Clef.alto, Clef.tenor],
+    clefRanges: const {Clef.alto: (53, 75), Clef.tenor: _tenorRange});
+
+const List<_Step> _altoSteps = [
+  (id: '', name: 'One octave', summary: 'E♭3–E♭4 · alto clef · named',
+      range: 'E♭3 to E♭4', names: true, deck: _altoOctave, version: 1),
+  (id: '_unnamed', name: 'No names', summary: 'The name shows once you\'re there',
+      range: 'E♭3 to E♭4, unnamed', names: false, deck: _altoOctave, version: 1),
+  (id: '_wide', name: 'Full range', summary: 'A2–E♭5 · alto clef',
+      range: 'A2 to E♭5', names: false, deck: _altoWide, version: 1),
+  (id: '_tenor', name: 'Tenor clef', summary: 'D3–B♭4 on the tenor clef',
+      range: 'D3 to B♭4 on the tenor clef', names: false, deck: _altoTenor, version: 1),
+  (id: '_mixed', name: 'Both clefs', summary: 'Alto and tenor, mixed',
+      range: 'A2 to E♭5, alto and tenor clefs', names: false, deck: _altoMixed, version: 1),
+];
+
+final altoNoteFlashLevels = [
+  for (final (i, st) in _altoSteps.indexed)
+    FlashGameSpec(
+      id: 'alto_note_flash${st.id}',
+      title: 'Alto Note Flash',
+      level: i + 1,
+      levelName: st.name,
+      summary: st.summary,
+      headline: i == 0 ? 'Find the note on the slide' : st.name,
+      firstStep: ('A note comes up, ${st.range}.',
+          'Go to a position that plays it on the alto: any one counts.'),
+      notes: true,
+      showNames: st.names,
+      deck: st.deck,
+      rules: _silent,
+      rulesVersion: st.version,
+    ),
+];
+
+final altoPlayTheNoteLevels = [
+  for (final (i, st) in _altoSteps.indexed)
+    FlashGameSpec(
+      id: 'alto_play_the_note${st.id}',
+      title: 'Alto Play the Note',
+      level: i + 1,
+      levelName: st.name,
+      summary: st.summary,
+      headline: i == 0 ? 'Play it, slide and all' : st.name,
+      firstStep: ('A note comes up, ${st.range}.',
+          'Play it, with the slide in a position for it.'),
+      thirdStep: 'Within ±10¢ earns a bonus on top.',
+      notes: true,
+      showNames: st.names,
+      deck: st.deck,
+      rules: _played,
+      rulesVersion: st.version,
+    ),
+];
+
+// ── Trigger Zone ──
+// Play the note with a valve: only its positions count (T1–T6 for the F
+// trigger). It's told from the pitch, so it's always played. The decks are
+// the bass's (pedal B♭1): a tenor with F plays the F ones the same.
+
+NoteDeck _triggerFirstTwo() => NoteDeck(
+    horn: Horn.bass, tubings: const [Tubing.f], lowMidi: 40, highMidi: 48,
+    maxPartial: 3, maxValvePosition: 2);
+NoteDeck _triggerLow() => NoteDeck(
+    horn: Horn.bass, tubings: const [Tubing.f], lowMidi: 36, highMidi: 41,
+    maxPartial: 2);
+NoteDeck _triggerAllF() => NoteDeck(
+    horn: Horn.bass, tubings: const [Tubing.f], lowMidi: 36, highMidi: 53,
+    maxPartial: 4);
+NoteDeck _triggerGb() => NoteDeck(
+    horn: Horn.bass, tubings: const [Tubing.gb], lowMidi: 37, highMidi: 49,
+    maxPartial: 3);
+NoteDeck _triggerBoth() => NoteDeck(
+    horn: Horn.bass, tubings: const [Tubing.both], lowMidi: 34, highMidi: 45,
+    maxPartial: 3);
+
+final triggerZoneLevels = [
+  for (final (i, (id, name, summary, range, how, deck, valves)) in const [
+    ('', 'T1 and T2', 'F2, E2, C3 and B2 with the F trigger',
+        'F2, E2, C3 or B2', 'Play it with the F trigger, in T1 or T2.',
+        _triggerFirstTwo, [Tubing.f]),
+    ('_low', 'Low register', 'C2–F2: the notes only the trigger has',
+        'C2 to F2', 'Play it with the F trigger: T1 to T6.',
+        _triggerLow, [Tubing.f]),
+    ('_f', 'Whole F side', 'C2–F3 with the F trigger',
+        'C2 to F3', 'Play it with the F trigger, in its T position.',
+        _triggerAllF, [Tubing.f]),
+    ('_gb', 'G♭ valve', 'D♭2–D♭3 on the G♭ valve alone · bass',
+        'D♭2 to D♭3', 'Play it with the G♭ valve alone.',
+        _triggerGb, [Tubing.gb]),
+    ('_both', 'Both valves', 'B♭1–A2 with both valves down · bass',
+        'B♭1 to A2', 'Play it with both valves down.',
+        _triggerBoth, [Tubing.f, Tubing.gb]),
+  ].indexed)
+    FlashGameSpec(
+      id: 'trigger_zone$id',
+      title: 'Trigger Zone',
+      level: i + 1,
+      levelName: name,
+      summary: summary,
+      headline: i == 0 ? 'Play it with the trigger' : name,
+      firstStep: ('A note comes up, $range.', how),
+      thirdStep: 'The open-horn position doesn\'t count. Within ±10¢ earns '
+          'a bonus on top.',
+      notes: true,
+      showNames: true,
+      deck: deck,
+      rules: _played,
+      valves: valves,
+    ),
+];
+
 /// Every level of every game.
-final allGameSpecs = [...positionFlashLevels, ...noteFlashLevels, ...playTheNoteLevels];
+final allGameSpecs = [
+  ...positionFlashLevels,
+  ...noteFlashLevels,
+  ...playTheNoteLevels,
+  ...altoPositionFlashLevels,
+  ...altoNoteFlashLevels,
+  ...altoPlayTheNoteLevels,
+  ...triggerZoneLevels,
+];
 
 /// A flash-card game ([positionFlash], [noteFlash], [playTheNote]): a card comes up, put
 /// the slide where it says, as fast as you can, and keep a combo going.
@@ -283,7 +462,9 @@ String ordinal(int n) {
   return '$n$suffix';
 }
 
+/// "1st", "3rd", or a valve's position as a [Spot] code: "T2".
 String ordinalPos(int p) => switch (p) {
+      >= 10 => Spot(p).label,
       1 => '1st',
       2 => '2nd',
       3 => '3rd',

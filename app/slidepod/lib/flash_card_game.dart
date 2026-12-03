@@ -1,8 +1,10 @@
 import 'dart:math' as math;
 
 import 'clef.dart';
+import 'horn.dart';
 
 export 'clef.dart' show Clef;
+export 'horn.dart' show Horn, Spot, Tubing;
 
 /// The rules of the flash-card games: a card is shown (a position, or a
 /// note), you move the slide to a position that answers it, and the faster you get there the more it scores. No
@@ -97,8 +99,9 @@ enum FlashPhase {
   done,
 }
 
-/// What a card asks for: [label] to show, and the positions (1–7) that
-/// answer it. A note can have more than one ([NoteDeck]).
+/// What a card asks for: [label] to show, and the positions that answer
+/// it, as [Spot] codes: open 1–7, or a valve's (T2 = 12). A note can have
+/// more than one ([NoteDeck]).
 class FlashCard {
   final String id;
   final String label;
@@ -125,9 +128,18 @@ class FlashCard {
   /// How far [hz] is from this card's note, in cents.
   double centsOff(double hz) => 1200 * math.log(hz / freq) / math.ln2;
 
-  /// Positions away from [from] to the nearest that answers it.
-  int distanceFrom(int from) =>
-      positions.map((p) => (p - from).abs()).reduce(math.min);
+  /// Positions away from [from] (open, 1–7) to the nearest that answers
+  /// it: for a valve's, how far the slide goes, rounded.
+  int distanceFrom(int from) => positions
+      .map((p) => p < 10
+          ? (p - from).abs()
+          : (Spot(p).semis - (from - 1)).abs().round())
+      .reduce(math.min);
+
+  /// Whether the slide in open position [at] already answers it (for a
+  /// valve's, the open position nearest): never dealt there.
+  bool answeredFrom(int at) =>
+      positions.any((p) => (p < 10 ? p : Spot(p).nearest) == at);
 }
 
 /// Where a round's cards come from.
@@ -139,7 +151,7 @@ abstract class FlashDeck {
   FlashCard deal(int from, FlashCard? last, math.Random rng) {
     final choices = [
       for (final c in cards)
-        if (!c.positions.contains(from) && c.id != last?.id) c,
+        if (!c.answeredFrom(from) && c.id != last?.id) c,
     ];
     return choices[rng.nextInt(choices.length)];
   }
@@ -159,25 +171,34 @@ class PositionDeck extends FlashDeck {
 }
 
 /// The note games: the notes [lowMidi]–[highMidi], each answered by any
-/// position that plays it on partials [minPartial]–[maxPartial] of a B♭
-/// tenor trombone, shown in one of [clefs] (picked at random per card).
+/// position on [tubings] that plays it on partials [minPartial]–
+/// [maxPartial] of [horn] (a B♭ tenor unless said), shown in one of
+/// [clefs] (picked at random per card). Notes nothing answers aren't
+/// dealt.
+///
+/// Trigger Zone decks are [tubings] without the open horn: only the
+/// valve's positions count, so the trigger has to be used. (It's told from
+/// the pitch: the slide is where the ToF says, and only the valve plays
+/// that note there.)
 class NoteDeck extends FlashDeck {
-  final int lowMidi, highMidi, maxPartial;
+  final int lowMidi, highMidi, minPartial, maxPartial;
   final List<Clef> clefs;
-  static const int minPartial = 2;
+  final Horn horn;
+  final List<Tubing> tubings;
+
+  /// Valve positions up to this (open ones always to 7th).
+  final int maxValvePosition;
 
   NoteDeck(
       {this.lowMidi = 41, // F2
       this.highMidi = 65, // F4
+      this.minPartial = 2,
       this.maxPartial = 6,
+      this.horn = Horn.tenor,
+      this.tubings = const [Tubing.open],
+      this.maxValvePosition = 7,
       this.clefs = const [Clef.bass],
       this.clefRanges = const {}});
-
-  /// MIDI note of each partial in 1st position, from the 2nd (B♭2): as in
-  /// the app's chart (TromboneChart) to the 8th, then C5 and D5.
-  static const _firstPosition = {
-    2: 46, 3: 53, 4: 58, 5: 62, 6: 65, 7: 68, 8: 70, 9: 72, 10: 74,
-  };
 
   /// Spelled the usual way for trombone (flats).
   static const _names = [
@@ -186,21 +207,31 @@ class NoteDeck extends FlashDeck {
 
   static String noteName(int midi) => '${_names[midi % 12]}${midi ~/ 12 - 1}';
 
-  /// Positions (1–7) that play [midi] on partials 2–[maxPartial].
-  static Set<int> positionsFor(int midi, {int maxPartial = 6}) => {
-        for (var n = minPartial; n <= maxPartial; n++)
-          if (_firstPosition[n]! - midi case final d when d >= 0 && d <= 6) d + 1,
+  /// Open positions (1–7) that play [midi] on partials 2–[maxPartial] of a
+  /// B♭ tenor.
+  static Set<int> positionsFor(int midi, {int maxPartial = 6}) =>
+      NoteDeck(maxPartial: maxPartial).spotsFor(midi);
+
+  /// The [Spot] codes on this deck's tubings that play [midi].
+  Set<int> spotsFor(int midi) => {
+        for (final t in tubings)
+          for (var n = minPartial; n <= maxPartial; n++)
+            if (horn.midiAt(n, 1, t) - midi case final d
+                when d >= 0 &&
+                    d <= (t == Tubing.open ? 6 : math.min(t.positions, maxValvePosition) - 1))
+              Spot.of(t, d + 1).code,
       };
 
   @override
   late final List<FlashCard> cards = [
     for (var m = lowMidi; m <= highMidi; m++)
-      FlashCard(
-          id: 'n$m',
-          label: noteName(m),
-          positions: positionsFor(m, maxPartial: maxPartial),
-          midi: m,
-          clef: clefs.first),
+      if (spotsFor(m) case final ps when ps.isNotEmpty)
+        FlashCard(
+            id: 'n$m',
+            label: noteName(m),
+            positions: ps,
+            midi: m,
+            clef: clefs.first),
   ];
 
   /// The notes each clef deals, where a level limits them: parts in a clef
@@ -212,7 +243,10 @@ class NoteDeck extends FlashDeck {
   /// The notes [clef] deals.
   List<int> midisIn(Clef clef) {
     final (low, high) = clefRanges[clef] ?? (lowMidi, highMidi);
-    return [for (var m = math.max(low, lowMidi); m <= math.min(high, highMidi); m++) m];
+    return [
+      for (final c in cards)
+        if (c.midi! >= low && c.midi! <= high) c.midi!,
+    ];
   }
 
   @override
@@ -325,7 +359,8 @@ class FlashCardRound {
   /// Where the slide has to be for each of the card's positions.
   String _windows() => [
         for (final p in card!.positions)
-          '$p: ${_f(p - 1 - rules.tolerance)}–${_f(p - 1 + rules.tolerance)}'
+          '${Spot(p).label}: ${_f(Spot(p).semis - rules.tolerance)}–'
+              '${_f(Spot(p).semis + rules.tolerance)}'
       ].join(', ');
 
   FlashPhase phase = FlashPhase.idle;
@@ -451,7 +486,7 @@ class FlashCardRound {
         int? zone;
         if (semis != null) {
           for (final p in card!.positions) {
-            if ((semis - (p - 1)).abs() <= rules.tolerance) zone = p;
+            if ((semis - Spot(p).semis).abs() <= rules.tolerance) zone = p;
           }
         } else if (_enteredPos != null &&
             _seenAt != null &&

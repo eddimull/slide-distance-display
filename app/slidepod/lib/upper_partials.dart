@@ -32,7 +32,9 @@ class UpperPartialListener {
   int? feed(DateTime t, double mm, double? freq, {required bool still}) {
     if (!cal.calibrated || freq == null || freq <= 30 || !still) return _end(t);
     final sensed = cal.semitonesFromMm(mm);
-    final hit = SlideCalibration.resolvePitch(freq, sensed);
+    // Open horn only: a valve note isn't what these partials learn from.
+    final h = cal.resolve(freq, sensed);
+    final hit = h == null || h.tubing != Tubing.open ? null : (h.partial, h.semis);
     if (hit == null || hit.$1 < SlideCalibration.firstUpper) return _end(t);
     final (n, s) = hit;
     int? learned;

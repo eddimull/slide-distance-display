@@ -1,0 +1,200 @@
+import 'dart:math' as math;
+
+/// Which tubing the air goes through: the open horn, or a valve's
+/// (trigger's) extra loop added to it.
+///
+/// A valve adds a fixed length of tubing, so with the slide out `s`
+/// semitones (open-horn semitones, what the calibration measures) the horn
+/// is `2^(s/12) + extra` times its 1st-position length, and partial `n`
+/// sounds at `n·f0 / (2^(s/12) + extra)`. That's why trigger positions are
+/// further apart than open ones: the slide adds the same length to a
+/// longer horn.
+///
+/// Ideal lengths: a horn whose valve tuning slide is pulled (an F
+/// attachment tuned to E) sits a little off these, well inside the games'
+/// ±0.6 position.
+enum Tubing {
+  open('', 0, ''),
+  f('F', 5, 'T'),
+  gb('G♭', 4, 'G♭'),
+
+  /// Both valves of an independent bass: F + G♭ tubing, about a D.
+  both('D', 8, 'TT');
+
+  /// The key it puts the horn in, how many semitones it lowers it, and the
+  /// prefix for its positions ("T2").
+  final String key;
+  final int semitones;
+  final String prefix;
+  const Tubing(this.key, this.semitones, this.prefix);
+
+  /// Extra tubing, as a fraction of the open horn's length in 1st.
+  double get extra => switch (this) {
+        open => 0,
+        f => _extra(5),
+        gb => _extra(4),
+        both => _extra(5) + _extra(4),
+      };
+
+  static double _extra(int semis) => math.pow(2, semis / 12).toDouble() - 1;
+
+  /// "F trigger", "G♭ valve", "both valves".
+  String get name => switch (this) {
+        open => 'open',
+        f => 'F trigger',
+        gb => 'G♭ valve',
+        both => 'both valves',
+      };
+
+  /// Where the slide is (open-horn semitones) for this tubing's position
+  /// [k] (1 = 1st).
+  double slideSemis(int k) {
+    final e = extra;
+    return 12 *
+        math.log(math.pow(2, (k - 1) / 12) * (1 + e) - e) /
+        math.ln2;
+  }
+
+  /// This tubing's semitones (0 = its 1st) with the slide at [s]
+  /// open-horn semitones.
+  double tubingSemis(double s) {
+    final e = extra;
+    return 12 * math.log((math.pow(2, s / 12) + e) / (1 + e)) / math.ln2;
+  }
+
+  /// The slide (open-horn semitones) at which partial [n] of this tubing
+  /// sounds [freq] on a horn whose open fundamental is [f0]; null if no
+  /// slide does.
+  double? slideForPitch(double freq, int n, double f0) {
+    final r = n * f0 / freq - extra;
+    return r > 0 ? 12 * math.log(r) / math.ln2 : null;
+  }
+
+  /// Positions this tubing reaches before the slide runs out (a little past
+  /// 7th): F T1–T6, G♭ 1–6, both 1–5.
+  int get positions {
+    var k = 1;
+    while (k < 7 && slideSemis(k + 1) <= Horn.slideEnd) {
+      k++;
+    }
+    return k;
+  }
+}
+
+/// A place to play a note: a position on a tubing, as one number (the
+/// form the round logs use): open 1–7, F 11–16, G♭ 21–26, both 31–35.
+extension type const Spot(int code) {
+  Spot.of(Tubing t, int position) : this(t.index * 10 + position);
+
+  Tubing get tubing => Tubing.values[code ~/ 10];
+  int get position => code % 10;
+
+  /// Where the slide is for it, in open-horn semitones (0 = 1st).
+  double get semis =>
+      tubing == Tubing.open ? position - 1.0 : tubing.slideSemis(position);
+
+  /// The open position nearest the slide there (1–7).
+  int get nearest => (1 + semis.round()).clamp(1, 7);
+
+  /// "3", "T2", "G♭4", "TT1".
+  String get label => '${tubing.prefix}$position';
+}
+
+/// A pitch matched to the horn: which tubing and partial, and where the
+/// slide (open-horn semitones) would be for it.
+typedef PitchHit = ({Tubing tubing, int partial, double semis});
+
+/// The kinds of trombone the app knows, as the account's instrument kinds.
+enum Horn {
+  tenor('tenor', 'Tenor', 'B♭ tenor, no trigger', 34, [Tubing.open]),
+  tenorF('tenor_f', 'Tenor with F attachment', 'B♭ tenor with an F trigger', 34,
+      [Tubing.open, Tubing.f]),
+  bass('bass', 'Bass', 'Two independent valves: F and G♭', 34,
+      [Tubing.open, Tubing.f, Tubing.gb, Tubing.both]),
+  alto('alto', 'Alto', 'E♭ alto', 39, [Tubing.open]);
+
+  /// The instrument kind on the account (Instrument.kind).
+  final String kind;
+  final String label, detail;
+
+  /// MIDI note of the pedal (fundamental) in 1st: B♭1, or E♭2 for alto.
+  final int fundamentalMidi;
+
+  /// The tubings it can play on, open first.
+  final List<Tubing> tubings;
+
+  const Horn(this.kind, this.label, this.detail, this.fundamentalMidi,
+      this.tubings);
+
+  /// For an instrument kind; null for one the app has no model of
+  /// ("other").
+  static Horn? ofKind(String? kind) {
+    for (final h in values) {
+      if (h.kind == kind) return h;
+    }
+    return null;
+  }
+
+  /// Furthest the slide goes, in open semitones: 7th is 6, and most slides
+  /// go a little past it.
+  static const double slideEnd = 6.5;
+
+  /// The pedal's frequency in 1st (Hz).
+  double get f0 => 440.0 * math.pow(2, (fundamentalMidi - 69) / 12);
+
+  bool get hasValves => tubings.length > 1;
+  bool get isAlto => this == alto;
+
+  /// Valve tubings only.
+  List<Tubing> get valves => tubings.skip(1).toList();
+
+  /// Semitones above the pedal of partial [n] (equal-tempered, as charts
+  /// show it): 12, 19, 24, 28, 31, 34, 36, 38, 40 for the 2nd–10th.
+  static int partialSemis(int n) => (12 * math.log(n) / math.ln2).round();
+
+  /// MIDI note of partial [n] in [position] on [tubing].
+  int midiAt(int n, int position, [Tubing tubing = Tubing.open]) =>
+      fundamentalMidi + partialSemis(n) - tubing.semitones - (position - 1);
+
+  int midiAtSpot(int n, Spot s) => midiAt(n, s.position, s.tubing);
+
+  /// Every spot on this horn: the open positions, then each valve's.
+  List<Spot> get spots => [
+        for (final t in tubings)
+          for (var k = 1; k <= (t == Tubing.open ? 7 : t.positions); k++)
+            Spot.of(t, k),
+      ];
+
+  /// How much nearer (semitones) a valve's match must be than the open
+  /// horn's to be taken: where both give the note at the same slide (F3
+  /// in 1st, open or with the F trigger) the player is most likely open.
+  static const double openBias = 0.15;
+
+  /// Matches [freq] to the tubing and partial ([minPartial]–[maxPartial])
+  /// that put the slide nearest [sensedSemis], within [maxDistance]; null
+  /// if nothing plausible. This is how the trigger is told: the slide is
+  /// where the ToF says, so only one tubing plays that note there.
+  PitchHit? resolve(double freq, double sensedSemis,
+      {double maxDistance = 1.0,
+      int minPartial = 2,
+      int maxPartial = 8,
+      bool openOnly = false}) {
+    PitchHit? best;
+    var bestDist = double.infinity, bestRaw = double.infinity;
+    for (final t in openOnly ? const [Tubing.open] : tubings) {
+      final end = t == Tubing.open ? 6.0 : t.slideSemis(t.positions);
+      for (var n = minPartial; n <= maxPartial; n++) {
+        final s = t.slideForPitch(freq, n, f0);
+        if (s == null || s < -0.5 || s > end + 0.5) continue;
+        final raw = (s - sensedSemis).abs();
+        final d = raw + (t == Tubing.open ? 0 : openBias);
+        if (d < bestDist) {
+          bestDist = d;
+          bestRaw = raw;
+          best = (tubing: t, partial: n, semis: s);
+        }
+      }
+    }
+    return bestRaw <= maxDistance ? best : null;
+  }
+}

@@ -9,8 +9,9 @@ import 'slide_calibration.dart';
 import 'trombone_chart.dart';
 import 'ui/seventh.dart';
 
-/// Guided slide calibration: instructions, three slow glissandos from 1st
-/// to 7th (2nd, 3rd and 4th partials), then a summary.
+/// Guided slide calibration: which horn, instructions, three slow
+/// glissandos from 1st to 7th (2nd, 3rd and 4th partials, open), then a
+/// summary. The horn chosen comes back with the calibration.
 ///
 /// Pops with the new [SlideCalibration] when finished, or null if
 /// abandoned, so the old calibration stays until a new one is complete.
@@ -25,8 +26,12 @@ class CalibrationScreen extends StatefulWidget {
   /// The compact pod pill, rebuilt as the screen updates (null: none).
   final WidgetBuilder? pod;
 
+  /// The horn picked to start with (the current one).
+  final Horn horn;
+
   const CalibrationScreen({
     super.key,
+    this.horn = Horn.tenor,
     required this.frames,
     this.onListeningFor,
     this.pod,
@@ -48,14 +53,14 @@ const _good = Seventh.inTune;
 const _warn = Seventh.close;
 
 /// Start and end note of each gliss, 1st → 7th.
-String _glissNotes(int partial) {
-  final top = TromboneChart.midiAt(partial, 1);
+String _glissNotes(int partial, Horn horn) {
+  final top = horn.midiAt(partial, 1);
   return '${_pretty(TromboneChart.noteName(top))} → '
       '${_pretty(TromboneChart.noteName(top - 6))}';
 }
 
-String _startNote(int partial) =>
-    _pretty(TromboneChart.noteName(TromboneChart.midiAt(partial, 1)));
+String _startNote(int partial, Horn horn) =>
+    _pretty(TromboneChart.noteName(horn.midiAt(partial, 1)));
 
 String _pretty(String name) => name.replaceFirst('b', '♭');
 
@@ -68,10 +73,14 @@ String _ordinal(int n) => switch (n) {
 class _CalibrationScreenState extends State<CalibrationScreen> {
   static const _partials = SlideCalibration.glissPartials;
 
-  /// 0 = instructions, 1–3 = gliss, 4 = done.
+  /// 0 = which horn, 1 = instructions, 2–4 = gliss, 5 = done.
   int _step = 0;
+  late Horn _horn = widget.horn;
   GlissTake? _take;
-  SlideCalibration _staged = SlideCalibration();
+  late SlideCalibration _staged = SlideCalibration(horn: _horn);
+
+  static const _firstGliss = 2;
+  static final _done = _firstGliss + _partials.length;
   StreamSubscription<CalFrame>? _sub;
   double? _freq;
 
@@ -102,10 +111,10 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
 
   void _goTo(int step) {
     setState(() {
-      if (step <= 0) _staged = SlideCalibration();
+      if (step < _firstGliss) _staged = SlideCalibration(horn: _horn);
       _step = step;
-      _take = step >= 1 && step <= _partials.length
-          ? GlissTake(_partials[step - 1])
+      _take = step >= _firstGliss && step < _done
+          ? GlissTake(_partials[step - _firstGliss], horn: _horn)
           : null;
     });
     widget.onListeningFor?.call(_take?.partial);
@@ -114,21 +123,29 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
   @override
   Widget build(BuildContext context) {
     final Widget page = switch (_step) {
-      0 => _Intro(
-        onStart: () => _goTo(1),
+      0 => _HornPage(
+        horn: _horn,
+        onChanged: (h) => setState(() => _horn = h),
+        onNext: () => _goTo(1),
         onClose: () => Navigator.pop(context),
       ),
-      4 => _Done(
+      1 => _Intro(
+        horn: _horn,
+        onStart: () => _goTo(_firstGliss),
+        onClose: () => _goTo(0),
+      ),
+      final s when s == _done => _Done(
         cal: _staged,
         onFinish: () => Navigator.pop(context, _staged),
-        onRedo: () => _goTo(0),
+        onRedo: () => _goTo(1),
       ),
       _ => _GlissPage(
         pod: widget.pod?.call(context),
-        index: _step,
+        index: _step - _firstGliss + 1,
+        horn: _horn,
         take: _take!,
         freq: _freq,
-        onBack: () => _goTo(0),
+        onBack: () => _goTo(1),
         onRestart: () => setState(() => _take!.restart()),
         onSkip: _staged.calibrated ? () => _goTo(_step + 1) : null,
       ),
@@ -187,11 +204,118 @@ class _Card extends StatelessWidget {
   );
 }
 
+// ── 0 · Which horn ──────────────────────────────────────────────────────
+
+class _HornPage extends StatelessWidget {
+  final Horn horn;
+  final ValueChanged<Horn> onChanged;
+  final VoidCallback onNext, onClose;
+  const _HornPage({
+    required this.horn,
+    required this.onChanged,
+    required this.onNext,
+    required this.onClose,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        IconButton(
+          onPressed: onClose,
+          icon: const Icon(Icons.close, color: _text),
+          tooltip: 'Close',
+          padding: EdgeInsets.zero,
+          alignment: Alignment.centerLeft,
+        ),
+        Expanded(
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const SizedBox(height: 12),
+                const Text(
+                  'Which trombone?',
+                  style: TextStyle(
+                    fontFamily: Seventh.titleFont,
+                    fontSize: 30,
+                    fontWeight: FontWeight.w700,
+                    color: _text,
+                    height: 1.15,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'It sets the notes the glissandos start on, where the '
+                  'positions are, and which games you get. A trigger is told '
+                  'from what you play, so there\'s nothing to attach to it.',
+                  style: TextStyle(fontSize: 16, height: 1.5, color: _body),
+                ),
+                const SizedBox(height: 20),
+                RadioGroup<Horn>(
+                  groupValue: horn,
+                  onChanged: (h) {
+                    if (h != null) onChanged(h);
+                  },
+                  child: Column(
+                    children: [
+                      for (final h in Horn.values)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: Material(
+                            color: h == horn ? _chip : _card,
+                            shape: RoundedRectangleBorder(
+                              borderRadius:
+                                  BorderRadius.circular(Seventh.cardRadius),
+                              side: BorderSide(
+                                color: h == horn ? _accent : Colors.transparent,
+                              ),
+                            ),
+                            child: RadioListTile<Horn>(
+                              value: h,
+                              shape: RoundedRectangleBorder(
+                                borderRadius:
+                                    BorderRadius.circular(Seventh.cardRadius),
+                              ),
+                              title: Text(
+                                h.label,
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w600,
+                                  color: _text,
+                                ),
+                              ),
+                              subtitle: Text(
+                                h.detail,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  color: _muted,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
+            ),
+          ),
+        ),
+        _PrimaryButton('Next', onNext),
+      ],
+    );
+  }
+}
+
 // ── 1 · Instructions ────────────────────────────────────────────────────
 
 class _Intro extends StatelessWidget {
+  final Horn horn;
   final VoidCallback onStart, onClose;
-  const _Intro({required this.onStart, required this.onClose});
+  const _Intro({required this.horn, required this.onStart, required this.onClose});
 
   @override
   Widget build(BuildContext context) {
@@ -202,8 +326,8 @@ class _Intro extends StatelessWidget {
           children: [
             IconButton(
               onPressed: onClose,
-              icon: const Icon(Icons.close, color: _text),
-              tooltip: 'Close',
+              icon: const Icon(Icons.arrow_back, color: _text),
+              tooltip: 'Back',
               padding: EdgeInsets.zero,
               alignment: Alignment.centerLeft,
             ),
@@ -244,10 +368,12 @@ class _Intro extends StatelessWidget {
                   'Warm up and set your tuning slide first. Hold the horn the '
                       'way you normally play, with the phone nearby.',
                 ),
-                const _Step(
+                _Step(
                   2,
                   'Start in 1st, on the note shown',
-                  'Slide fully closed. Play the note mezzo-forte and hold it.',
+                  'Slide fully closed. Play the note mezzo-forte and hold it.'
+                  '${horn.hasValves ? ' Leave the trigger up: the trigger '
+                      'positions are worked out from the open slide.' : ''}',
                 ),
                 const _Step(
                   3,
@@ -287,6 +413,7 @@ class _Intro extends StatelessWidget {
                                       child: Text(
                                         _glissNotes(
                                           SlideCalibration.glissPartials[i],
+                                          horn,
                                         ),
                                         style: const TextStyle(
                                           fontSize: 17,
@@ -400,6 +527,7 @@ class _Step extends StatelessWidget {
 class _GlissPage extends StatelessWidget {
   final Widget? pod;
   final int index; // 1–3
+  final Horn horn;
   final GlissTake take;
   final double? freq;
   final VoidCallback onBack, onRestart;
@@ -408,6 +536,7 @@ class _GlissPage extends StatelessWidget {
   const _GlissPage({
     this.pod,
     required this.index,
+    required this.horn,
     required this.take,
     required this.freq,
     required this.onBack,
@@ -432,7 +561,7 @@ class _GlissPage extends StatelessWidget {
 
     final (String status, Color statusColor) = switch (take.phase) {
       GlissPhase.waiting => (
-        'Play ${_startNote(n)} in 1st and hold it',
+        'Play ${_startNote(n, horn)} in 1st and hold it',
         _muted,
       ),
       GlissPhase.holding => ('Now slide slowly out to 7th', _accent),
@@ -487,7 +616,7 @@ class _GlissPage extends StatelessWidget {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  _glissNotes(n),
+                  _glissNotes(n, horn),
                   style: const TextStyle(
                     fontFamily: Seventh.titleFont,
                     fontSize: 40,
@@ -499,7 +628,7 @@ class _GlissPage extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Start on ${_startNote(n)} in 1st. Hold it, then slide '
+                  'Start on ${_startNote(n, horn)} in 1st. Hold it, then slide '
                   'slowly out to 7th.',
                   style: const TextStyle(
                     fontSize: 15,
@@ -570,6 +699,7 @@ class _GlissPage extends StatelessWidget {
                           child: _GlissRow(
                             label: _glissNotes(
                               SlideCalibration.glissPartials[i - 1],
+                              horn,
                             ),
                             state: i < index
                                 ? _RowState.done
@@ -893,7 +1023,7 @@ class _Done extends StatelessWidget {
                       Text(
                         'From ${glissed.length} '
                         '${glissed.length == 1 ? 'gliss' : 'glisses'}: '
-                        '${glissed.map(_startNote).join(', ')}',
+                        '${glissed.map((n) => _startNote(n, cal.horn)).join(', ')}',
                         style: const TextStyle(fontSize: 13, color: _muted),
                       ),
                     ],
@@ -926,7 +1056,7 @@ class _Done extends StatelessWidget {
                                   ),
                                 ),
                                 child: Text(
-                                  _startNote(n),
+                                  _startNote(n, cal.horn),
                                   style: const TextStyle(
                                     fontSize: 14,
                                     color: _body,

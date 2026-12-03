@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../horn.dart';
+
 /// The Seventh design system ("Instrument panel"): one dark ground, one
 /// blue for actions, the seven position colours as the app's signature, and
 /// one set of tuning colours. See the Foundations board of the app design.
@@ -63,7 +65,8 @@ class Seventh {
   ];
 
   /// Colour of position [p] (1–7).
-  static Color position(int p) => positions[(p - 1).clamp(0, 6)];
+  static Color position(int p) =>
+      positions[((p >= 10 ? Spot(p).nearest : p) - 1).clamp(0, 6)];
 
   // ── Shape ──
   static const cardRadius = 16.0;

@@ -45,7 +45,7 @@ Map<String, Object?> playRound(FlashGameSpec spec, int seed, {bool fast = false}
       final cents = (rng.nextDouble() - 0.5) * 2 * (roll < 0.75 ? 9 : 22);
       final freq = rules.needsPitch ? card.freq * math.pow(2, cents / 1200) : null;
       step(travel, freq: freq);
-      semis = p - 1.0;
+      semis = Spot(p).semis;
       step(rules.holdMs + 40, freq: freq);
     }
     if (round.phase == FlashPhase.done) break;

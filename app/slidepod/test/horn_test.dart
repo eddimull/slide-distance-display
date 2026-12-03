@@ -1,0 +1,140 @@
+import 'dart:math' as math;
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:slidepod/flash_card_game.dart';
+import 'package:slidepod/flash_card_screen.dart';
+import 'package:slidepod/learn_screen.dart';
+import 'package:slidepod/live_position.dart';
+import 'package:slidepod/slide_calibration.dart';
+import 'package:slidepod/trombone_chart.dart';
+
+double hz(int midi) => 440.0 * math.pow(2, (midi - 69) / 12);
+
+void main() {
+  group('horns', () {
+    test('kinds match the account\'s instruments', () {
+      expect(Horn.ofKind('tenor_f'), Horn.tenorF);
+      expect(Horn.ofKind('alto'), Horn.alto);
+      expect(Horn.ofKind('other'), isNull);
+    });
+
+    test('alto: E♭3, B♭3, E♭4 in 1st; A2 in 7th', () {
+      expect(TromboneChart.noteName(Horn.alto.midiAt(2, 1)), 'Eb3');
+      expect(TromboneChart.noteName(Horn.alto.midiAt(3, 1)), 'Bb3');
+      expect(TromboneChart.noteName(Horn.alto.midiAt(4, 1)), 'Eb4');
+      expect(TromboneChart.noteName(Horn.alto.midiAt(2, 7)), 'A2');
+      expect(Horn.alto.f0, closeTo(77.78, 0.01));
+    });
+
+    test('trigger positions sit further apart than open ones', () {
+      expect(Tubing.f.slideSemis(1), 0);
+      expect(Tubing.f.slideSemis(2), closeTo(1.32, 0.01));
+      expect(Tubing.f.slideSemis(6), closeTo(6.40, 0.01)); // C2, past 7th
+      expect(Tubing.f.positions, 6);
+      expect(Tubing.gb.positions, 6);
+      expect(Tubing.both.positions, 5);
+      // T6 on the F side plays C2; both valves in 5th, B♭1.
+      expect(TromboneChart.noteName(Horn.bass.midiAt(2, 6, Tubing.f)), 'C2');
+      expect(TromboneChart.noteName(Horn.bass.midiAt(2, 5, Tubing.both)), 'Bb1');
+      expect(const Spot(12).label, 'T2');
+      expect(Spot.of(Tubing.gb, 3).code, 23);
+      expect(const Spot(12).nearest, 2);
+    });
+
+    test('the pitch says the trigger is down', () {
+      // C3 with the slide in 1st: only the F trigger gives it there.
+      final t = Horn.tenorF.resolve(hz(48), 0.1)!;
+      expect(t.tubing, Tubing.f);
+      expect(t.partial, 3);
+      // The same note with the slide in 6th is open.
+      expect(Horn.tenorF.resolve(hz(48), 5.0)!.tubing, Tubing.open);
+      // A tenor without a trigger has nothing for C3 in 1st.
+      expect(Horn.tenor.resolve(hz(48), 0.1), isNull);
+      // F3 in 1st, open or with the trigger: taken as open.
+      expect(Horn.tenorF.resolve(hz(53), 0.0)!.tubing, Tubing.open);
+      // B1 on a bass: both valves, 4th.
+      final b = Horn.bass.resolve(hz(35), Tubing.both.slideSemis(4))!;
+      expect((b.tubing, b.partial), (Tubing.both, 2));
+    });
+
+    test('the calibration keeps its horn', () {
+      final cal = SlideCalibration(horn: Horn.alto);
+      final back = SlideCalibration()..loadJson(cal.toJson());
+      expect(back.horn, Horn.alto);
+      // An old one without a horn keeps the current one.
+      final old = SlideCalibration(horn: Horn.bass)
+        ..loadJson(cal.toJson().replaceFirst('"horn":"alto",', ''));
+      expect(old.horn, Horn.bass);
+    });
+
+    test('live: a trigger note shows its T position', () {
+      final live = LivePosition(horn: Horn.tenorF);
+      expect(live.update(1.35, freq: hz(47)), 2); // B2 at T2
+      expect(live.spot, const Spot(12));
+      expect(live.update(1.35), 2); // silent: back to the open position
+      expect(live.spot, const Spot(2));
+      // Without a trigger the same reading is just 2nd.
+      final plain = LivePosition();
+      plain.update(1.35, freq: hz(47));
+      expect(plain.spot, const Spot(2));
+    });
+  });
+
+  group('games', () {
+    test('alto games for the alto only; Trigger Zone listed for all', () {
+      final alto = learnGamesFor(Horn.alto).map((g) => g.title);
+      expect(alto, ['Alto Position Flash', 'Alto Note Flash', 'Alto Play the Note',
+          'Trigger Zone']);
+      expect(learnGamesFor(Horn.bass).map((g) => g.title),
+          ['Position Flash', 'Note Flash', 'Play the Note', 'Trigger Zone']);
+      final tz = learnGames.firstWhere((g) => g.title == 'Trigger Zone');
+      expect(tz.playableOn(Horn.alto), isFalse);
+      expect(tz.playableOn(Horn.tenor), isFalse);
+      expect(tz.playableOn(Horn.tenorF), isTrue);
+    });
+
+    test('alto Note Flash answers on the alto\'s positions', () {
+      final cards = altoNoteFlashLevels[0].deck().cards;
+      expect([cards.first.label, cards.last.label], ['E♭3', 'E♭4']);
+      // B♭3: 1st on the 3rd partial, 6th on the 4th (E♭4 in 1st).
+      expect(cards.firstWhere((c) => c.label == 'B♭3').positions, {1, 6});
+      expect(cards.firstWhere((c) => c.label == 'A♭3').positions, {3}); // 3rd partial
+    });
+
+    test('Trigger Zone: only the valve positions answer', () {
+      final cards = triggerZoneLevels[0].deck().cards;
+      expect(cards.map((c) => c.label), ['E2', 'F2', 'B2', 'C3']);
+      expect(cards.firstWhere((c) => c.label == 'C3').positions, {11}); // T1, not 6th
+      // The G♭ and both-valve levels need a bass.
+      final tz = learnGames.firstWhere((g) => g.title == 'Trigger Zone');
+      final s = triggerZoneLevels.map((l) => l.playableOn(Horn.tenorF)).toList();
+      expect(s, [true, true, true, false, false]);
+      expect(tz.levels.every((l) => l.playableOn(Horn.bass)), isTrue);
+    });
+
+    test('a trigger card is hit played at T2, not in open 7th', () {
+      final deck = NoteDeck(
+          horn: Horn.bass, tubings: const [Tubing.f], lowMidi: 47, highMidi: 47,
+          maxPartial: 3);
+      const rules = FlashCardRules(pitchGateCents: 25, tolerance: 0.6);
+      FlashCardRound round0() => FlashCardRound(rules: rules, deck: deck)..start(0);
+      // B2 in 7th, open: the right note, the wrong place.
+      // Dealt with the slide in 1st, then the slide goes to [semis].
+      FlashCardRound play(double semis, int until) {
+        final r = round0();
+        for (var t = 0; t <= until; t += 20) {
+          r.update(t, t <= 3000 ? 0.0 : semis, freq: hz(47));
+        }
+        return r;
+      }
+
+      // B2 in 7th, open: the right note, the wrong place.
+      expect(play(6.0, 3000 + 6100).results.first.hit, isFalse);
+      // At T2 it counts, and logs as position 12, 1 position from 1st.
+      final hit = play(1.35, 3000 + 800).results.first;
+      expect(hit.position, 12);
+      expect(hit.from, 1);
+      expect(hit.distance, 1);
+    });
+  });
+}

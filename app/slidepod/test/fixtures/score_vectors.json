@@ -4398,6 +4398,4528 @@
       }
     },
     {
+      "name": "alto_position_flash seed 1",
+      "game": "alto_position_flash",
+      "rules_version": 1,
+      "cards": [
+        {
+          "card": "p1",
+          "from": 3,
+          "position": 1,
+          "ms": 520,
+          "cents": null
+        },
+        {
+          "card": "p2",
+          "from": 1,
+          "position": 2,
+          "ms": 500,
+          "cents": null
+        },
+        {
+          "card": "p3",
+          "from": 2,
+          "position": 3,
+          "ms": 300,
+          "cents": null
+        },
+        {
+          "card": "p1",
+          "from": 3,
+          "position": 1,
+          "ms": 320,
+          "cents": null
+        },
+        {
+          "card": "p4",
+          "from": 1,
+          "position": 4,
+          "ms": 480,
+          "cents": null
+        },
+        {
+          "card": "p2",
+          "from": 4,
+          "position": 2,
+          "ms": 1480,
+          "cents": null
+        },
+        {
+          "card": "p4",
+          "from": 2,
+          "position": 4,
+          "ms": 1060,
+          "cents": null
+        },
+        {
+          "card": "p1",
+          "from": 4,
+          "position": 1,
+          "ms": 600,
+          "cents": null
+        },
+        {
+          "card": "p2",
+          "from": 1,
+          "position": 2,
+          "ms": 640,
+          "cents": null
+        },
+        {
+          "card": "p4",
+          "from": 2,
+          "position": 4,
+          "ms": 2140,
+          "cents": null
+        },
+        {
+          "card": "p1",
+          "from": 4,
+          "position": 1,
+          "ms": 360,
+          "cents": null
+        },
+        {
+          "card": "p4",
+          "from": 1,
+          "position": null,
+          "ms": null,
+          "cents": null
+        },
+        {
+          "card": "p3",
+          "from": 1,
+          "position": 3,
+          "ms": 460,
+          "cents": null
+        },
+        {
+          "card": "p2",
+          "from": 3,
+          "position": 2,
+          "ms": 980,
+          "cents": null
+        },
+        {
+          "card": "p4",
+          "from": 2,
+          "position": 4,
+          "ms": 540,
+          "cents": null
+        },
+        {
+          "card": "p1",
+          "from": 4,
+          "position": 1,
+          "ms": 320,
+          "cents": null
+        },
+        {
+          "card": "p4",
+          "from": 1,
+          "position": 4,
+          "ms": 420,
+          "cents": null
+        }
+      ],
+      "expected": {
+        "score": 23400,
+        "found": 16,
+        "answered": 17,
+        "best_combo": 5,
+        "in_tune": null
+      }
+    },
+    {
+      "name": "alto_position_flash seed 2",
+      "game": "alto_position_flash",
+      "rules_version": 1,
+      "cards": [
+        {
+          "card": "p4",
+          "from": 7,
+          "position": 4,
+          "ms": 1340,
+          "cents": null
+        },
+        {
+          "card": "p1",
+          "from": 4,
+          "position": 1,
+          "ms": 640,
+          "cents": null
+        },
+        {
+          "card": "p4",
+          "from": 1,
+          "position": 4,
+          "ms": 500,
+          "cents": null
+        },
+        {
+          "card": "p1",
+          "from": 4,
+          "position": 1,
+          "ms": 1160,
+          "cents": null
+        },
+        {
+          "card": "p3",
+          "from": 1,
+          "position": 3,
+          "ms": 460,
+          "cents": null
+        },
+        {
+          "card": "p2",
+          "from": 3,
+          "position": 2,
+          "ms": 2120,
+          "cents": null
+        },
+        {
+          "card": "p4",
+          "from": 2,
+          "position": 4,
+          "ms": 2140,
+          "cents": null
+        },
+        {
+          "card": "p1",
+          "from": 4,
+          "position": 1,
+          "ms": 1840,
+          "cents": null
+        },
+        {
+          "card": "p2",
+          "from": 1,
+          "position": 2,
+          "ms": 320,
+          "cents": null
+        },
+        {
+          "card": "p4",
+          "from": 2,
+          "position": 4,
+          "ms": 520,
+          "cents": null
+        },
+        {
+          "card": "p3",
+          "from": 4,
+          "position": 3,
+          "ms": 380,
+          "cents": null
+        },
+        {
+          "card": "p1",
+          "from": 3,
+          "position": 1,
+          "ms": 280,
+          "cents": null
+        },
+        {
+          "card": "p2",
+          "from": 1,
+          "position": 2,
+          "ms": 1820,
+          "cents": null
+        },
+        {
+          "card": "p3",
+          "from": 2,
+          "position": 3,
+          "ms": 1300,
+          "cents": null
+        },
+        {
+          "card": "p2",
+          "from": 3,
+          "position": 2,
+          "ms": 620,
+          "cents": null
+        },
+        {
+          "card": "p1",
+          "from": 2,
+          "position": 1,
+          "ms": 1020,
+          "cents": null
+        },
+        {
+          "card": "p4",
+          "from": 1,
+          "position": 4,
+          "ms": 420,
+          "cents": null
+        }
+      ],
+      "expected": {
+        "score": 19170,
+        "found": 17,
+        "answered": 17,
+        "best_combo": 4,
+        "in_tune": null
+      }
+    },
+    {
+      "name": "alto_position_flash_all seed 1",
+      "game": "alto_position_flash_all",
+      "rules_version": 1,
+      "cards": [
+        {
+          "card": "p1",
+          "from": 3,
+          "position": 1,
+          "ms": 520,
+          "cents": null
+        },
+        {
+          "card": "p5",
+          "from": 1,
+          "position": 5,
+          "ms": 500,
+          "cents": null
+        },
+        {
+          "card": "p6",
+          "from": 5,
+          "position": 6,
+          "ms": 300,
+          "cents": null
+        },
+        {
+          "card": "p1",
+          "from": 6,
+          "position": 1,
+          "ms": 320,
+          "cents": null
+        },
+        {
+          "card": "p7",
+          "from": 1,
+          "position": 7,
+          "ms": 480,
+          "cents": null
+        },
+        {
+          "card": "p5",
+          "from": 7,
+          "position": 5,
+          "ms": 1480,
+          "cents": null
+        },
+        {
+          "card": "p3",
+          "from": 5,
+          "position": 3,
+          "ms": 1060,
+          "cents": null
+        },
+        {
+          "card": "p1",
+          "from": 3,
+          "position": 1,
+          "ms": 600,
+          "cents": null
+        },
+        {
+          "card": "p5",
+          "from": 1,
+          "position": 5,
+          "ms": 640,
+          "cents": null
+        },
+        {
+          "card": "p3",
+          "from": 5,
+          "position": 3,
+          "ms": 2140,
+          "cents": null
+        },
+        {
+          "card": "p5",
+          "from": 3,
+          "position": 5,
+          "ms": 360,
+          "cents": null
+        },
+        {
+          "card": "p7",
+          "from": 5,
+          "position": null,
+          "ms": null,
+          "cents": null
+        },
+        {
+          "card": "p2",
+          "from": 5,
+          "position": 2,
+          "ms": 460,
+          "cents": null
+        },
+        {
+          "card": "p3",
+          "from": 2,
+          "position": 3,
+          "ms": 980,
+          "cents": null
+        },
+        {
+          "card": "p4",
+          "from": 3,
+          "position": 4,
+          "ms": 540,
+          "cents": null
+        },
+        {
+          "card": "p1",
+          "from": 4,
+          "position": 1,
+          "ms": 320,
+          "cents": null
+        },
+        {
+          "card": "p4",
+          "from": 1,
+          "position": 4,
+          "ms": 420,
+          "cents": null
+        }
+      ],
+      "expected": {
+        "score": 23554,
+        "found": 16,
+        "answered": 17,
+        "best_combo": 5,
+        "in_tune": null
+      }
+    },
+    {
+      "name": "alto_position_flash_all seed 2",
+      "game": "alto_position_flash_all",
+      "rules_version": 1,
+      "cards": [
+        {
+          "card": "p4",
+          "from": 7,
+          "position": 4,
+          "ms": 1340,
+          "cents": null
+        },
+        {
+          "card": "p5",
+          "from": 4,
+          "position": 5,
+          "ms": 640,
+          "cents": null
+        },
+        {
+          "card": "p3",
+          "from": 5,
+          "position": 3,
+          "ms": 500,
+          "cents": null
+        },
+        {
+          "card": "p1",
+          "from": 3,
+          "position": 1,
+          "ms": 1160,
+          "cents": null
+        },
+        {
+          "card": "p6",
+          "from": 1,
+          "position": 6,
+          "ms": 460,
+          "cents": null
+        },
+        {
+          "card": "p5",
+          "from": 6,
+          "position": 5,
+          "ms": 2120,
+          "cents": null
+        },
+        {
+          "card": "p7",
+          "from": 5,
+          "position": 7,
+          "ms": 2140,
+          "cents": null
+        },
+        {
+          "card": "p1",
+          "from": 7,
+          "position": 1,
+          "ms": 1840,
+          "cents": null
+        },
+        {
+          "card": "p5",
+          "from": 1,
+          "position": 5,
+          "ms": 320,
+          "cents": null
+        },
+        {
+          "card": "p7",
+          "from": 5,
+          "position": 7,
+          "ms": 520,
+          "cents": null
+        },
+        {
+          "card": "p6",
+          "from": 7,
+          "position": 6,
+          "ms": 380,
+          "cents": null
+        },
+        {
+          "card": "p1",
+          "from": 6,
+          "position": 1,
+          "ms": 280,
+          "cents": null
+        },
+        {
+          "card": "p5",
+          "from": 1,
+          "position": 5,
+          "ms": 1820,
+          "cents": null
+        },
+        {
+          "card": "p2",
+          "from": 5,
+          "position": 2,
+          "ms": 1300,
+          "cents": null
+        },
+        {
+          "card": "p3",
+          "from": 2,
+          "position": 3,
+          "ms": 620,
+          "cents": null
+        },
+        {
+          "card": "p1",
+          "from": 3,
+          "position": 1,
+          "ms": 1020,
+          "cents": null
+        },
+        {
+          "card": "p7",
+          "from": 1,
+          "position": 7,
+          "ms": 420,
+          "cents": null
+        }
+      ],
+      "expected": {
+        "score": 19515,
+        "found": 17,
+        "answered": 17,
+        "best_combo": 4,
+        "in_tune": null
+      }
+    },
+    {
+      "name": "alto_note_flash seed 1",
+      "game": "alto_note_flash",
+      "rules_version": 1,
+      "cards": [
+        {
+          "card": "n52",
+          "from": 3,
+          "position": 7,
+          "ms": 520,
+          "cents": null
+        },
+        {
+          "card": "n56",
+          "from": 7,
+          "position": 3,
+          "ms": 500,
+          "cents": null
+        },
+        {
+          "card": "n54",
+          "from": 3,
+          "position": 5,
+          "ms": 300,
+          "cents": null
+        },
+        {
+          "card": "n51",
+          "from": 5,
+          "position": 1,
+          "ms": 320,
+          "cents": null
+        },
+        {
+          "card": "n55",
+          "from": 1,
+          "position": 4,
+          "ms": 480,
+          "cents": null
+        },
+        {
+          "card": "n51",
+          "from": 4,
+          "position": 1,
+          "ms": 1480,
+          "cents": null
+        },
+        {
+          "card": "n56",
+          "from": 1,
+          "position": 3,
+          "ms": 1060,
+          "cents": null
+        },
+        {
+          "card": "n55",
+          "from": 3,
+          "position": 4,
+          "ms": 600,
+          "cents": null
+        },
+        {
+          "card": "n58",
+          "from": 4,
+          "position": 1,
+          "ms": 640,
+          "cents": null
+        },
+        {
+          "card": "n59",
+          "from": 1,
+          "position": 5,
+          "ms": 2140,
+          "cents": null
+        },
+        {
+          "card": "n55",
+          "from": 5,
+          "position": 4,
+          "ms": 360,
+          "cents": null
+        },
+        {
+          "card": "n63",
+          "from": 4,
+          "position": null,
+          "ms": null,
+          "cents": null
+        },
+        {
+          "card": "n52",
+          "from": 4,
+          "position": 7,
+          "ms": 460,
+          "cents": null
+        },
+        {
+          "card": "n61",
+          "from": 7,
+          "position": 3,
+          "ms": 980,
+          "cents": null
+        },
+        {
+          "card": "n52",
+          "from": 3,
+          "position": 7,
+          "ms": 540,
+          "cents": null
+        },
+        {
+          "card": "n51",
+          "from": 7,
+          "position": 1,
+          "ms": 320,
+          "cents": null
+        },
+        {
+          "card": "n61",
+          "from": 1,
+          "position": 3,
+          "ms": 420,
+          "cents": null
+        }
+      ],
+      "expected": {
+        "score": 26875,
+        "found": 16,
+        "answered": 17,
+        "best_combo": 5,
+        "in_tune": null
+      }
+    },
+    {
+      "name": "alto_note_flash seed 2",
+      "game": "alto_note_flash",
+      "rules_version": 1,
+      "cards": [
+        {
+          "card": "n51",
+          "from": 7,
+          "position": 1,
+          "ms": 1340,
+          "cents": null
+        },
+        {
+          "card": "n53",
+          "from": 1,
+          "position": 6,
+          "ms": 640,
+          "cents": null
+        },
+        {
+          "card": "n60",
+          "from": 6,
+          "position": 4,
+          "ms": 500,
+          "cents": null
+        },
+        {
+          "card": "n53",
+          "from": 4,
+          "position": 6,
+          "ms": 1160,
+          "cents": null
+        },
+        {
+          "card": "n60",
+          "from": 6,
+          "position": 4,
+          "ms": 460,
+          "cents": null
+        },
+        {
+          "card": "n63",
+          "from": 4,
+          "position": 1,
+          "ms": 2120,
+          "cents": null
+        },
+        {
+          "card": "n60",
+          "from": 1,
+          "position": 4,
+          "ms": 2140,
+          "cents": null
+        },
+        {
+          "card": "n62",
+          "from": 4,
+          "position": 2,
+          "ms": 1840,
+          "cents": null
+        },
+        {
+          "card": "n54",
+          "from": 2,
+          "position": 5,
+          "ms": 320,
+          "cents": null
+        },
+        {
+          "card": "n62",
+          "from": 5,
+          "position": 2,
+          "ms": 520,
+          "cents": null
+        },
+        {
+          "card": "n58",
+          "from": 2,
+          "position": 6,
+          "ms": 380,
+          "cents": null
+        },
+        {
+          "card": "n51",
+          "from": 6,
+          "position": 1,
+          "ms": 280,
+          "cents": null
+        },
+        {
+          "card": "n62",
+          "from": 1,
+          "position": 2,
+          "ms": 1820,
+          "cents": null
+        },
+        {
+          "card": "n59",
+          "from": 2,
+          "position": 5,
+          "ms": 1300,
+          "cents": null
+        },
+        {
+          "card": "n60",
+          "from": 5,
+          "position": 4,
+          "ms": 620,
+          "cents": null
+        },
+        {
+          "card": "n54",
+          "from": 4,
+          "position": 5,
+          "ms": 1020,
+          "cents": null
+        },
+        {
+          "card": "n58",
+          "from": 5,
+          "position": 6,
+          "ms": 420,
+          "cents": null
+        }
+      ],
+      "expected": {
+        "score": 19644,
+        "found": 17,
+        "answered": 17,
+        "best_combo": 4,
+        "in_tune": null
+      }
+    },
+    {
+      "name": "alto_note_flash_unnamed seed 1",
+      "game": "alto_note_flash_unnamed",
+      "rules_version": 1,
+      "cards": [
+        {
+          "card": "n52",
+          "from": 3,
+          "position": 7,
+          "ms": 520,
+          "cents": null
+        },
+        {
+          "card": "n56",
+          "from": 7,
+          "position": 3,
+          "ms": 500,
+          "cents": null
+        },
+        {
+          "card": "n54",
+          "from": 3,
+          "position": 5,
+          "ms": 300,
+          "cents": null
+        },
+        {
+          "card": "n51",
+          "from": 5,
+          "position": 1,
+          "ms": 320,
+          "cents": null
+        },
+        {
+          "card": "n55",
+          "from": 1,
+          "position": 4,
+          "ms": 480,
+          "cents": null
+        },
+        {
+          "card": "n51",
+          "from": 4,
+          "position": 1,
+          "ms": 1480,
+          "cents": null
+        },
+        {
+          "card": "n56",
+          "from": 1,
+          "position": 3,
+          "ms": 1060,
+          "cents": null
+        },
+        {
+          "card": "n55",
+          "from": 3,
+          "position": 4,
+          "ms": 600,
+          "cents": null
+        },
+        {
+          "card": "n58",
+          "from": 4,
+          "position": 1,
+          "ms": 640,
+          "cents": null
+        },
+        {
+          "card": "n59",
+          "from": 1,
+          "position": 5,
+          "ms": 2140,
+          "cents": null
+        },
+        {
+          "card": "n55",
+          "from": 5,
+          "position": 4,
+          "ms": 360,
+          "cents": null
+        },
+        {
+          "card": "n63",
+          "from": 4,
+          "position": null,
+          "ms": null,
+          "cents": null
+        },
+        {
+          "card": "n52",
+          "from": 4,
+          "position": 7,
+          "ms": 460,
+          "cents": null
+        },
+        {
+          "card": "n61",
+          "from": 7,
+          "position": 3,
+          "ms": 980,
+          "cents": null
+        },
+        {
+          "card": "n52",
+          "from": 3,
+          "position": 7,
+          "ms": 540,
+          "cents": null
+        },
+        {
+          "card": "n51",
+          "from": 7,
+          "position": 1,
+          "ms": 320,
+          "cents": null
+        },
+        {
+          "card": "n61",
+          "from": 1,
+          "position": 3,
+          "ms": 420,
+          "cents": null
+        }
+      ],
+      "expected": {
+        "score": 26875,
+        "found": 16,
+        "answered": 17,
+        "best_combo": 5,
+        "in_tune": null
+      }
+    },
+    {
+      "name": "alto_note_flash_unnamed seed 2",
+      "game": "alto_note_flash_unnamed",
+      "rules_version": 1,
+      "cards": [
+        {
+          "card": "n51",
+          "from": 7,
+          "position": 1,
+          "ms": 1340,
+          "cents": null
+        },
+        {
+          "card": "n53",
+          "from": 1,
+          "position": 6,
+          "ms": 640,
+          "cents": null
+        },
+        {
+          "card": "n60",
+          "from": 6,
+          "position": 4,
+          "ms": 500,
+          "cents": null
+        },
+        {
+          "card": "n53",
+          "from": 4,
+          "position": 6,
+          "ms": 1160,
+          "cents": null
+        },
+        {
+          "card": "n60",
+          "from": 6,
+          "position": 4,
+          "ms": 460,
+          "cents": null
+        },
+        {
+          "card": "n63",
+          "from": 4,
+          "position": 1,
+          "ms": 2120,
+          "cents": null
+        },
+        {
+          "card": "n60",
+          "from": 1,
+          "position": 4,
+          "ms": 2140,
+          "cents": null
+        },
+        {
+          "card": "n62",
+          "from": 4,
+          "position": 2,
+          "ms": 1840,
+          "cents": null
+        },
+        {
+          "card": "n54",
+          "from": 2,
+          "position": 5,
+          "ms": 320,
+          "cents": null
+        },
+        {
+          "card": "n62",
+          "from": 5,
+          "position": 2,
+          "ms": 520,
+          "cents": null
+        },
+        {
+          "card": "n58",
+          "from": 2,
+          "position": 6,
+          "ms": 380,
+          "cents": null
+        },
+        {
+          "card": "n51",
+          "from": 6,
+          "position": 1,
+          "ms": 280,
+          "cents": null
+        },
+        {
+          "card": "n62",
+          "from": 1,
+          "position": 2,
+          "ms": 1820,
+          "cents": null
+        },
+        {
+          "card": "n59",
+          "from": 2,
+          "position": 5,
+          "ms": 1300,
+          "cents": null
+        },
+        {
+          "card": "n60",
+          "from": 5,
+          "position": 4,
+          "ms": 620,
+          "cents": null
+        },
+        {
+          "card": "n54",
+          "from": 4,
+          "position": 5,
+          "ms": 1020,
+          "cents": null
+        },
+        {
+          "card": "n58",
+          "from": 5,
+          "position": 6,
+          "ms": 420,
+          "cents": null
+        }
+      ],
+      "expected": {
+        "score": 19644,
+        "found": 17,
+        "answered": 17,
+        "best_combo": 4,
+        "in_tune": null
+      }
+    },
+    {
+      "name": "alto_note_flash_wide seed 1",
+      "game": "alto_note_flash_wide",
+      "rules_version": 1,
+      "cards": [
+        {
+          "card": "n67",
+          "from": 3,
+          "position": 1,
+          "ms": 520,
+          "cents": null
+        },
+        {
+          "card": "n71",
+          "from": 1,
+          "position": 5,
+          "ms": 500,
+          "cents": null
+        },
+        {
+          "card": "n57",
+          "from": 5,
+          "position": 2,
+          "ms": 300,
+          "cents": null
+        },
+        {
+          "card": "n45",
+          "from": 2,
+          "position": 7,
+          "ms": 320,
+          "cents": null
+        },
+        {
+          "card": "n51",
+          "from": 7,
+          "position": 1,
+          "ms": 480,
+          "cents": null
+        },
+        {
+          "card": "n56",
+          "from": 1,
+          "position": 3,
+          "ms": 1480,
+          "cents": null
+        },
+        {
+          "card": "n47",
+          "from": 3,
+          "position": 5,
+          "ms": 1060,
+          "cents": null
+        },
+        {
+          "card": "n60",
+          "from": 5,
+          "position": 4,
+          "ms": 600,
+          "cents": null
+        },
+        {
+          "card": "n56",
+          "from": 4,
+          "position": 3,
+          "ms": 640,
+          "cents": null
+        },
+        {
+          "card": "n47",
+          "from": 3,
+          "position": 5,
+          "ms": 2140,
+          "cents": null
+        },
+        {
+          "card": "n73",
+          "from": 5,
+          "position": 3,
+          "ms": 360,
+          "cents": null
+        },
+        {
+          "card": "n51",
+          "from": 3,
+          "position": null,
+          "ms": null,
+          "cents": null
+        },
+        {
+          "card": "n75",
+          "from": 3,
+          "position": 1,
+          "ms": 460,
+          "cents": null
+        },
+        {
+          "card": "n53",
+          "from": 1,
+          "position": 6,
+          "ms": 980,
+          "cents": null
+        },
+        {
+          "card": "n63",
+          "from": 6,
+          "position": 5,
+          "ms": 540,
+          "cents": null
+        },
+        {
+          "card": "n68",
+          "from": 5,
+          "position": 3,
+          "ms": 320,
+          "cents": null
+        },
+        {
+          "card": "n54",
+          "from": 3,
+          "position": 5,
+          "ms": 420,
+          "cents": null
+        }
+      ],
+      "expected": {
+        "score": 26236,
+        "found": 16,
+        "answered": 17,
+        "best_combo": 5,
+        "in_tune": null
+      }
+    },
+    {
+      "name": "alto_note_flash_wide seed 2",
+      "game": "alto_note_flash_wide",
+      "rules_version": 1,
+      "cards": [
+        {
+          "card": "n65",
+          "from": 7,
+          "position": 3,
+          "ms": 1340,
+          "cents": null
+        },
+        {
+          "card": "n48",
+          "from": 3,
+          "position": 4,
+          "ms": 640,
+          "cents": null
+        },
+        {
+          "card": "n71",
+          "from": 4,
+          "position": 3,
+          "ms": 500,
+          "cents": null
+        },
+        {
+          "card": "n52",
+          "from": 3,
+          "position": 7,
+          "ms": 1160,
+          "cents": null
+        },
+        {
+          "card": "n50",
+          "from": 7,
+          "position": 2,
+          "ms": 460,
+          "cents": null
+        },
+        {
+          "card": "n73",
+          "from": 2,
+          "position": 3,
+          "ms": 2120,
+          "cents": null
+        },
+        {
+          "card": "n75",
+          "from": 3,
+          "position": 1,
+          "ms": 2140,
+          "cents": null
+        },
+        {
+          "card": "n59",
+          "from": 1,
+          "position": 5,
+          "ms": 1840,
+          "cents": null
+        },
+        {
+          "card": "n56",
+          "from": 5,
+          "position": 3,
+          "ms": 320,
+          "cents": null
+        },
+        {
+          "card": "n66",
+          "from": 3,
+          "position": 5,
+          "ms": 520,
+          "cents": null
+        },
+        {
+          "card": "n75",
+          "from": 5,
+          "position": 1,
+          "ms": 380,
+          "cents": null
+        },
+        {
+          "card": "n52",
+          "from": 1,
+          "position": 7,
+          "ms": 280,
+          "cents": null
+        },
+        {
+          "card": "n73",
+          "from": 7,
+          "position": 3,
+          "ms": 1820,
+          "cents": null
+        },
+        {
+          "card": "n69",
+          "from": 3,
+          "position": 7,
+          "ms": 1300,
+          "cents": null
+        },
+        {
+          "card": "n71",
+          "from": 7,
+          "position": 5,
+          "ms": 620,
+          "cents": null
+        },
+        {
+          "card": "n45",
+          "from": 5,
+          "position": 7,
+          "ms": 1020,
+          "cents": null
+        },
+        {
+          "card": "n59",
+          "from": 7,
+          "position": 5,
+          "ms": 420,
+          "cents": null
+        }
+      ],
+      "expected": {
+        "score": 19181,
+        "found": 17,
+        "answered": 17,
+        "best_combo": 4,
+        "in_tune": null
+      }
+    },
+    {
+      "name": "alto_note_flash_tenor seed 1",
+      "game": "alto_note_flash_tenor",
+      "rules_version": 1,
+      "cards": [
+        {
+          "card": "n50",
+          "from": 3,
+          "position": 2,
+          "ms": 520,
+          "cents": null
+        },
+        {
+          "card": "n67",
+          "from": 2,
+          "position": 7,
+          "ms": 500,
+          "cents": null
+        },
+        {
+          "card": "n51",
+          "from": 7,
+          "position": 1,
+          "ms": 300,
+          "cents": null
+        },
+        {
+          "card": "n60",
+          "from": 1,
+          "position": 4,
+          "ms": 320,
+          "cents": null
+        },
+        {
+          "card": "n66",
+          "from": 4,
+          "position": 5,
+          "ms": 480,
+          "cents": null
+        },
+        {
+          "card": "n52",
+          "from": 5,
+          "position": 7,
+          "ms": 1480,
+          "cents": null
+        },
+        {
+          "card": "n70",
+          "from": 7,
+          "position": 4,
+          "ms": 1060,
+          "cents": null
+        },
+        {
+          "card": "n65",
+          "from": 4,
+          "position": 3,
+          "ms": 600,
+          "cents": null
+        },
+        {
+          "card": "n63",
+          "from": 3,
+          "position": 1,
+          "ms": 640,
+          "cents": null
+        },
+        {
+          "card": "n53",
+          "from": 1,
+          "position": 6,
+          "ms": 2140,
+          "cents": null
+        },
+        {
+          "card": "n66",
+          "from": 6,
+          "position": 5,
+          "ms": 360,
+          "cents": null
+        },
+        {
+          "card": "n56",
+          "from": 5,
+          "position": null,
+          "ms": null,
+          "cents": null
+        },
+        {
+          "card": "n65",
+          "from": 5,
+          "position": 6,
+          "ms": 460,
+          "cents": null
+        },
+        {
+          "card": "n51",
+          "from": 6,
+          "position": 1,
+          "ms": 980,
+          "cents": null
+        },
+        {
+          "card": "n57",
+          "from": 1,
+          "position": 7,
+          "ms": 540,
+          "cents": null
+        },
+        {
+          "card": "n66",
+          "from": 7,
+          "position": 2,
+          "ms": 320,
+          "cents": null
+        },
+        {
+          "card": "n51",
+          "from": 2,
+          "position": 1,
+          "ms": 420,
+          "cents": null
+        }
+      ],
+      "expected": {
+        "score": 26253,
+        "found": 16,
+        "answered": 17,
+        "best_combo": 5,
+        "in_tune": null
+      }
+    },
+    {
+      "name": "alto_note_flash_tenor seed 2",
+      "game": "alto_note_flash_tenor",
+      "rules_version": 1,
+      "cards": [
+        {
+          "card": "n66",
+          "from": 7,
+          "position": 2,
+          "ms": 1340,
+          "cents": null
+        },
+        {
+          "card": "n64",
+          "from": 2,
+          "position": 7,
+          "ms": 640,
+          "cents": null
+        },
+        {
+          "card": "n60",
+          "from": 7,
+          "position": 4,
+          "ms": 500,
+          "cents": null
+        },
+        {
+          "card": "n57",
+          "from": 4,
+          "position": 2,
+          "ms": 1160,
+          "cents": null
+        },
+        {
+          "card": "n55",
+          "from": 2,
+          "position": 4,
+          "ms": 460,
+          "cents": null
+        },
+        {
+          "card": "n68",
+          "from": 4,
+          "position": 6,
+          "ms": 2120,
+          "cents": null
+        },
+        {
+          "card": "n52",
+          "from": 6,
+          "position": 7,
+          "ms": 2140,
+          "cents": null
+        },
+        {
+          "card": "n62",
+          "from": 7,
+          "position": 2,
+          "ms": 1840,
+          "cents": null
+        },
+        {
+          "card": "n61",
+          "from": 2,
+          "position": 7,
+          "ms": 320,
+          "cents": null
+        },
+        {
+          "card": "n53",
+          "from": 7,
+          "position": 6,
+          "ms": 520,
+          "cents": null
+        },
+        {
+          "card": "n64",
+          "from": 6,
+          "position": 7,
+          "ms": 380,
+          "cents": null
+        },
+        {
+          "card": "n66",
+          "from": 7,
+          "position": 5,
+          "ms": 280,
+          "cents": null
+        },
+        {
+          "card": "n67",
+          "from": 5,
+          "position": 1,
+          "ms": 1820,
+          "cents": null
+        },
+        {
+          "card": "n54",
+          "from": 1,
+          "position": 5,
+          "ms": 1300,
+          "cents": null
+        },
+        {
+          "card": "n64",
+          "from": 5,
+          "position": 7,
+          "ms": 620,
+          "cents": null
+        },
+        {
+          "card": "n58",
+          "from": 7,
+          "position": 1,
+          "ms": 1020,
+          "cents": null
+        },
+        {
+          "card": "n54",
+          "from": 1,
+          "position": 5,
+          "ms": 420,
+          "cents": null
+        }
+      ],
+      "expected": {
+        "score": 18774,
+        "found": 17,
+        "answered": 17,
+        "best_combo": 4,
+        "in_tune": null
+      }
+    },
+    {
+      "name": "alto_note_flash_mixed seed 1",
+      "game": "alto_note_flash_mixed",
+      "rules_version": 1,
+      "cards": [
+        {
+          "card": "n66",
+          "from": 3,
+          "position": 5,
+          "ms": 520,
+          "cents": null
+        },
+        {
+          "card": "n53",
+          "from": 5,
+          "position": 6,
+          "ms": 500,
+          "cents": null
+        },
+        {
+          "card": "n55",
+          "from": 6,
+          "position": 4,
+          "ms": 300,
+          "cents": null
+        },
+        {
+          "card": "n73",
+          "from": 4,
+          "position": 1,
+          "ms": 320,
+          "cents": null
+        },
+        {
+          "card": "n53",
+          "from": 1,
+          "position": 6,
+          "ms": 480,
+          "cents": null
+        },
+        {
+          "card": "n64",
+          "from": 6,
+          "position": 7,
+          "ms": 1480,
+          "cents": null
+        },
+        {
+          "card": "n51",
+          "from": 7,
+          "position": 1,
+          "ms": 1060,
+          "cents": null
+        },
+        {
+          "card": "n68",
+          "from": 1,
+          "position": 3,
+          "ms": 600,
+          "cents": null
+        },
+        {
+          "card": "n54",
+          "from": 3,
+          "position": 5,
+          "ms": 640,
+          "cents": null
+        },
+        {
+          "card": "n57",
+          "from": 5,
+          "position": 7,
+          "ms": 2140,
+          "cents": null
+        },
+        {
+          "card": "n58",
+          "from": 7,
+          "position": 6,
+          "ms": 360,
+          "cents": null
+        },
+        {
+          "card": "n51",
+          "from": 6,
+          "position": null,
+          "ms": null,
+          "cents": null
+        },
+        {
+          "card": "n72",
+          "from": 6,
+          "position": 4,
+          "ms": 460,
+          "cents": null
+        },
+        {
+          "card": "n71",
+          "from": 4,
+          "position": 5,
+          "ms": 980,
+          "cents": null
+        },
+        {
+          "card": "n64",
+          "from": 5,
+          "position": 7,
+          "ms": 540,
+          "cents": null
+        },
+        {
+          "card": "n54",
+          "from": 7,
+          "position": 5,
+          "ms": 320,
+          "cents": null
+        },
+        {
+          "card": "n55",
+          "from": 5,
+          "position": 4,
+          "ms": 420,
+          "cents": null
+        }
+      ],
+      "expected": {
+        "score": 23665,
+        "found": 16,
+        "answered": 17,
+        "best_combo": 5,
+        "in_tune": null
+      }
+    },
+    {
+      "name": "alto_note_flash_mixed seed 2",
+      "game": "alto_note_flash_mixed",
+      "rules_version": 1,
+      "cards": [
+        {
+          "card": "n58",
+          "from": 7,
+          "position": 1,
+          "ms": 1340,
+          "cents": null
+        },
+        {
+          "card": "n57",
+          "from": 1,
+          "position": 7,
+          "ms": 640,
+          "cents": null
+        },
+        {
+          "card": "n66",
+          "from": 7,
+          "position": 2,
+          "ms": 500,
+          "cents": null
+        },
+        {
+          "card": "n65",
+          "from": 2,
+          "position": 3,
+          "ms": 1160,
+          "cents": null
+        },
+        {
+          "card": "n50",
+          "from": 3,
+          "position": 2,
+          "ms": 460,
+          "cents": null
+        },
+        {
+          "card": "n58",
+          "from": 2,
+          "position": 6,
+          "ms": 2120,
+          "cents": null
+        },
+        {
+          "card": "n63",
+          "from": 6,
+          "position": 5,
+          "ms": 2140,
+          "cents": null
+        },
+        {
+          "card": "n60",
+          "from": 5,
+          "position": 4,
+          "ms": 1840,
+          "cents": null
+        },
+        {
+          "card": "n68",
+          "from": 4,
+          "position": 6,
+          "ms": 320,
+          "cents": null
+        },
+        {
+          "card": "n63",
+          "from": 6,
+          "position": 5,
+          "ms": 520,
+          "cents": null
+        },
+        {
+          "card": "n60",
+          "from": 5,
+          "position": 4,
+          "ms": 380,
+          "cents": null
+        },
+        {
+          "card": "n51",
+          "from": 4,
+          "position": 1,
+          "ms": 280,
+          "cents": null
+        },
+        {
+          "card": "n72",
+          "from": 1,
+          "position": 4,
+          "ms": 1820,
+          "cents": null
+        },
+        {
+          "card": "n53",
+          "from": 4,
+          "position": 6,
+          "ms": 1300,
+          "cents": null
+        },
+        {
+          "card": "n56",
+          "from": 6,
+          "position": 3,
+          "ms": 620,
+          "cents": null
+        },
+        {
+          "card": "n58",
+          "from": 3,
+          "position": 1,
+          "ms": 1020,
+          "cents": null
+        },
+        {
+          "card": "n55",
+          "from": 1,
+          "position": 4,
+          "ms": 420,
+          "cents": null
+        }
+      ],
+      "expected": {
+        "score": 18723,
+        "found": 17,
+        "answered": 17,
+        "best_combo": 4,
+        "in_tune": null
+      }
+    },
+    {
+      "name": "alto_play_the_note seed 1",
+      "game": "alto_play_the_note",
+      "rules_version": 1,
+      "cards": [
+        {
+          "card": "n52",
+          "from": 3,
+          "position": 7,
+          "ms": 520,
+          "cents": -7.2
+        },
+        {
+          "card": "n56",
+          "from": 7,
+          "position": 3,
+          "ms": 500,
+          "cents": 4.83
+        },
+        {
+          "card": "n54",
+          "from": 3,
+          "position": 5,
+          "ms": 300,
+          "cents": 0.5
+        },
+        {
+          "card": "n51",
+          "from": 5,
+          "position": 1,
+          "ms": 320,
+          "cents": -2.87
+        },
+        {
+          "card": "n55",
+          "from": 1,
+          "position": 4,
+          "ms": 480,
+          "cents": 8.0
+        },
+        {
+          "card": "n51",
+          "from": 4,
+          "position": 1,
+          "ms": 1480,
+          "cents": -14.51
+        },
+        {
+          "card": "n56",
+          "from": 1,
+          "position": 3,
+          "ms": 1060,
+          "cents": 5.98
+        },
+        {
+          "card": "n55",
+          "from": 3,
+          "position": 4,
+          "ms": 600,
+          "cents": 0.23
+        },
+        {
+          "card": "n58",
+          "from": 4,
+          "position": 1,
+          "ms": 640,
+          "cents": 2.07
+        },
+        {
+          "card": "n59",
+          "from": 1,
+          "position": 5,
+          "ms": 2140,
+          "cents": 17.0
+        },
+        {
+          "card": "n55",
+          "from": 5,
+          "position": 4,
+          "ms": 360,
+          "cents": 7.03
+        },
+        {
+          "card": "n63",
+          "from": 4,
+          "position": null,
+          "ms": null,
+          "cents": null
+        },
+        {
+          "card": "n52",
+          "from": 4,
+          "position": 7,
+          "ms": 460,
+          "cents": -4.86
+        },
+        {
+          "card": "n61",
+          "from": 7,
+          "position": 3,
+          "ms": 980,
+          "cents": 2.44
+        },
+        {
+          "card": "n52",
+          "from": 3,
+          "position": 7,
+          "ms": 540,
+          "cents": 8.48
+        },
+        {
+          "card": "n51",
+          "from": 7,
+          "position": 1,
+          "ms": 320,
+          "cents": 2.39
+        },
+        {
+          "card": "n61",
+          "from": 1,
+          "position": 3,
+          "ms": 420,
+          "cents": 8.74
+        }
+      ],
+      "expected": {
+        "score": 35025,
+        "found": 16,
+        "answered": 17,
+        "best_combo": 5,
+        "in_tune": 14
+      }
+    },
+    {
+      "name": "alto_play_the_note seed 2",
+      "game": "alto_play_the_note",
+      "rules_version": 1,
+      "cards": [
+        {
+          "card": "n51",
+          "from": 7,
+          "position": 1,
+          "ms": 1340,
+          "cents": 2.34
+        },
+        {
+          "card": "n53",
+          "from": 1,
+          "position": 6,
+          "ms": 640,
+          "cents": 3.98
+        },
+        {
+          "card": "n60",
+          "from": 6,
+          "position": 4,
+          "ms": 500,
+          "cents": 7.08
+        },
+        {
+          "card": "n53",
+          "from": 4,
+          "position": 6,
+          "ms": 1160,
+          "cents": 3.97
+        },
+        {
+          "card": "n60",
+          "from": 6,
+          "position": 4,
+          "ms": 460,
+          "cents": -3.5
+        },
+        {
+          "card": "n63",
+          "from": 4,
+          "position": 1,
+          "ms": 2120,
+          "cents": 7.68
+        },
+        {
+          "card": "n60",
+          "from": 1,
+          "position": 4,
+          "ms": 2140,
+          "cents": 19.37
+        },
+        {
+          "card": "n62",
+          "from": 4,
+          "position": 2,
+          "ms": 1840,
+          "cents": 21.46
+        },
+        {
+          "card": "n54",
+          "from": 2,
+          "position": 5,
+          "ms": 320,
+          "cents": 6.11
+        },
+        {
+          "card": "n62",
+          "from": 5,
+          "position": 2,
+          "ms": 520,
+          "cents": -1.88
+        },
+        {
+          "card": "n58",
+          "from": 2,
+          "position": 6,
+          "ms": 380,
+          "cents": 1.15
+        },
+        {
+          "card": "n51",
+          "from": 6,
+          "position": 1,
+          "ms": 280,
+          "cents": -2.35
+        },
+        {
+          "card": "n62",
+          "from": 1,
+          "position": 2,
+          "ms": 1820,
+          "cents": 2.05
+        },
+        {
+          "card": "n59",
+          "from": 2,
+          "position": 5,
+          "ms": 1300,
+          "cents": -7.54
+        },
+        {
+          "card": "n60",
+          "from": 5,
+          "position": 4,
+          "ms": 620,
+          "cents": 6.36
+        },
+        {
+          "card": "n54",
+          "from": 4,
+          "position": 5,
+          "ms": 1020,
+          "cents": -5.57
+        },
+        {
+          "card": "n58",
+          "from": 5,
+          "position": 6,
+          "ms": 420,
+          "cents": -2.58
+        }
+      ],
+      "expected": {
+        "score": 33333,
+        "found": 17,
+        "answered": 17,
+        "best_combo": 5,
+        "in_tune": 15
+      }
+    },
+    {
+      "name": "alto_play_the_note_unnamed seed 1",
+      "game": "alto_play_the_note_unnamed",
+      "rules_version": 1,
+      "cards": [
+        {
+          "card": "n52",
+          "from": 3,
+          "position": 7,
+          "ms": 520,
+          "cents": -7.2
+        },
+        {
+          "card": "n56",
+          "from": 7,
+          "position": 3,
+          "ms": 500,
+          "cents": 4.83
+        },
+        {
+          "card": "n54",
+          "from": 3,
+          "position": 5,
+          "ms": 300,
+          "cents": 0.5
+        },
+        {
+          "card": "n51",
+          "from": 5,
+          "position": 1,
+          "ms": 320,
+          "cents": -2.87
+        },
+        {
+          "card": "n55",
+          "from": 1,
+          "position": 4,
+          "ms": 480,
+          "cents": 8.0
+        },
+        {
+          "card": "n51",
+          "from": 4,
+          "position": 1,
+          "ms": 1480,
+          "cents": -14.51
+        },
+        {
+          "card": "n56",
+          "from": 1,
+          "position": 3,
+          "ms": 1060,
+          "cents": 5.98
+        },
+        {
+          "card": "n55",
+          "from": 3,
+          "position": 4,
+          "ms": 600,
+          "cents": 0.23
+        },
+        {
+          "card": "n58",
+          "from": 4,
+          "position": 1,
+          "ms": 640,
+          "cents": 2.07
+        },
+        {
+          "card": "n59",
+          "from": 1,
+          "position": 5,
+          "ms": 2140,
+          "cents": 17.0
+        },
+        {
+          "card": "n55",
+          "from": 5,
+          "position": 4,
+          "ms": 360,
+          "cents": 7.03
+        },
+        {
+          "card": "n63",
+          "from": 4,
+          "position": null,
+          "ms": null,
+          "cents": null
+        },
+        {
+          "card": "n52",
+          "from": 4,
+          "position": 7,
+          "ms": 460,
+          "cents": -4.86
+        },
+        {
+          "card": "n61",
+          "from": 7,
+          "position": 3,
+          "ms": 980,
+          "cents": 2.44
+        },
+        {
+          "card": "n52",
+          "from": 3,
+          "position": 7,
+          "ms": 540,
+          "cents": 8.48
+        },
+        {
+          "card": "n51",
+          "from": 7,
+          "position": 1,
+          "ms": 320,
+          "cents": 2.39
+        },
+        {
+          "card": "n61",
+          "from": 1,
+          "position": 3,
+          "ms": 420,
+          "cents": 8.74
+        }
+      ],
+      "expected": {
+        "score": 35025,
+        "found": 16,
+        "answered": 17,
+        "best_combo": 5,
+        "in_tune": 14
+      }
+    },
+    {
+      "name": "alto_play_the_note_unnamed seed 2",
+      "game": "alto_play_the_note_unnamed",
+      "rules_version": 1,
+      "cards": [
+        {
+          "card": "n51",
+          "from": 7,
+          "position": 1,
+          "ms": 1340,
+          "cents": 2.34
+        },
+        {
+          "card": "n53",
+          "from": 1,
+          "position": 6,
+          "ms": 640,
+          "cents": 3.98
+        },
+        {
+          "card": "n60",
+          "from": 6,
+          "position": 4,
+          "ms": 500,
+          "cents": 7.08
+        },
+        {
+          "card": "n53",
+          "from": 4,
+          "position": 6,
+          "ms": 1160,
+          "cents": 3.97
+        },
+        {
+          "card": "n60",
+          "from": 6,
+          "position": 4,
+          "ms": 460,
+          "cents": -3.5
+        },
+        {
+          "card": "n63",
+          "from": 4,
+          "position": 1,
+          "ms": 2120,
+          "cents": 7.68
+        },
+        {
+          "card": "n60",
+          "from": 1,
+          "position": 4,
+          "ms": 2140,
+          "cents": 19.37
+        },
+        {
+          "card": "n62",
+          "from": 4,
+          "position": 2,
+          "ms": 1840,
+          "cents": 21.46
+        },
+        {
+          "card": "n54",
+          "from": 2,
+          "position": 5,
+          "ms": 320,
+          "cents": 6.11
+        },
+        {
+          "card": "n62",
+          "from": 5,
+          "position": 2,
+          "ms": 520,
+          "cents": -1.88
+        },
+        {
+          "card": "n58",
+          "from": 2,
+          "position": 6,
+          "ms": 380,
+          "cents": 1.15
+        },
+        {
+          "card": "n51",
+          "from": 6,
+          "position": 1,
+          "ms": 280,
+          "cents": -2.35
+        },
+        {
+          "card": "n62",
+          "from": 1,
+          "position": 2,
+          "ms": 1820,
+          "cents": 2.05
+        },
+        {
+          "card": "n59",
+          "from": 2,
+          "position": 5,
+          "ms": 1300,
+          "cents": -7.54
+        },
+        {
+          "card": "n60",
+          "from": 5,
+          "position": 4,
+          "ms": 620,
+          "cents": 6.36
+        },
+        {
+          "card": "n54",
+          "from": 4,
+          "position": 5,
+          "ms": 1020,
+          "cents": -5.57
+        },
+        {
+          "card": "n58",
+          "from": 5,
+          "position": 6,
+          "ms": 420,
+          "cents": -2.58
+        }
+      ],
+      "expected": {
+        "score": 33333,
+        "found": 17,
+        "answered": 17,
+        "best_combo": 5,
+        "in_tune": 15
+      }
+    },
+    {
+      "name": "alto_play_the_note_wide seed 1",
+      "game": "alto_play_the_note_wide",
+      "rules_version": 1,
+      "cards": [
+        {
+          "card": "n67",
+          "from": 3,
+          "position": 1,
+          "ms": 520,
+          "cents": -7.2
+        },
+        {
+          "card": "n71",
+          "from": 1,
+          "position": 5,
+          "ms": 500,
+          "cents": 4.83
+        },
+        {
+          "card": "n57",
+          "from": 5,
+          "position": 2,
+          "ms": 300,
+          "cents": 0.5
+        },
+        {
+          "card": "n45",
+          "from": 2,
+          "position": 7,
+          "ms": 320,
+          "cents": -2.87
+        },
+        {
+          "card": "n51",
+          "from": 7,
+          "position": 1,
+          "ms": 480,
+          "cents": 8.0
+        },
+        {
+          "card": "n56",
+          "from": 1,
+          "position": 3,
+          "ms": 1480,
+          "cents": -14.51
+        },
+        {
+          "card": "n47",
+          "from": 3,
+          "position": 5,
+          "ms": 1060,
+          "cents": 5.98
+        },
+        {
+          "card": "n60",
+          "from": 5,
+          "position": 4,
+          "ms": 600,
+          "cents": 0.23
+        },
+        {
+          "card": "n56",
+          "from": 4,
+          "position": 3,
+          "ms": 640,
+          "cents": 2.07
+        },
+        {
+          "card": "n47",
+          "from": 3,
+          "position": 5,
+          "ms": 2140,
+          "cents": 17.0
+        },
+        {
+          "card": "n73",
+          "from": 5,
+          "position": 3,
+          "ms": 360,
+          "cents": 7.03
+        },
+        {
+          "card": "n51",
+          "from": 3,
+          "position": null,
+          "ms": null,
+          "cents": null
+        },
+        {
+          "card": "n75",
+          "from": 3,
+          "position": 1,
+          "ms": 460,
+          "cents": -4.86
+        },
+        {
+          "card": "n53",
+          "from": 1,
+          "position": 6,
+          "ms": 980,
+          "cents": 2.44
+        },
+        {
+          "card": "n63",
+          "from": 6,
+          "position": 5,
+          "ms": 540,
+          "cents": 8.48
+        },
+        {
+          "card": "n68",
+          "from": 5,
+          "position": 3,
+          "ms": 320,
+          "cents": 2.39
+        },
+        {
+          "card": "n54",
+          "from": 3,
+          "position": 5,
+          "ms": 420,
+          "cents": 8.74
+        }
+      ],
+      "expected": {
+        "score": 34776,
+        "found": 16,
+        "answered": 17,
+        "best_combo": 5,
+        "in_tune": 14
+      }
+    },
+    {
+      "name": "alto_play_the_note_wide seed 2",
+      "game": "alto_play_the_note_wide",
+      "rules_version": 1,
+      "cards": [
+        {
+          "card": "n65",
+          "from": 7,
+          "position": 3,
+          "ms": 1340,
+          "cents": 2.34
+        },
+        {
+          "card": "n48",
+          "from": 3,
+          "position": 4,
+          "ms": 640,
+          "cents": 3.98
+        },
+        {
+          "card": "n71",
+          "from": 4,
+          "position": 3,
+          "ms": 500,
+          "cents": 7.08
+        },
+        {
+          "card": "n52",
+          "from": 3,
+          "position": 7,
+          "ms": 1160,
+          "cents": 3.97
+        },
+        {
+          "card": "n50",
+          "from": 7,
+          "position": 2,
+          "ms": 460,
+          "cents": -3.5
+        },
+        {
+          "card": "n73",
+          "from": 2,
+          "position": 3,
+          "ms": 2120,
+          "cents": 7.68
+        },
+        {
+          "card": "n75",
+          "from": 3,
+          "position": 1,
+          "ms": 2140,
+          "cents": 19.37
+        },
+        {
+          "card": "n59",
+          "from": 1,
+          "position": 5,
+          "ms": 1840,
+          "cents": 21.46
+        },
+        {
+          "card": "n56",
+          "from": 5,
+          "position": 3,
+          "ms": 320,
+          "cents": 6.11
+        },
+        {
+          "card": "n66",
+          "from": 3,
+          "position": 5,
+          "ms": 520,
+          "cents": -1.88
+        },
+        {
+          "card": "n75",
+          "from": 5,
+          "position": 1,
+          "ms": 380,
+          "cents": 1.15
+        },
+        {
+          "card": "n52",
+          "from": 1,
+          "position": 7,
+          "ms": 280,
+          "cents": -2.35
+        },
+        {
+          "card": "n73",
+          "from": 7,
+          "position": 3,
+          "ms": 1820,
+          "cents": 2.05
+        },
+        {
+          "card": "n69",
+          "from": 3,
+          "position": 7,
+          "ms": 1300,
+          "cents": -7.54
+        },
+        {
+          "card": "n71",
+          "from": 7,
+          "position": 5,
+          "ms": 620,
+          "cents": 6.36
+        },
+        {
+          "card": "n45",
+          "from": 5,
+          "position": 7,
+          "ms": 1020,
+          "cents": -5.57
+        },
+        {
+          "card": "n59",
+          "from": 7,
+          "position": 5,
+          "ms": 420,
+          "cents": -2.58
+        }
+      ],
+      "expected": {
+        "score": 30148,
+        "found": 17,
+        "answered": 17,
+        "best_combo": 4,
+        "in_tune": 15
+      }
+    },
+    {
+      "name": "alto_play_the_note_tenor seed 1",
+      "game": "alto_play_the_note_tenor",
+      "rules_version": 1,
+      "cards": [
+        {
+          "card": "n50",
+          "from": 3,
+          "position": 2,
+          "ms": 520,
+          "cents": -7.2
+        },
+        {
+          "card": "n67",
+          "from": 2,
+          "position": 7,
+          "ms": 500,
+          "cents": 4.83
+        },
+        {
+          "card": "n51",
+          "from": 7,
+          "position": 1,
+          "ms": 300,
+          "cents": 0.5
+        },
+        {
+          "card": "n60",
+          "from": 1,
+          "position": 4,
+          "ms": 320,
+          "cents": -2.87
+        },
+        {
+          "card": "n66",
+          "from": 4,
+          "position": 5,
+          "ms": 480,
+          "cents": 8.0
+        },
+        {
+          "card": "n52",
+          "from": 5,
+          "position": 7,
+          "ms": 1480,
+          "cents": -14.51
+        },
+        {
+          "card": "n70",
+          "from": 7,
+          "position": 4,
+          "ms": 1060,
+          "cents": 5.98
+        },
+        {
+          "card": "n65",
+          "from": 4,
+          "position": 3,
+          "ms": 600,
+          "cents": 0.23
+        },
+        {
+          "card": "n63",
+          "from": 3,
+          "position": 1,
+          "ms": 640,
+          "cents": 2.07
+        },
+        {
+          "card": "n53",
+          "from": 1,
+          "position": 6,
+          "ms": 2140,
+          "cents": 17.0
+        },
+        {
+          "card": "n66",
+          "from": 6,
+          "position": 5,
+          "ms": 360,
+          "cents": 7.03
+        },
+        {
+          "card": "n56",
+          "from": 5,
+          "position": null,
+          "ms": null,
+          "cents": null
+        },
+        {
+          "card": "n65",
+          "from": 5,
+          "position": 6,
+          "ms": 460,
+          "cents": -4.86
+        },
+        {
+          "card": "n51",
+          "from": 6,
+          "position": 1,
+          "ms": 980,
+          "cents": 2.44
+        },
+        {
+          "card": "n57",
+          "from": 1,
+          "position": 7,
+          "ms": 540,
+          "cents": 8.48
+        },
+        {
+          "card": "n66",
+          "from": 7,
+          "position": 2,
+          "ms": 320,
+          "cents": 2.39
+        },
+        {
+          "card": "n51",
+          "from": 2,
+          "position": 1,
+          "ms": 420,
+          "cents": 8.74
+        }
+      ],
+      "expected": {
+        "score": 34962,
+        "found": 16,
+        "answered": 17,
+        "best_combo": 5,
+        "in_tune": 14
+      }
+    },
+    {
+      "name": "alto_play_the_note_tenor seed 2",
+      "game": "alto_play_the_note_tenor",
+      "rules_version": 1,
+      "cards": [
+        {
+          "card": "n66",
+          "from": 7,
+          "position": 2,
+          "ms": 1340,
+          "cents": 2.34
+        },
+        {
+          "card": "n64",
+          "from": 2,
+          "position": 7,
+          "ms": 640,
+          "cents": 3.98
+        },
+        {
+          "card": "n60",
+          "from": 7,
+          "position": 4,
+          "ms": 500,
+          "cents": 7.08
+        },
+        {
+          "card": "n57",
+          "from": 4,
+          "position": 2,
+          "ms": 1160,
+          "cents": 3.97
+        },
+        {
+          "card": "n55",
+          "from": 2,
+          "position": 4,
+          "ms": 460,
+          "cents": -3.5
+        },
+        {
+          "card": "n68",
+          "from": 4,
+          "position": 6,
+          "ms": 2120,
+          "cents": 7.68
+        },
+        {
+          "card": "n52",
+          "from": 6,
+          "position": 7,
+          "ms": 2140,
+          "cents": 19.37
+        },
+        {
+          "card": "n62",
+          "from": 7,
+          "position": 2,
+          "ms": 1840,
+          "cents": 21.46
+        },
+        {
+          "card": "n61",
+          "from": 2,
+          "position": 7,
+          "ms": 320,
+          "cents": 6.11
+        },
+        {
+          "card": "n53",
+          "from": 7,
+          "position": 6,
+          "ms": 520,
+          "cents": -1.88
+        },
+        {
+          "card": "n64",
+          "from": 6,
+          "position": 7,
+          "ms": 380,
+          "cents": 1.15
+        },
+        {
+          "card": "n66",
+          "from": 7,
+          "position": 5,
+          "ms": 280,
+          "cents": -2.35
+        },
+        {
+          "card": "n67",
+          "from": 5,
+          "position": 1,
+          "ms": 1820,
+          "cents": 2.05
+        },
+        {
+          "card": "n54",
+          "from": 1,
+          "position": 5,
+          "ms": 1300,
+          "cents": -7.54
+        },
+        {
+          "card": "n64",
+          "from": 5,
+          "position": 7,
+          "ms": 620,
+          "cents": 6.36
+        },
+        {
+          "card": "n58",
+          "from": 7,
+          "position": 1,
+          "ms": 1020,
+          "cents": -5.57
+        },
+        {
+          "card": "n54",
+          "from": 1,
+          "position": 5,
+          "ms": 420,
+          "cents": -2.58
+        }
+      ],
+      "expected": {
+        "score": 31443,
+        "found": 17,
+        "answered": 17,
+        "best_combo": 4,
+        "in_tune": 15
+      }
+    },
+    {
+      "name": "alto_play_the_note_mixed seed 1",
+      "game": "alto_play_the_note_mixed",
+      "rules_version": 1,
+      "cards": [
+        {
+          "card": "n66",
+          "from": 3,
+          "position": 5,
+          "ms": 520,
+          "cents": -7.2
+        },
+        {
+          "card": "n53",
+          "from": 5,
+          "position": 6,
+          "ms": 500,
+          "cents": 4.83
+        },
+        {
+          "card": "n55",
+          "from": 6,
+          "position": 4,
+          "ms": 300,
+          "cents": 0.5
+        },
+        {
+          "card": "n73",
+          "from": 4,
+          "position": 1,
+          "ms": 320,
+          "cents": -2.87
+        },
+        {
+          "card": "n53",
+          "from": 1,
+          "position": 6,
+          "ms": 480,
+          "cents": 8.0
+        },
+        {
+          "card": "n64",
+          "from": 6,
+          "position": 7,
+          "ms": 1480,
+          "cents": -14.51
+        },
+        {
+          "card": "n51",
+          "from": 7,
+          "position": 1,
+          "ms": 1060,
+          "cents": 5.98
+        },
+        {
+          "card": "n68",
+          "from": 1,
+          "position": 3,
+          "ms": 600,
+          "cents": 0.23
+        },
+        {
+          "card": "n54",
+          "from": 3,
+          "position": 5,
+          "ms": 640,
+          "cents": 2.07
+        },
+        {
+          "card": "n57",
+          "from": 5,
+          "position": 7,
+          "ms": 2140,
+          "cents": 17.0
+        },
+        {
+          "card": "n58",
+          "from": 7,
+          "position": 6,
+          "ms": 360,
+          "cents": 7.03
+        },
+        {
+          "card": "n51",
+          "from": 6,
+          "position": null,
+          "ms": null,
+          "cents": null
+        },
+        {
+          "card": "n72",
+          "from": 6,
+          "position": 4,
+          "ms": 460,
+          "cents": -4.86
+        },
+        {
+          "card": "n71",
+          "from": 4,
+          "position": 5,
+          "ms": 980,
+          "cents": 2.44
+        },
+        {
+          "card": "n64",
+          "from": 5,
+          "position": 7,
+          "ms": 540,
+          "cents": 8.48
+        },
+        {
+          "card": "n54",
+          "from": 7,
+          "position": 5,
+          "ms": 320,
+          "cents": 2.39
+        },
+        {
+          "card": "n55",
+          "from": 5,
+          "position": 4,
+          "ms": 420,
+          "cents": 8.74
+        }
+      ],
+      "expected": {
+        "score": 34630,
+        "found": 16,
+        "answered": 17,
+        "best_combo": 5,
+        "in_tune": 14
+      }
+    },
+    {
+      "name": "alto_play_the_note_mixed seed 2",
+      "game": "alto_play_the_note_mixed",
+      "rules_version": 1,
+      "cards": [
+        {
+          "card": "n58",
+          "from": 7,
+          "position": 1,
+          "ms": 1340,
+          "cents": 2.34
+        },
+        {
+          "card": "n57",
+          "from": 1,
+          "position": 7,
+          "ms": 640,
+          "cents": 3.98
+        },
+        {
+          "card": "n66",
+          "from": 7,
+          "position": 2,
+          "ms": 500,
+          "cents": 7.08
+        },
+        {
+          "card": "n65",
+          "from": 2,
+          "position": 3,
+          "ms": 1160,
+          "cents": 3.97
+        },
+        {
+          "card": "n50",
+          "from": 3,
+          "position": 2,
+          "ms": 460,
+          "cents": -3.5
+        },
+        {
+          "card": "n58",
+          "from": 2,
+          "position": 6,
+          "ms": 2120,
+          "cents": 7.68
+        },
+        {
+          "card": "n63",
+          "from": 6,
+          "position": 5,
+          "ms": 2140,
+          "cents": 19.37
+        },
+        {
+          "card": "n60",
+          "from": 5,
+          "position": 4,
+          "ms": 1840,
+          "cents": 21.46
+        },
+        {
+          "card": "n68",
+          "from": 4,
+          "position": 6,
+          "ms": 320,
+          "cents": 6.11
+        },
+        {
+          "card": "n63",
+          "from": 6,
+          "position": 5,
+          "ms": 520,
+          "cents": -1.88
+        },
+        {
+          "card": "n60",
+          "from": 5,
+          "position": 4,
+          "ms": 380,
+          "cents": 1.15
+        },
+        {
+          "card": "n51",
+          "from": 4,
+          "position": 1,
+          "ms": 280,
+          "cents": -2.35
+        },
+        {
+          "card": "n72",
+          "from": 1,
+          "position": 4,
+          "ms": 1820,
+          "cents": 2.05
+        },
+        {
+          "card": "n53",
+          "from": 4,
+          "position": 6,
+          "ms": 1300,
+          "cents": -7.54
+        },
+        {
+          "card": "n56",
+          "from": 6,
+          "position": 3,
+          "ms": 620,
+          "cents": 6.36
+        },
+        {
+          "card": "n58",
+          "from": 3,
+          "position": 1,
+          "ms": 1020,
+          "cents": -5.57
+        },
+        {
+          "card": "n55",
+          "from": 1,
+          "position": 4,
+          "ms": 420,
+          "cents": -2.58
+        }
+      ],
+      "expected": {
+        "score": 26807,
+        "found": 17,
+        "answered": 17,
+        "best_combo": 4,
+        "in_tune": 15
+      }
+    },
+    {
+      "name": "trigger_zone seed 1",
+      "game": "trigger_zone",
+      "rules_version": 1,
+      "cards": [
+        {
+          "card": "n47",
+          "from": 3,
+          "position": 12,
+          "ms": 520,
+          "cents": -7.2
+        },
+        {
+          "card": "n48",
+          "from": 2,
+          "position": 11,
+          "ms": 500,
+          "cents": 4.83
+        },
+        {
+          "card": "n40",
+          "from": 1,
+          "position": 12,
+          "ms": 300,
+          "cents": 0.5
+        },
+        {
+          "card": "n41",
+          "from": 2,
+          "position": 11,
+          "ms": 320,
+          "cents": -2.87
+        },
+        {
+          "card": "n47",
+          "from": 1,
+          "position": 12,
+          "ms": 480,
+          "cents": 8.0
+        },
+        {
+          "card": "n41",
+          "from": 2,
+          "position": 11,
+          "ms": 1480,
+          "cents": -14.51
+        },
+        {
+          "card": "n40",
+          "from": 1,
+          "position": 12,
+          "ms": 1060,
+          "cents": 5.98
+        },
+        {
+          "card": "n41",
+          "from": 2,
+          "position": 11,
+          "ms": 600,
+          "cents": 0.23
+        },
+        {
+          "card": "n47",
+          "from": 1,
+          "position": 12,
+          "ms": 640,
+          "cents": 2.07
+        },
+        {
+          "card": "n41",
+          "from": 2,
+          "position": 11,
+          "ms": 2140,
+          "cents": 17.0
+        },
+        {
+          "card": "n47",
+          "from": 1,
+          "position": 12,
+          "ms": 360,
+          "cents": 7.03
+        },
+        {
+          "card": "n48",
+          "from": 2,
+          "position": null,
+          "ms": null,
+          "cents": null
+        },
+        {
+          "card": "n41",
+          "from": 2,
+          "position": 11,
+          "ms": 460,
+          "cents": -4.86
+        },
+        {
+          "card": "n47",
+          "from": 1,
+          "position": 12,
+          "ms": 980,
+          "cents": 2.44
+        },
+        {
+          "card": "n41",
+          "from": 2,
+          "position": 11,
+          "ms": 540,
+          "cents": 8.48
+        },
+        {
+          "card": "n40",
+          "from": 1,
+          "position": 12,
+          "ms": 320,
+          "cents": 2.39
+        },
+        {
+          "card": "n41",
+          "from": 2,
+          "position": 11,
+          "ms": 420,
+          "cents": 8.74
+        }
+      ],
+      "expected": {
+        "score": 34074,
+        "found": 16,
+        "answered": 17,
+        "best_combo": 5,
+        "in_tune": 14
+      }
+    },
+    {
+      "name": "trigger_zone seed 2",
+      "game": "trigger_zone",
+      "rules_version": 1,
+      "cards": [
+        {
+          "card": "n48",
+          "from": 7,
+          "position": 11,
+          "ms": 1340,
+          "cents": 2.34
+        },
+        {
+          "card": "n47",
+          "from": 1,
+          "position": 12,
+          "ms": 640,
+          "cents": 3.98
+        },
+        {
+          "card": "n41",
+          "from": 2,
+          "position": 11,
+          "ms": 500,
+          "cents": 7.08
+        },
+        {
+          "card": "n40",
+          "from": 1,
+          "position": 12,
+          "ms": 1160,
+          "cents": 3.97
+        },
+        {
+          "card": "n41",
+          "from": 2,
+          "position": 11,
+          "ms": 460,
+          "cents": -3.5
+        },
+        {
+          "card": "n40",
+          "from": 1,
+          "position": 12,
+          "ms": 2120,
+          "cents": 7.68
+        },
+        {
+          "card": "n48",
+          "from": 2,
+          "position": 11,
+          "ms": 2140,
+          "cents": 19.37
+        },
+        {
+          "card": "n40",
+          "from": 1,
+          "position": 12,
+          "ms": 1840,
+          "cents": 21.46
+        },
+        {
+          "card": "n48",
+          "from": 2,
+          "position": 11,
+          "ms": 320,
+          "cents": 6.11
+        },
+        {
+          "card": "n47",
+          "from": 1,
+          "position": 12,
+          "ms": 520,
+          "cents": -1.88
+        },
+        {
+          "card": "n48",
+          "from": 2,
+          "position": 11,
+          "ms": 380,
+          "cents": 1.15
+        },
+        {
+          "card": "n40",
+          "from": 1,
+          "position": 12,
+          "ms": 280,
+          "cents": -2.35
+        },
+        {
+          "card": "n48",
+          "from": 2,
+          "position": 11,
+          "ms": 1820,
+          "cents": 2.05
+        },
+        {
+          "card": "n47",
+          "from": 1,
+          "position": 12,
+          "ms": 1300,
+          "cents": -7.54
+        },
+        {
+          "card": "n48",
+          "from": 2,
+          "position": 11,
+          "ms": 620,
+          "cents": 6.36
+        },
+        {
+          "card": "n40",
+          "from": 1,
+          "position": 12,
+          "ms": 1020,
+          "cents": -5.57
+        },
+        {
+          "card": "n48",
+          "from": 2,
+          "position": 11,
+          "ms": 420,
+          "cents": -2.58
+        }
+      ],
+      "expected": {
+        "score": 28253,
+        "found": 17,
+        "answered": 17,
+        "best_combo": 4,
+        "in_tune": 15
+      }
+    },
+    {
+      "name": "trigger_zone_low seed 1",
+      "game": "trigger_zone_low",
+      "rules_version": 1,
+      "cards": [
+        {
+          "card": "n36",
+          "from": 3,
+          "position": 16,
+          "ms": 520,
+          "cents": -7.2
+        },
+        {
+          "card": "n38",
+          "from": 7,
+          "position": 14,
+          "ms": 500,
+          "cents": 4.83
+        },
+        {
+          "card": "n37",
+          "from": 5,
+          "position": 15,
+          "ms": 300,
+          "cents": 0.5
+        },
+        {
+          "card": "n39",
+          "from": 6,
+          "position": 13,
+          "ms": 320,
+          "cents": -2.87
+        },
+        {
+          "card": "n40",
+          "from": 4,
+          "position": 12,
+          "ms": 480,
+          "cents": 8.0
+        },
+        {
+          "card": "n41",
+          "from": 2,
+          "position": 11,
+          "ms": 1480,
+          "cents": -14.51
+        },
+        {
+          "card": "n40",
+          "from": 1,
+          "position": 12,
+          "ms": 1060,
+          "cents": 5.98
+        },
+        {
+          "card": "n39",
+          "from": 2,
+          "position": 13,
+          "ms": 600,
+          "cents": 0.23
+        },
+        {
+          "card": "n36",
+          "from": 4,
+          "position": 16,
+          "ms": 640,
+          "cents": 2.07
+        },
+        {
+          "card": "n38",
+          "from": 7,
+          "position": 14,
+          "ms": 2140,
+          "cents": 17.0
+        },
+        {
+          "card": "n39",
+          "from": 5,
+          "position": 13,
+          "ms": 360,
+          "cents": 7.03
+        },
+        {
+          "card": "n37",
+          "from": 4,
+          "position": null,
+          "ms": null,
+          "cents": null
+        },
+        {
+          "card": "n38",
+          "from": 4,
+          "position": 14,
+          "ms": 460,
+          "cents": -4.86
+        },
+        {
+          "card": "n37",
+          "from": 5,
+          "position": 15,
+          "ms": 980,
+          "cents": 2.44
+        },
+        {
+          "card": "n36",
+          "from": 6,
+          "position": 16,
+          "ms": 540,
+          "cents": 8.48
+        },
+        {
+          "card": "n39",
+          "from": 7,
+          "position": 13,
+          "ms": 320,
+          "cents": 2.39
+        },
+        {
+          "card": "n40",
+          "from": 4,
+          "position": 12,
+          "ms": 420,
+          "cents": 8.74
+        }
+      ],
+      "expected": {
+        "score": 34168,
+        "found": 16,
+        "answered": 17,
+        "best_combo": 5,
+        "in_tune": 14
+      }
+    },
+    {
+      "name": "trigger_zone_low seed 2",
+      "game": "trigger_zone_low",
+      "rules_version": 1,
+      "cards": [
+        {
+          "card": "n39",
+          "from": 7,
+          "position": 13,
+          "ms": 1340,
+          "cents": 2.34
+        },
+        {
+          "card": "n37",
+          "from": 4,
+          "position": 15,
+          "ms": 640,
+          "cents": 3.98
+        },
+        {
+          "card": "n40",
+          "from": 6,
+          "position": 12,
+          "ms": 500,
+          "cents": 7.08
+        },
+        {
+          "card": "n37",
+          "from": 2,
+          "position": 15,
+          "ms": 1160,
+          "cents": 3.97
+        },
+        {
+          "card": "n39",
+          "from": 6,
+          "position": 13,
+          "ms": 460,
+          "cents": -3.5
+        },
+        {
+          "card": "n36",
+          "from": 4,
+          "position": 16,
+          "ms": 2120,
+          "cents": 7.68
+        },
+        {
+          "card": "n39",
+          "from": 7,
+          "position": 13,
+          "ms": 2140,
+          "cents": 19.37
+        },
+        {
+          "card": "n41",
+          "from": 4,
+          "position": 11,
+          "ms": 1840,
+          "cents": 21.46
+        },
+        {
+          "card": "n36",
+          "from": 1,
+          "position": 16,
+          "ms": 320,
+          "cents": 6.11
+        },
+        {
+          "card": "n39",
+          "from": 7,
+          "position": 13,
+          "ms": 520,
+          "cents": -1.88
+        },
+        {
+          "card": "n37",
+          "from": 4,
+          "position": 15,
+          "ms": 380,
+          "cents": 1.15
+        },
+        {
+          "card": "n39",
+          "from": 6,
+          "position": 13,
+          "ms": 280,
+          "cents": -2.35
+        },
+        {
+          "card": "n41",
+          "from": 4,
+          "position": 11,
+          "ms": 1820,
+          "cents": 2.05
+        },
+        {
+          "card": "n36",
+          "from": 1,
+          "position": 16,
+          "ms": 1300,
+          "cents": -7.54
+        },
+        {
+          "card": "n41",
+          "from": 7,
+          "position": 11,
+          "ms": 620,
+          "cents": 6.36
+        },
+        {
+          "card": "n37",
+          "from": 1,
+          "position": 15,
+          "ms": 1020,
+          "cents": -5.57
+        },
+        {
+          "card": "n36",
+          "from": 6,
+          "position": 16,
+          "ms": 420,
+          "cents": -2.58
+        }
+      ],
+      "expected": {
+        "score": 32847,
+        "found": 17,
+        "answered": 17,
+        "best_combo": 4,
+        "in_tune": 15
+      }
+    },
+    {
+      "name": "trigger_zone_f seed 1",
+      "game": "trigger_zone_f",
+      "rules_version": 1,
+      "cards": [
+        {
+          "card": "n36",
+          "from": 3,
+          "position": 16,
+          "ms": 520,
+          "cents": -7.2
+        },
+        {
+          "card": "n40",
+          "from": 7,
+          "position": 12,
+          "ms": 500,
+          "cents": 4.83
+        },
+        {
+          "card": "n36",
+          "from": 2,
+          "position": 16,
+          "ms": 300,
+          "cents": 0.5
+        },
+        {
+          "card": "n52",
+          "from": 7,
+          "position": 12,
+          "ms": 320,
+          "cents": -2.87
+        },
+        {
+          "card": "n37",
+          "from": 2,
+          "position": 15,
+          "ms": 480,
+          "cents": 8.0
+        },
+        {
+          "card": "n41",
+          "from": 6,
+          "position": 11,
+          "ms": 1480,
+          "cents": -14.51
+        },
+        {
+          "card": "n38",
+          "from": 1,
+          "position": 14,
+          "ms": 1060,
+          "cents": 5.98
+        },
+        {
+          "card": "n47",
+          "from": 5,
+          "position": 12,
+          "ms": 600,
+          "cents": 0.23
+        },
+        {
+          "card": "n50",
+          "from": 2,
+          "position": 14,
+          "ms": 640,
+          "cents": 2.07
+        },
+        {
+          "card": "n44",
+          "from": 5,
+          "position": 15,
+          "ms": 2140,
+          "cents": 17.0
+        },
+        {
+          "card": "n43",
+          "from": 6,
+          "position": 16,
+          "ms": 360,
+          "cents": 7.03
+        },
+        {
+          "card": "n53",
+          "from": 7,
+          "position": null,
+          "ms": null,
+          "cents": null
+        },
+        {
+          "card": "n47",
+          "from": 7,
+          "position": 12,
+          "ms": 460,
+          "cents": -4.86
+        },
+        {
+          "card": "n53",
+          "from": 2,
+          "position": 11,
+          "ms": 980,
+          "cents": 2.44
+        },
+        {
+          "card": "n38",
+          "from": 1,
+          "position": 14,
+          "ms": 540,
+          "cents": 8.48
+        },
+        {
+          "card": "n39",
+          "from": 5,
+          "position": 13,
+          "ms": 320,
+          "cents": 2.39
+        },
+        {
+          "card": "n41",
+          "from": 4,
+          "position": 11,
+          "ms": 420,
+          "cents": 8.74
+        }
+      ],
+      "expected": {
+        "score": 46369,
+        "found": 16,
+        "answered": 17,
+        "best_combo": 9,
+        "in_tune": 14
+      }
+    },
+    {
+      "name": "trigger_zone_f seed 2",
+      "game": "trigger_zone_f",
+      "rules_version": 1,
+      "cards": [
+        {
+          "card": "n46",
+          "from": 7,
+          "position": 13,
+          "ms": 1340,
+          "cents": 2.34
+        },
+        {
+          "card": "n45",
+          "from": 4,
+          "position": 14,
+          "ms": 640,
+          "cents": 3.98
+        },
+        {
+          "card": "n49",
+          "from": 5,
+          "position": 15,
+          "ms": 500,
+          "cents": 7.08
+        },
+        {
+          "card": "n52",
+          "from": 6,
+          "position": 12,
+          "ms": 1160,
+          "cents": 3.97
+        },
+        {
+          "card": "n46",
+          "from": 2,
+          "position": 13,
+          "ms": 460,
+          "cents": -3.5
+        },
+        {
+          "card": "n36",
+          "from": 4,
+          "position": 16,
+          "ms": 2120,
+          "cents": 7.68
+        },
+        {
+          "card": "n40",
+          "from": 7,
+          "position": 12,
+          "ms": 2140,
+          "cents": 19.37
+        },
+        {
+          "card": "n46",
+          "from": 2,
+          "position": 13,
+          "ms": 1840,
+          "cents": 21.46
+        },
+        {
+          "card": "n50",
+          "from": 4,
+          "position": 14,
+          "ms": 320,
+          "cents": 6.11
+        },
+        {
+          "card": "n48",
+          "from": 5,
+          "position": 16,
+          "ms": 520,
+          "cents": -1.88
+        },
+        {
+          "card": "n44",
+          "from": 7,
+          "position": 15,
+          "ms": 380,
+          "cents": 1.15
+        },
+        {
+          "card": "n52",
+          "from": 6,
+          "position": 12,
+          "ms": 280,
+          "cents": -2.35
+        },
+        {
+          "card": "n50",
+          "from": 2,
+          "position": 14,
+          "ms": 1820,
+          "cents": 2.05
+        },
+        {
+          "card": "n48",
+          "from": 5,
+          "position": 11,
+          "ms": 1300,
+          "cents": -7.54
+        },
+        {
+          "card": "n43",
+          "from": 1,
+          "position": 16,
+          "ms": 620,
+          "cents": 6.36
+        },
+        {
+          "card": "n50",
+          "from": 7,
+          "position": 14,
+          "ms": 1020,
+          "cents": -5.57
+        },
+        {
+          "card": "n53",
+          "from": 5,
+          "position": 11,
+          "ms": 420,
+          "cents": -2.58
+        }
+      ],
+      "expected": {
+        "score": 30483,
+        "found": 17,
+        "answered": 17,
+        "best_combo": 4,
+        "in_tune": 15
+      }
+    },
+    {
+      "name": "trigger_zone_gb seed 1",
+      "game": "trigger_zone_gb",
+      "rules_version": 1,
+      "cards": [
+        {
+          "card": "n37",
+          "from": 3,
+          "position": 26,
+          "ms": 520,
+          "cents": -7.2
+        },
+        {
+          "card": "n39",
+          "from": 7,
+          "position": 24,
+          "ms": 500,
+          "cents": 4.83
+        },
+        {
+          "card": "n45",
+          "from": 5,
+          "position": 25,
+          "ms": 300,
+          "cents": 0.5
+        },
+        {
+          "card": "n40",
+          "from": 6,
+          "position": 23,
+          "ms": 320,
+          "cents": -2.87
+        },
+        {
+          "card": "n41",
+          "from": 3,
+          "position": 22,
+          "ms": 480,
+          "cents": 8.0
+        },
+        {
+          "card": "n42",
+          "from": 2,
+          "position": 21,
+          "ms": 1480,
+          "cents": -14.51
+        },
+        {
+          "card": "n41",
+          "from": 1,
+          "position": 22,
+          "ms": 1060,
+          "cents": 5.98
+        },
+        {
+          "card": "n47",
+          "from": 2,
+          "position": 23,
+          "ms": 600,
+          "cents": 0.23
+        },
+        {
+          "card": "n44",
+          "from": 3,
+          "position": 26,
+          "ms": 640,
+          "cents": 2.07
+        },
+        {
+          "card": "n46",
+          "from": 7,
+          "position": 24,
+          "ms": 2140,
+          "cents": 17.0
+        },
+        {
+          "card": "n47",
+          "from": 5,
+          "position": 23,
+          "ms": 360,
+          "cents": 7.03
+        },
+        {
+          "card": "n38",
+          "from": 3,
+          "position": null,
+          "ms": null,
+          "cents": null
+        },
+        {
+          "card": "n41",
+          "from": 3,
+          "position": 22,
+          "ms": 460,
+          "cents": -4.86
+        },
+        {
+          "card": "n38",
+          "from": 2,
+          "position": 25,
+          "ms": 980,
+          "cents": 2.44
+        },
+        {
+          "card": "n37",
+          "from": 6,
+          "position": 26,
+          "ms": 540,
+          "cents": 8.48
+        },
+        {
+          "card": "n40",
+          "from": 7,
+          "position": 23,
+          "ms": 320,
+          "cents": 2.39
+        },
+        {
+          "card": "n48",
+          "from": 3,
+          "position": 22,
+          "ms": 420,
+          "cents": 8.74
+        }
+      ],
+      "expected": {
+        "score": 34475,
+        "found": 16,
+        "answered": 17,
+        "best_combo": 5,
+        "in_tune": 14
+      }
+    },
+    {
+      "name": "trigger_zone_gb seed 2",
+      "game": "trigger_zone_gb",
+      "rules_version": 1,
+      "cards": [
+        {
+          "card": "n47",
+          "from": 7,
+          "position": 23,
+          "ms": 1340,
+          "cents": 2.34
+        },
+        {
+          "card": "n38",
+          "from": 3,
+          "position": 25,
+          "ms": 640,
+          "cents": 3.98
+        },
+        {
+          "card": "n48",
+          "from": 6,
+          "position": 22,
+          "ms": 500,
+          "cents": 7.08
+        },
+        {
+          "card": "n45",
+          "from": 2,
+          "position": 25,
+          "ms": 1160,
+          "cents": 3.97
+        },
+        {
+          "card": "n40",
+          "from": 6,
+          "position": 23,
+          "ms": 460,
+          "cents": -3.5
+        },
+        {
+          "card": "n37",
+          "from": 3,
+          "position": 26,
+          "ms": 2120,
+          "cents": 7.68
+        },
+        {
+          "card": "n47",
+          "from": 7,
+          "position": 23,
+          "ms": 2140,
+          "cents": 19.37
+        },
+        {
+          "card": "n42",
+          "from": 3,
+          "position": 21,
+          "ms": 1840,
+          "cents": 21.46
+        },
+        {
+          "card": "n44",
+          "from": 1,
+          "position": 26,
+          "ms": 320,
+          "cents": 6.11
+        },
+        {
+          "card": "n47",
+          "from": 7,
+          "position": 23,
+          "ms": 520,
+          "cents": -1.88
+        },
+        {
+          "card": "n38",
+          "from": 3,
+          "position": 25,
+          "ms": 380,
+          "cents": 1.15
+        },
+        {
+          "card": "n40",
+          "from": 6,
+          "position": 23,
+          "ms": 280,
+          "cents": -2.35
+        },
+        {
+          "card": "n49",
+          "from": 3,
+          "position": 21,
+          "ms": 1820,
+          "cents": 2.05
+        },
+        {
+          "card": "n44",
+          "from": 1,
+          "position": 26,
+          "ms": 1300,
+          "cents": -7.54
+        },
+        {
+          "card": "n49",
+          "from": 7,
+          "position": 21,
+          "ms": 620,
+          "cents": 6.36
+        },
+        {
+          "card": "n45",
+          "from": 1,
+          "position": 25,
+          "ms": 1020,
+          "cents": -5.57
+        },
+        {
+          "card": "n44",
+          "from": 6,
+          "position": 26,
+          "ms": 420,
+          "cents": -2.58
+        }
+      ],
+      "expected": {
+        "score": 34405,
+        "found": 17,
+        "answered": 17,
+        "best_combo": 5,
+        "in_tune": 15
+      }
+    },
+    {
+      "name": "trigger_zone_both seed 1",
+      "game": "trigger_zone_both",
+      "rules_version": 1,
+      "cards": [
+        {
+          "card": "n36",
+          "from": 3,
+          "position": 33,
+          "ms": 520,
+          "cents": -7.2
+        },
+        {
+          "card": "n42",
+          "from": 4,
+          "position": 34,
+          "ms": 500,
+          "cents": 4.83
+        },
+        {
+          "card": "n37",
+          "from": 6,
+          "position": 32,
+          "ms": 300,
+          "cents": 0.5
+        },
+        {
+          "card": "n34",
+          "from": 3,
+          "position": 35,
+          "ms": 320,
+          "cents": -2.87
+        },
+        {
+          "card": "n43",
+          "from": 7,
+          "position": 33,
+          "ms": 480,
+          "cents": 8.0
+        },
+        {
+          "card": "n37",
+          "from": 4,
+          "position": 32,
+          "ms": 1480,
+          "cents": -14.51
+        },
+        {
+          "card": "n36",
+          "from": 3,
+          "position": 33,
+          "ms": 1060,
+          "cents": 5.98
+        },
+        {
+          "card": "n41",
+          "from": 4,
+          "position": 35,
+          "ms": 600,
+          "cents": 0.23
+        },
+        {
+          "card": "n36",
+          "from": 7,
+          "position": 33,
+          "ms": 640,
+          "cents": 2.07
+        },
+        {
+          "card": "n37",
+          "from": 4,
+          "position": 32,
+          "ms": 2140,
+          "cents": 17.0
+        },
+        {
+          "card": "n42",
+          "from": 3,
+          "position": 34,
+          "ms": 360,
+          "cents": 7.03
+        },
+        {
+          "card": "n43",
+          "from": 6,
+          "position": null,
+          "ms": null,
+          "cents": null
+        },
+        {
+          "card": "n44",
+          "from": 6,
+          "position": 32,
+          "ms": 460,
+          "cents": -4.86
+        },
+        {
+          "card": "n45",
+          "from": 3,
+          "position": 31,
+          "ms": 980,
+          "cents": 2.44
+        },
+        {
+          "card": "n43",
+          "from": 1,
+          "position": 33,
+          "ms": 540,
+          "cents": 8.48
+        },
+        {
+          "card": "n37",
+          "from": 4,
+          "position": 32,
+          "ms": 320,
+          "cents": 2.39
+        },
+        {
+          "card": "n34",
+          "from": 3,
+          "position": 35,
+          "ms": 420,
+          "cents": 8.74
+        }
+      ],
+      "expected": {
+        "score": 34176,
+        "found": 16,
+        "answered": 17,
+        "best_combo": 5,
+        "in_tune": 14
+      }
+    },
+    {
+      "name": "trigger_zone_both seed 2",
+      "game": "trigger_zone_both",
+      "rules_version": 1,
+      "cards": [
+        {
+          "card": "n45",
+          "from": 7,
+          "position": 31,
+          "ms": 1340,
+          "cents": 2.34
+        },
+        {
+          "card": "n37",
+          "from": 1,
+          "position": 32,
+          "ms": 640,
+          "cents": 3.98
+        },
+        {
+          "card": "n41",
+          "from": 3,
+          "position": 35,
+          "ms": 500,
+          "cents": 7.08
+        },
+        {
+          "card": "n44",
+          "from": 7,
+          "position": 32,
+          "ms": 1160,
+          "cents": 3.97
+        },
+        {
+          "card": "n41",
+          "from": 3,
+          "position": 35,
+          "ms": 460,
+          "cents": -3.5
+        },
+        {
+          "card": "n44",
+          "from": 7,
+          "position": 32,
+          "ms": 2120,
+          "cents": 7.68
+        },
+        {
+          "card": "n45",
+          "from": 3,
+          "position": 31,
+          "ms": 2140,
+          "cents": 19.37
+        },
+        {
+          "card": "n41",
+          "from": 1,
+          "position": 35,
+          "ms": 1840,
+          "cents": 21.46
+        },
+        {
+          "card": "n36",
+          "from": 7,
+          "position": 33,
+          "ms": 320,
+          "cents": 6.11
+        },
+        {
+          "card": "n35",
+          "from": 4,
+          "position": 34,
+          "ms": 520,
+          "cents": -1.88
+        },
+        {
+          "card": "n45",
+          "from": 6,
+          "position": 31,
+          "ms": 380,
+          "cents": 1.15
+        },
+        {
+          "card": "n43",
+          "from": 1,
+          "position": 33,
+          "ms": 280,
+          "cents": -2.35
+        },
+        {
+          "card": "n42",
+          "from": 4,
+          "position": 34,
+          "ms": 1820,
+          "cents": 2.05
+        },
+        {
+          "card": "n38",
+          "from": 6,
+          "position": 31,
+          "ms": 1300,
+          "cents": -7.54
+        },
+        {
+          "card": "n37",
+          "from": 1,
+          "position": 32,
+          "ms": 620,
+          "cents": 6.36
+        },
+        {
+          "card": "n34",
+          "from": 3,
+          "position": 35,
+          "ms": 1020,
+          "cents": -5.57
+        },
+        {
+          "card": "n38",
+          "from": 7,
+          "position": 31,
+          "ms": 420,
+          "cents": -2.58
+        }
+      ],
+      "expected": {
+        "score": 34504,
+        "found": 17,
+        "answered": 17,
+        "best_combo": 5,
+        "in_tune": 15
+      }
+    },
+    {
       "name": "position_flash seed 9 fast",
       "game": "position_flash",
       "rules_version": 3,

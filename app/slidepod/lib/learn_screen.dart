@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -16,6 +18,10 @@ class LearnContext {
   final Stream<CalFrame> frames;
   final SlideCalibration cal;
   final HighScores scores;
+
+  /// The horn played: which games show (the alto has its own), and which
+  /// Trigger Zone levels it can play.
+  final Horn horn;
 
   /// The online leaderboards account (null: not offered).
   final Account? account;
@@ -38,6 +44,7 @@ class LearnContext {
       {required this.frames,
       required this.cal,
       required this.scores,
+      this.horn = Horn.tenor,
       this.account,
       this.ensureMic,
       this.pod,
@@ -98,34 +105,53 @@ class LearnGame {
   final bool needsPlaying;
   final List<FlashGameSpec> levels;
 
+  /// The horns it's listed for (null: every one).
+  final Set<Horn>? horns;
+
+  /// Why a horn that can't play some of it can't ("Needs a trigger").
+  final String? needs;
+
   const LearnGame({
     required this.tag,
     required this.title,
     required this.blurb,
     this.needsPlaying = false,
     required this.levels,
+    this.horns,
+    this.needs,
   });
 
-  /// Which levels are open.
-  List<bool> open(HighScores s) {
+  bool listedFor(Horn h) => horns?.contains(h) ?? true;
+
+  /// Whether [horn] can play any of it (else it's shown greyed out).
+  bool playableOn(Horn horn) => levels.first.playableOn(horn);
+
+  /// Which levels are open: each after the first at [levelUpScore] in the
+  /// one before, and only those [horn] can play.
+  List<bool> open(HighScores s, [Horn horn = Horn.tenor]) {
     int best(String id) => s.best(id)?.score ?? 0;
     final out = <bool>[];
     for (var i = 0; i < levels.length; i++) {
-      out.add(i == 0 || out[i - 1] && best(levels[i - 1].id) >= levelUpScore);
+      out.add(levels[i].playableOn(horn) &&
+          (i == 0 || out[i - 1] && best(levels[i - 1].id) >= levelUpScore));
     }
     return out;
   }
 
-  /// The highest open level.
-  FlashGameSpec current(HighScores s) => levels[open(s).lastIndexOf(true)];
+  /// The highest open level (Level 1 if none is).
+  FlashGameSpec current(HighScores s, [Horn horn = Horn.tenor]) =>
+      levels[math.max(0, open(s, horn).lastIndexOf(true))];
 
   /// What a level is called on the scores screen.
   ScoreGame scoreGame(FlashGameSpec l) => ScoreGame(
       l.id, '$title ${l.level}', '$title · Level ${l.level} · ${l.levelName}');
 }
 
+const _tenorAndBass = {Horn.tenor, Horn.tenorF, Horn.bass};
+
 /// The Learn games, easiest first. Each has its own levels, and every
-/// game's Level 1 is open from the start.
+/// game's Level 1 is open from the start. The tenor's (and bass's) and the
+/// alto's are separate games: only the horn's own are listed.
 final learnGames = <LearnGame>[
   LearnGame(
     tag: 'POSITIONS',
@@ -133,6 +159,7 @@ final learnGames = <LearnGame>[
     blurb: 'A position number comes up: put the slide there and hold it. '
         'Faster scores more.',
     levels: positionFlashLevels,
+    horns: _tenorAndBass,
   ),
   LearnGame(
     tag: 'READING NOTES',
@@ -140,6 +167,7 @@ final learnGames = <LearnGame>[
     blurb: 'A note comes up on the staff: put the slide in a position that '
         'plays it. No need to play.',
     levels: noteFlashLevels,
+    horns: _tenorAndBass,
   ),
   LearnGame(
     tag: 'PLAYING',
@@ -148,14 +176,54 @@ final learnGames = <LearnGame>[
         'In tune earns a bonus.',
     needsPlaying: true,
     levels: playTheNoteLevels,
+    horns: _tenorAndBass,
+  ),
+  LearnGame(
+    tag: 'POSITIONS · ALTO',
+    title: 'Alto Position Flash',
+    blurb: 'A position number comes up: put the alto\'s slide there and hold '
+        'it. Faster scores more.',
+    levels: altoPositionFlashLevels,
+    horns: {Horn.alto},
+  ),
+  LearnGame(
+    tag: 'READING NOTES · ALTO',
+    title: 'Alto Note Flash',
+    blurb: 'A note comes up on the staff: put the slide in a position that '
+        'plays it on the alto. No need to play.',
+    levels: altoNoteFlashLevels,
+    horns: {Horn.alto},
+  ),
+  LearnGame(
+    tag: 'PLAYING · ALTO',
+    title: 'Alto Play the Note',
+    blurb: 'A note comes up: play it on the alto, with the slide in a position '
+        'for it. In tune earns a bonus.',
+    needsPlaying: true,
+    levels: altoPlayTheNoteLevels,
+    horns: {Horn.alto},
+  ),
+  LearnGame(
+    tag: 'TRIGGERS',
+    title: 'Trigger Zone',
+    blurb: 'A note comes up: play it with the trigger, in its T position. '
+        'The open position doesn\'t count. In tune earns a bonus.',
+    needsPlaying: true,
+    levels: triggerZoneLevels,
+    needs: 'Needs a tenor with an F attachment or a bass trombone. Set your '
+        'horn when you calibrate.',
   ),
 ];
 
+/// The games listed for [horn].
+List<LearnGame> learnGamesFor(Horn horn) =>
+    [for (final g in learnGames) if (g.listedFor(horn)) g];
+
 /// Every open level, for the scores screen.
-List<ScoreGame> openScoreGames(HighScores s) => [
-      for (final g in learnGames)
+List<ScoreGame> openScoreGames(HighScores s, [Horn horn = Horn.tenor]) => [
+      for (final g in learnGamesFor(horn))
         for (final (i, l) in g.levels.indexed)
-          if (g.open(s)[i]) g.scoreGame(l),
+          if (g.open(s, horn)[i]) g.scoreGame(l),
     ];
 
 /// Plays [level] of [game]; back when the round screen closes.
@@ -197,7 +265,8 @@ class LearnScreen extends StatefulWidget {
 }
 
 class _LearnScreenState extends State<LearnScreen> {
-  List<LearnGame> get _games => widget.games ?? learnGames;
+  Horn get _horn => widget.learn.horn;
+  List<LearnGame> get _games => widget.games ?? learnGamesFor(_horn);
 
   Future<void> _play(LearnGame g, FlashGameSpec l) async {
     await playLevel(context, widget.learn, g, l);
@@ -262,10 +331,11 @@ class _LearnScreenState extends State<LearnScreen> {
 
   Widget _gameCard(LearnGame g) {
     final s = widget.learn.scores;
-    final open = g.open(s);
-    final cur = g.current(s);
+    final open = g.open(s, _horn);
+    final cur = g.current(s, _horn);
     final best = s.best(cur.id);
-    return Container(
+    final playable = g.playableOn(_horn);
+    final card = Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
           color: TakeStyle.card, borderRadius: BorderRadius.circular(16)),
@@ -288,7 +358,10 @@ class _LearnScreenState extends State<LearnScreen> {
                         Text(g.title,
                             style: Seventh.screenTitle.copyWith(fontSize: 22)),
                         const SizedBox(height: 2),
-                        Text('Level ${cur.level} of ${g.levels.length} · ${cur.levelName}',
+                        Text(
+                            playable
+                                ? 'Level ${cur.level} of ${g.levels.length} · ${cur.levelName}'
+                                : g.needs ?? 'Not for your horn',
                             style: const TextStyle(fontSize: 13, color: TakeStyle.muted)),
                       ],
                     ),
@@ -329,7 +402,7 @@ class _LearnScreenState extends State<LearnScreen> {
                     const SizedBox(width: 12),
                     FilledButton(
                       style: FilledButton.styleFrom(minimumSize: const Size(96, 48)),
-                      onPressed: widget.connected ? () => _play(g, cur) : null,
+                      onPressed: widget.connected && playable ? () => _play(g, cur) : null,
                       child: const Text('Play'),
                     ),
                   ],
@@ -339,6 +412,12 @@ class _LearnScreenState extends State<LearnScreen> {
           ),
         ],
       ),
+    );
+    if (playable) return card;
+    // Not for this horn: shown, greyed out.
+    return Semantics(
+      label: '${g.title}: ${g.needs ?? 'not for your horn'}',
+      child: Opacity(opacity: 0.45, child: card),
     );
   }
 }
@@ -396,6 +475,7 @@ class LearnLevelsScreen extends StatefulWidget {
 
 class _LearnLevelsScreenState extends State<LearnLevelsScreen> {
   LearnGame get g => widget.game;
+  Horn get _horn => widget.learn.horn;
 
   /// Connected now: from the app as it changes, else as it was on opening.
   bool get _connected => widget.learn.connection?.value ?? widget.connected;
@@ -425,7 +505,7 @@ class _LearnLevelsScreenState extends State<LearnLevelsScreen> {
     final s = widget.learn.scores;
     final games = [
       for (final (i, l) in g.levels.indexed)
-        if (g.open(s)[i]) g.scoreGame(l),
+        if (g.open(s, _horn)[i]) g.scoreGame(l),
     ];
     final first = games.isEmpty ? g.scoreGame(g.levels.first) : games.last;
     Navigator.of(context).push(MaterialPageRoute(
@@ -442,8 +522,9 @@ class _LearnLevelsScreenState extends State<LearnLevelsScreen> {
   @override
   Widget build(BuildContext context) {
     final s = widget.learn.scores;
-    final open = g.open(s);
-    final cur = g.current(s);
+    final open = g.open(s, _horn);
+    final cur = g.current(s, _horn);
+    final playable = g.playableOn(_horn);
     return Scaffold(
       backgroundColor: TakeStyle.ground,
       appBar: AppBar(
@@ -463,6 +544,11 @@ class _LearnLevelsScreenState extends State<LearnLevelsScreen> {
           const SizedBox(height: 6),
           Text('${g.blurb} Score ${thousands(levelUpScore)} to open the next level.',
               style: const TextStyle(fontSize: 14, height: 1.45, color: TakeStyle.body)),
+          if (!playable && g.needs != null) ...[
+            const SizedBox(height: 12),
+            Text(g.needs!,
+                style: const TextStyle(fontSize: 13, color: TakeStyle.warn)),
+          ],
           if (!_connected) ...[
             const SizedBox(height: 12),
             ConnectPrompt(
@@ -471,7 +557,8 @@ class _LearnLevelsScreenState extends State<LearnLevelsScreen> {
           ],
           const SizedBox(height: 16),
           for (final (i, l) in g.levels.indexed)
-            _level(l, open[i], l == cur, i == 0 ? null : g.levels[i - 1]),
+            _level(l, open[i], playable && l == cur,
+                i == 0 ? null : g.levels[i - 1]),
         ],
       ),
       bottomNavigationBar: SafeArea(
@@ -479,8 +566,10 @@ class _LearnLevelsScreenState extends State<LearnLevelsScreen> {
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
           child: FilledButton(
             style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-            onPressed: _connected ? () => _play(cur) : null,
-            child: Text('Play Level ${cur.level} · ${cur.levelName}'),
+            onPressed: _connected && playable ? () => _play(cur) : null,
+            child: Text(playable
+                ? 'Play Level ${cur.level} · ${cur.levelName}'
+                : 'Not for your horn'),
           ),
         ),
       ),
@@ -491,7 +580,9 @@ class _LearnLevelsScreenState extends State<LearnLevelsScreen> {
     final best = widget.learn.scores.best(l.id);
     final passed = open && !current;
     final String detail;
-    if (open || before == null) {
+    if (!l.playableOn(_horn)) {
+      detail = '${l.summary} · not on your horn';
+    } else if (open || before == null) {
       detail = l.summary;
     } else {
       detail = '${thousands(levelUpScore)} in Level ${before.level} opens it';
