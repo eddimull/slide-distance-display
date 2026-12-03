@@ -136,10 +136,14 @@ class FlashCard {
           : (Spot(p).semis - (from - 1)).abs().round())
       .reduce(math.min);
 
-  /// Whether the slide in open position [at] already answers it (for a
-  /// valve's, the open position nearest): never dealt there.
+  /// Whether the slide in open position [at] already answers it: in the
+  /// position, or in a valve position's window (±[dealTolerance], and its
+  /// slack further out). Never dealt there.
   bool answeredFrom(int at) =>
-      positions.any((p) => (p < 10 ? p : Spot(p).nearest) == at);
+      positions.any((p) => Spot(p).contains(at - 1.0, dealTolerance));
+
+  /// The window [answeredFrom] uses: the games' ±0.6.
+  static const double dealTolerance = 0.6;
 }
 
 /// Where a round's cards come from.
@@ -360,7 +364,7 @@ class FlashCardRound {
   String _windows() => [
         for (final p in card!.positions)
           '${Spot(p).label}: ${_f(Spot(p).semis - rules.tolerance)}–'
-              '${_f(Spot(p).semis + rules.tolerance)}'
+              '${_f(Spot(p).semis + rules.tolerance + Spot(p).slack)}'
       ].join(', ');
 
   FlashPhase phase = FlashPhase.idle;
@@ -486,7 +490,7 @@ class FlashCardRound {
         int? zone;
         if (semis != null) {
           for (final p in card!.positions) {
-            if ((semis - Spot(p).semis).abs() <= rules.tolerance) zone = p;
+            if (Spot(p).contains(semis, rules.tolerance)) zone = p;
           }
         } else if (_enteredPos != null &&
             _seenAt != null &&

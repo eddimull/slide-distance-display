@@ -7595,121 +7595,121 @@
       "rules_version": 1,
       "cards": [
         {
-          "card": "n47",
+          "card": "n41",
           "from": 3,
-          "position": 12,
+          "position": 11,
           "ms": 520,
           "cents": -7.2
         },
         {
-          "card": "n48",
-          "from": 2,
-          "position": 11,
+          "card": "n47",
+          "from": 1,
+          "position": 12,
           "ms": 500,
           "cents": 4.83
         },
         {
-          "card": "n40",
-          "from": 1,
-          "position": 12,
+          "card": "n41",
+          "from": 2,
+          "position": 11,
           "ms": 300,
           "cents": 0.5
         },
         {
-          "card": "n41",
-          "from": 2,
-          "position": 11,
+          "card": "n40",
+          "from": 1,
+          "position": 12,
           "ms": 320,
           "cents": -2.87
         },
         {
-          "card": "n47",
-          "from": 1,
-          "position": 12,
-          "ms": 480,
-          "cents": 8.0
-        },
-        {
-          "card": "n41",
+          "card": "n48",
           "from": 2,
           "position": 11,
-          "ms": 1480,
-          "cents": -14.51
+          "ms": 480,
+          "cents": 8.0
         },
         {
           "card": "n40",
           "from": 1,
           "position": 12,
+          "ms": 1480,
+          "cents": -14.51
+        },
+        {
+          "card": "n41",
+          "from": 2,
+          "position": 11,
           "ms": 1060,
           "cents": 5.98
         },
         {
-          "card": "n41",
-          "from": 2,
-          "position": 11,
+          "card": "n40",
+          "from": 1,
+          "position": 12,
           "ms": 600,
           "cents": 0.23
         },
         {
-          "card": "n47",
-          "from": 1,
-          "position": 12,
+          "card": "n48",
+          "from": 2,
+          "position": 11,
           "ms": 640,
           "cents": 2.07
         },
         {
-          "card": "n41",
-          "from": 2,
-          "position": 11,
+          "card": "n40",
+          "from": 1,
+          "position": 12,
           "ms": 2140,
           "cents": 17.0
         },
         {
-          "card": "n47",
-          "from": 1,
-          "position": 12,
+          "card": "n48",
+          "from": 2,
+          "position": 11,
           "ms": 360,
           "cents": 7.03
         },
         {
-          "card": "n48",
-          "from": 2,
+          "card": "n47",
+          "from": 1,
           "position": null,
           "ms": null,
           "cents": null
         },
         {
-          "card": "n41",
-          "from": 2,
-          "position": 11,
+          "card": "n40",
+          "from": 1,
+          "position": 12,
           "ms": 460,
           "cents": -4.86
         },
         {
-          "card": "n47",
-          "from": 1,
-          "position": 12,
-          "ms": 980,
-          "cents": 2.44
-        },
-        {
-          "card": "n41",
+          "card": "n48",
           "from": 2,
           "position": 11,
-          "ms": 540,
-          "cents": 8.48
+          "ms": 980,
+          "cents": 2.44
         },
         {
           "card": "n40",
           "from": 1,
           "position": 12,
-          "ms": 320,
-          "cents": 2.39
+          "ms": 540,
+          "cents": 8.48
         },
         {
           "card": "n41",
           "from": 2,
           "position": 11,
+          "ms": 320,
+          "cents": 2.39
+        },
+        {
+          "card": "n40",
+          "from": 1,
+          "position": 12,
           "ms": 420,
           "cents": 8.74
         }
@@ -7868,36 +7868,36 @@
           "cents": -7.2
         },
         {
-          "card": "n38",
+          "card": "n39",
           "from": 7,
-          "position": 14,
+          "position": 13,
           "ms": 500,
           "cents": 4.83
         },
         {
           "card": "n37",
-          "from": 5,
+          "from": 4,
           "position": 15,
           "ms": 300,
           "cents": 0.5
         },
         {
-          "card": "n39",
+          "card": "n36",
           "from": 6,
-          "position": 13,
+          "position": 16,
           "ms": 320,
           "cents": -2.87
         },
         {
-          "card": "n40",
-          "from": 4,
-          "position": 12,
+          "card": "n39",
+          "from": 7,
+          "position": 13,
           "ms": 480,
           "cents": 8.0
         },
         {
           "card": "n41",
-          "from": 2,
+          "from": 4,
           "position": 11,
           "ms": 1480,
           "cents": -14.51
@@ -7924,64 +7924,64 @@
           "cents": 2.07
         },
         {
-          "card": "n38",
+          "card": "n40",
           "from": 7,
-          "position": 14,
+          "position": 12,
           "ms": 2140,
           "cents": 17.0
         },
         {
-          "card": "n39",
-          "from": 5,
-          "position": 13,
+          "card": "n38",
+          "from": 2,
+          "position": 14,
           "ms": 360,
           "cents": 7.03
         },
         {
           "card": "n37",
-          "from": 4,
+          "from": 5,
           "position": null,
           "ms": null,
           "cents": null
         },
         {
-          "card": "n38",
-          "from": 4,
-          "position": 14,
+          "card": "n39",
+          "from": 5,
+          "position": 13,
           "ms": 460,
           "cents": -4.86
         },
         {
           "card": "n37",
-          "from": 5,
+          "from": 4,
           "position": 15,
           "ms": 980,
           "cents": 2.44
         },
         {
-          "card": "n36",
+          "card": "n40",
           "from": 6,
-          "position": 16,
+          "position": 12,
           "ms": 540,
           "cents": 8.48
         },
         {
-          "card": "n39",
-          "from": 7,
-          "position": 13,
+          "card": "n38",
+          "from": 2,
+          "position": 14,
           "ms": 320,
           "cents": 2.39
         },
         {
           "card": "n40",
-          "from": 4,
+          "from": 5,
           "position": 12,
           "ms": 420,
           "cents": 8.74
         }
       ],
       "expected": {
-        "score": 34168,
+        "score": 34820,
         "found": 16,
         "answered": 17,
         "best_combo": 5,
@@ -7994,64 +7994,64 @@
       "rules_version": 1,
       "cards": [
         {
-          "card": "n39",
+          "card": "n41",
           "from": 7,
-          "position": 13,
+          "position": 11,
           "ms": 1340,
           "cents": 2.34
         },
         {
           "card": "n37",
-          "from": 4,
+          "from": 1,
           "position": 15,
           "ms": 640,
           "cents": 3.98
         },
         {
-          "card": "n40",
+          "card": "n36",
           "from": 6,
-          "position": 12,
+          "position": 16,
           "ms": 500,
           "cents": 7.08
         },
         {
-          "card": "n37",
-          "from": 2,
-          "position": 15,
+          "card": "n40",
+          "from": 7,
+          "position": 12,
           "ms": 1160,
           "cents": 3.97
         },
         {
-          "card": "n39",
-          "from": 6,
-          "position": 13,
+          "card": "n38",
+          "from": 2,
+          "position": 14,
           "ms": 460,
           "cents": -3.5
         },
         {
           "card": "n36",
-          "from": 4,
+          "from": 5,
           "position": 16,
           "ms": 2120,
           "cents": 7.68
         },
         {
-          "card": "n39",
+          "card": "n41",
           "from": 7,
-          "position": 13,
+          "position": 11,
           "ms": 2140,
           "cents": 19.37
         },
         {
-          "card": "n41",
-          "from": 4,
-          "position": 11,
+          "card": "n40",
+          "from": 1,
+          "position": 12,
           "ms": 1840,
           "cents": 21.46
         },
         {
           "card": "n36",
-          "from": 1,
+          "from": 2,
           "position": 16,
           "ms": 320,
           "cents": 6.11
@@ -8071,15 +8071,15 @@
           "cents": 1.15
         },
         {
-          "card": "n39",
+          "card": "n40",
           "from": 6,
-          "position": 13,
+          "position": 12,
           "ms": 280,
           "cents": -2.35
         },
         {
           "card": "n41",
-          "from": 4,
+          "from": 2,
           "position": 11,
           "ms": 1820,
           "cents": 2.05
@@ -8106,18 +8106,18 @@
           "cents": -5.57
         },
         {
-          "card": "n36",
+          "card": "n41",
           "from": 6,
-          "position": 16,
+          "position": 11,
           "ms": 420,
           "cents": -2.58
         }
       ],
       "expected": {
-        "score": 32847,
+        "score": 34468,
         "found": 17,
         "answered": 17,
-        "best_combo": 4,
+        "best_combo": 5,
         "in_tune": 15
       }
     },
@@ -8134,50 +8134,50 @@
           "cents": -7.2
         },
         {
-          "card": "n40",
+          "card": "n45",
           "from": 7,
-          "position": 12,
+          "position": 14,
           "ms": 500,
           "cents": 4.83
         },
         {
           "card": "n36",
-          "from": 2,
+          "from": 5,
           "position": 16,
           "ms": 300,
           "cents": 0.5
         },
         {
-          "card": "n52",
+          "card": "n38",
           "from": 7,
-          "position": 12,
+          "position": 14,
           "ms": 320,
           "cents": -2.87
         },
         {
           "card": "n37",
-          "from": 2,
+          "from": 5,
           "position": 15,
           "ms": 480,
           "cents": 8.0
         },
         {
-          "card": "n41",
+          "card": "n36",
           "from": 6,
-          "position": 11,
+          "position": 16,
           "ms": 1480,
           "cents": -14.51
         },
         {
-          "card": "n38",
-          "from": 1,
-          "position": 14,
+          "card": "n51",
+          "from": 7,
+          "position": 13,
           "ms": 1060,
           "cents": 5.98
         },
         {
           "card": "n47",
-          "from": 5,
+          "from": 4,
           "position": 12,
           "ms": 600,
           "cents": 0.23
@@ -8197,29 +8197,29 @@
           "cents": 17.0
         },
         {
-          "card": "n43",
+          "card": "n41",
           "from": 6,
-          "position": 16,
+          "position": 11,
           "ms": 360,
           "cents": 7.03
         },
         {
-          "card": "n53",
-          "from": 7,
+          "card": "n52",
+          "from": 1,
           "position": null,
           "ms": null,
           "cents": null
         },
         {
-          "card": "n47",
-          "from": 7,
-          "position": 12,
+          "card": "n46",
+          "from": 1,
+          "position": 13,
           "ms": 460,
           "cents": -4.86
         },
         {
           "card": "n53",
-          "from": 2,
+          "from": 4,
           "position": 11,
           "ms": 980,
           "cents": 2.44
@@ -8247,10 +8247,10 @@
         }
       ],
       "expected": {
-        "score": 46369,
+        "score": 34467,
         "found": 16,
         "answered": 17,
-        "best_combo": 9,
+        "best_combo": 5,
         "in_tune": 14
       }
     },
@@ -8260,28 +8260,28 @@
       "rules_version": 1,
       "cards": [
         {
-          "card": "n46",
+          "card": "n38",
           "from": 7,
-          "position": 13,
+          "position": 14,
           "ms": 1340,
           "cents": 2.34
         },
         {
-          "card": "n45",
-          "from": 4,
-          "position": 14,
+          "card": "n46",
+          "from": 5,
+          "position": 13,
           "ms": 640,
           "cents": 3.98
         },
         {
           "card": "n49",
-          "from": 5,
+          "from": 4,
           "position": 15,
           "ms": 500,
           "cents": 7.08
         },
         {
-          "card": "n52",
+          "card": "n40",
           "from": 6,
           "position": 12,
           "ms": 1160,
@@ -8302,22 +8302,22 @@
           "cents": 7.68
         },
         {
-          "card": "n40",
+          "card": "n39",
           "from": 7,
-          "position": 12,
+          "position": 13,
           "ms": 2140,
           "cents": 19.37
         },
         {
-          "card": "n46",
-          "from": 2,
-          "position": 13,
+          "card": "n47",
+          "from": 4,
+          "position": 12,
           "ms": 1840,
           "cents": 21.46
         },
         {
           "card": "n50",
-          "from": 4,
+          "from": 2,
           "position": 14,
           "ms": 320,
           "cents": 6.11
@@ -8330,22 +8330,22 @@
           "cents": -1.88
         },
         {
-          "card": "n44",
+          "card": "n47",
           "from": 7,
-          "position": 15,
+          "position": 12,
           "ms": 380,
           "cents": 1.15
         },
         {
-          "card": "n52",
-          "from": 6,
-          "position": 12,
+          "card": "n51",
+          "from": 2,
+          "position": 13,
           "ms": 280,
           "cents": -2.35
         },
         {
           "card": "n50",
-          "from": 2,
+          "from": 4,
           "position": 14,
           "ms": 1820,
           "cents": 2.05
@@ -8365,22 +8365,22 @@
           "cents": 6.36
         },
         {
-          "card": "n50",
+          "card": "n41",
           "from": 7,
-          "position": 14,
+          "position": 11,
           "ms": 1020,
           "cents": -5.57
         },
         {
-          "card": "n53",
-          "from": 5,
-          "position": 11,
+          "card": "n52",
+          "from": 1,
+          "position": 12,
           "ms": 420,
           "cents": -2.58
         }
       ],
       "expected": {
-        "score": 30483,
+        "score": 30419,
         "found": 17,
         "answered": 17,
         "best_combo": 4,
@@ -8393,36 +8393,36 @@
       "rules_version": 1,
       "cards": [
         {
-          "card": "n37",
+          "card": "n39",
           "from": 3,
-          "position": 26,
+          "position": 24,
           "ms": 520,
           "cents": -7.2
         },
         {
-          "card": "n39",
-          "from": 7,
-          "position": 24,
+          "card": "n38",
+          "from": 5,
+          "position": 25,
           "ms": 500,
           "cents": 4.83
         },
         {
-          "card": "n45",
-          "from": 5,
-          "position": 25,
+          "card": "n41",
+          "from": 6,
+          "position": 22,
           "ms": 300,
           "cents": 0.5
         },
         {
-          "card": "n40",
-          "from": 6,
-          "position": 23,
+          "card": "n39",
+          "from": 2,
+          "position": 24,
           "ms": 320,
           "cents": -2.87
         },
         {
           "card": "n41",
-          "from": 3,
+          "from": 5,
           "position": 22,
           "ms": 480,
           "cents": 8.0
@@ -8449,36 +8449,36 @@
           "cents": 0.23
         },
         {
-          "card": "n44",
+          "card": "n38",
           "from": 3,
-          "position": 26,
+          "position": 25,
           "ms": 640,
           "cents": 2.07
         },
         {
-          "card": "n46",
-          "from": 7,
-          "position": 24,
+          "card": "n41",
+          "from": 6,
+          "position": 22,
           "ms": 2140,
           "cents": 17.0
         },
         {
-          "card": "n47",
-          "from": 5,
-          "position": 23,
+          "card": "n46",
+          "from": 2,
+          "position": 24,
           "ms": 360,
           "cents": 7.03
         },
         {
           "card": "n38",
-          "from": 3,
+          "from": 5,
           "position": null,
           "ms": null,
           "cents": null
         },
         {
           "card": "n41",
-          "from": 3,
+          "from": 5,
           "position": 22,
           "ms": 460,
           "cents": -4.86
@@ -8491,29 +8491,29 @@
           "cents": 2.44
         },
         {
-          "card": "n37",
+          "card": "n48",
           "from": 6,
-          "position": 26,
+          "position": 22,
           "ms": 540,
           "cents": 8.48
         },
         {
-          "card": "n40",
-          "from": 7,
-          "position": 23,
+          "card": "n39",
+          "from": 2,
+          "position": 24,
           "ms": 320,
           "cents": 2.39
         },
         {
           "card": "n48",
-          "from": 3,
+          "from": 5,
           "position": 22,
           "ms": 420,
           "cents": 8.74
         }
       ],
       "expected": {
-        "score": 34475,
+        "score": 34661,
         "found": 16,
         "answered": 17,
         "best_combo": 5,
@@ -8526,92 +8526,92 @@
       "rules_version": 1,
       "cards": [
         {
-          "card": "n47",
+          "card": "n49",
           "from": 7,
-          "position": 23,
+          "position": 21,
           "ms": 1340,
           "cents": 2.34
         },
         {
           "card": "n38",
-          "from": 3,
+          "from": 1,
           "position": 25,
           "ms": 640,
           "cents": 3.98
         },
         {
-          "card": "n48",
+          "card": "n44",
           "from": 6,
-          "position": 22,
+          "position": 26,
           "ms": 500,
           "cents": 7.08
         },
         {
-          "card": "n45",
-          "from": 2,
-          "position": 25,
+          "card": "n48",
+          "from": 7,
+          "position": 22,
           "ms": 1160,
           "cents": 3.97
         },
         {
-          "card": "n40",
-          "from": 6,
-          "position": 23,
+          "card": "n39",
+          "from": 2,
+          "position": 24,
           "ms": 460,
           "cents": -3.5
         },
         {
           "card": "n37",
-          "from": 3,
+          "from": 5,
           "position": 26,
           "ms": 2120,
           "cents": 7.68
         },
         {
-          "card": "n47",
+          "card": "n49",
           "from": 7,
-          "position": 23,
+          "position": 21,
           "ms": 2140,
           "cents": 19.37
         },
         {
-          "card": "n42",
-          "from": 3,
-          "position": 21,
+          "card": "n41",
+          "from": 1,
+          "position": 22,
           "ms": 1840,
           "cents": 21.46
         },
         {
           "card": "n44",
-          "from": 1,
+          "from": 2,
           "position": 26,
           "ms": 320,
           "cents": 6.11
         },
         {
-          "card": "n47",
+          "card": "n40",
           "from": 7,
           "position": 23,
           "ms": 520,
           "cents": -1.88
         },
         {
-          "card": "n38",
+          "card": "n49",
           "from": 3,
-          "position": 25,
+          "position": 21,
           "ms": 380,
           "cents": 1.15
         },
         {
-          "card": "n40",
-          "from": 6,
-          "position": 23,
+          "card": "n39",
+          "from": 1,
+          "position": 24,
           "ms": 280,
           "cents": -2.35
         },
         {
           "card": "n49",
-          "from": 3,
+          "from": 5,
           "position": 21,
           "ms": 1820,
           "cents": 2.05
@@ -8624,7 +8624,7 @@
           "cents": -7.54
         },
         {
-          "card": "n49",
+          "card": "n42",
           "from": 7,
           "position": 21,
           "ms": 620,
@@ -8638,15 +8638,15 @@
           "cents": -5.57
         },
         {
-          "card": "n44",
+          "card": "n42",
           "from": 6,
-          "position": 26,
+          "position": 21,
           "ms": 420,
           "cents": -2.58
         }
       ],
       "expected": {
-        "score": 34405,
+        "score": 34798,
         "found": 17,
         "answered": 17,
         "best_combo": 5,

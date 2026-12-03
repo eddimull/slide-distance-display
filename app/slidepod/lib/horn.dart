@@ -70,6 +70,9 @@ enum Tubing {
     return r > 0 ? 12 * math.log(r) / math.ln2 : null;
   }
 
+  /// [Spot.slack] per position past 1st.
+  static const double slackPerPosition = 0.25;
+
   /// Positions this tubing reaches before the slide runs out (a little past
   /// 7th): F T1–T6, G♭ 1–6, both 1–5.
   int get positions {
@@ -92,6 +95,19 @@ extension type const Spot(int code) {
   /// Where the slide is for it, in open-horn semitones (0 = 1st).
   double get semis =>
       tubing == Tubing.open ? position - 1.0 : tubing.slideSemis(position);
+
+  /// Extra room (semitones) further out than [semis] for a valve's
+  /// position, growing the further out it is: T6 to about 7.6 beyond the
+  /// usual window. Low notes on a valve sit further out than the ideal
+  /// tubing says (C2 with an F trigger is played nearly off the end of the
+  /// slide, not at 6.4), and the pitch, not the slide, says the trigger is
+  /// down.
+  double get slack => tubing == Tubing.open ? 0 : Tubing.slackPerPosition * (position - 1);
+
+  /// Whether the slide at [s] counts as here: within [tolerance] of it, and
+  /// for a valve's, [slack] more further out.
+  bool contains(double s, double tolerance) =>
+      s >= semis - tolerance && s <= semis + tolerance + slack;
 
   /// The open position nearest the slide there (1–7).
   int get nearest => (1 + semis.round()).clamp(1, 7);
@@ -182,11 +198,19 @@ enum Horn {
     PitchHit? best;
     var bestDist = double.infinity, bestRaw = double.infinity;
     for (final t in openOnly ? const [Tubing.open] : tubings) {
-      final end = t == Tubing.open ? 6.0 : t.slideSemis(t.positions);
+      final open = t == Tubing.open;
+      final end = open ? 6.0 : t.slideSemis(t.positions);
       for (var n = minPartial; n <= maxPartial; n++) {
         final s = t.slideForPitch(freq, n, f0);
         if (s == null || s < -0.5 || s > end + 0.5) continue;
-        final raw = (s - sensedSemis).abs();
+        // A valve's note played further out than the ideal tubing has it
+        // is still that note: the slack of its position counts as there.
+        final slack = open
+            ? 0.0
+            : Tubing.slackPerPosition * math.max(0, t.tubingSemis(s));
+        final raw = sensedSemis > s
+            ? math.max(0.0, sensedSemis - s - slack)
+            : s - sensedSemis;
         final d = raw + (t == Tubing.open ? 0 : openBias);
         if (d < bestDist) {
           bestDist = d;

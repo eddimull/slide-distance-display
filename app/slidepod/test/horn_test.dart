@@ -52,6 +52,19 @@ void main() {
       expect(Horn.tenor.resolve(hz(48), 0.1), isNull);
       // F3 in 1st, open or with the trigger: taken as open.
       expect(Horn.tenorF.resolve(hz(53), 0.0)!.tubing, Tubing.open);
+      // C2 with the trigger is played nearly off the end (about 7, not the
+      // ideal 6.4): still T6.
+      final c2 = Horn.tenorF.resolve(hz(36), 7.1)!;
+      expect((c2.tubing, c2.partial), (Tubing.f, 2));
+      final live = LivePosition(horn: Horn.tenorF);
+      live.update(7.1, freq: hz(36));
+      expect(live.spot, const Spot(16));
+      expect(const Spot(16).contains(7.6, 0.6), isTrue);
+      expect(const Spot(16).contains(5.7, 0.6), isFalse);
+      // E3 in open 7th stays open, though T6 reaches that far.
+      expect(Horn.tenorF.resolve(hz(52), 6.0)!.tubing, Tubing.open);
+      final open7 = LivePosition(horn: Horn.tenorF)..update(6.0, freq: hz(52));
+      expect(open7.spot, const Spot(7));
       // B1 on a bass: both valves, 4th.
       final b = Horn.bass.resolve(hz(35), Tubing.both.slideSemis(4))!;
       expect((b.tubing, b.partial), (Tubing.both, 2));
