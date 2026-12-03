@@ -518,7 +518,11 @@ class _FlashCardScreenState extends State<FlashCardScreen>
     with SingleTickerProviderStateMixin {
   late final FlashCardRound _round =
       FlashCardRound(
-          rules: _r, deck: widget.spec.deck(), rng: widget.rng, log: debugPrint);
+          rules: _r,
+          deck: widget.spec.deck(),
+          rng: widget.rng,
+          horn: widget.cal.horn,
+          log: debugPrint);
 
   /// Note levels: every card's staff is drawn to the level's whole range
   /// (each clef's notes in that clef), at a space that fits the ring, so
@@ -1049,7 +1053,17 @@ class _FlashCardScreenState extends State<FlashCardScreen>
                       SizedBox(
                         height: 24,
                         child: last == null
-                            ? null
+                            ? switch (_round.hint) {
+                                null => null,
+                                final h => Text(
+                                    h == TriggerHint.useTrigger
+                                        ? 'Use the trigger · ${_positions(card)}'
+                                        : 'No trigger · ${_positions(card)}',
+                                    style: const TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w600,
+                                        color: TakeStyle.warn)),
+                              }
                             : Text(
                                 last.hit
                                     ? '${widget.spec.notes ? '${ordinalPos(last.position!)} · ' : ''}'

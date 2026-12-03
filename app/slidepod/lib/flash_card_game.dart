@@ -327,6 +327,11 @@ class CardResult {
   int get distance => card.distanceFrom(from);
 }
 
+/// The right note, played the wrong way: in an open position when the card
+/// wants the trigger (Trigger Zone), or with the trigger when it wants an
+/// open position. Only a hint: it scores nothing either way.
+enum TriggerHint { useTrigger, noTrigger }
+
 /// One round. Feed it the time and where the slide is ([update]); it moves
 /// through the countdown, the cards, and the result of each.
 class FlashCardRound {
@@ -339,10 +344,14 @@ class FlashCardRound {
   /// take. Null: quiet. Never changes the scoring.
   final void Function(String)? log;
 
+  /// The player's horn, for [hint] (which of its positions give the note).
+  final Horn horn;
+
   FlashCardRound(
       {this.rules = const FlashCardRules(),
       FlashDeck? deck,
       math.Random? rng,
+      this.horn = Horn.tenor,
       this.log})
       : deck = deck ?? PositionDeck(),
         _rng = rng ?? math.Random();
@@ -393,6 +402,11 @@ class FlashCardRound {
   /// Playing levels: the pitch heard last, against the card's note
   /// (null = nothing heard), for the screen's meter.
   double? heardCents;
+
+  /// Playing levels: the card's note is sounding, but played the wrong
+  /// way (see [TriggerHint]); null until it is. Cleared when the slide gets
+  /// to an answer, and with each card.
+  TriggerHint? hint;
 
   /// Position (1–7) nearest the slide, last seen.
   int? _at;
@@ -507,6 +521,13 @@ class FlashCardRound {
           // The right note, sounding, or it isn't there yet.
           if (cents == null || cents.abs() > rules.pitchGateCents!) zone = null;
         }
+        if (zone != null) {
+          hint = null;
+        } else if (semis != null &&
+            cents != null &&
+            cents.abs() <= rules.pitchGateCents!) {
+          hint = _wrongWay(semis) ?? hint;
+        }
         if (log != null) _logFrame(now, semis, mm, inRange, zone, cents);
         if (zone != null) {
           if (zone != _enteredPos) {
@@ -576,7 +597,27 @@ class FlashCardRound {
     }
   }
 
+  /// The card's note sounds with the slide at [semis] but not in one of
+  /// its answers: is the slide where [horn] plays it the other way?
+  TriggerHint? _wrongWay(double semis) {
+    final c = card!, midi = c.midi;
+    if (midi == null) return null;
+    bool plays(Spot s) => [
+          for (var n = 2; n <= 10; n++) horn.midiAtSpot(n, s),
+        ].contains(midi);
+    final wantsTrigger = c.positions.every((p) => p >= 10);
+    for (final s in horn.spots) {
+      final valve = s.tubing != Tubing.open;
+      if (valve == wantsTrigger) continue;
+      if (s.contains(semis, rules.tolerance) && plays(s)) {
+        return wantsTrigger ? TriggerHint.useTrigger : TriggerHint.noTrigger;
+      }
+    }
+    return null;
+  }
+
   void _deal(int now) {
+    hint = null;
     _from = _at ?? 1;
     card = deck.deal(_from, card, _rng);
     _shownAt = now;

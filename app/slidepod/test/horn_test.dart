@@ -186,4 +186,38 @@ void main() {
     expect(find.text('T2'), findsOneWidget);
     expect(trigger, open);
   });
+
+  test('the right note played the wrong way gets a hint', () {
+    const rules = FlashCardRules(pitchGateCents: 25, tolerance: 0.6);
+    // Dealt from 1st; the slide goes to [semis] playing the card's note.
+    FlashCardRound play(FlashDeck deck, Horn horn, double semis, int midi) {
+      final r = FlashCardRound(rules: rules, deck: deck, horn: horn)..start(0);
+      for (var t = 0; t <= 3500; t += 20) {
+        r.update(t, t <= 3000 ? 0.0 : semis, freq: hz(midi));
+      }
+      return r;
+    }
+
+    // Trigger Zone: B2 in open 7th.
+    final tz = NoteDeck(
+        horn: Horn.bass, tubings: const [Tubing.f], lowMidi: 47, highMidi: 47,
+        maxPartial: 3);
+    expect(play(tz, Horn.tenorF, 6.0, 47).hint, TriggerHint.useTrigger);
+    // At T2 it's answered: no hint.
+    final ok = play(tz, Horn.tenorF, 1.35, 47);
+    expect(ok.hint, isNull);
+    // Play the Note: C3 with the trigger in 1st, not open 6th.
+    final open = NoteDeck(lowMidi: 48, highMidi: 48, maxPartial: 4);
+    final r = FlashCardRound(rules: rules, deck: open, horn: Horn.tenorF)..start(0);
+    for (var t = 0; t <= 3500; t += 20) {
+      r.update(t, t <= 3000 ? 3.0 : 0.0, freq: t <= 3000 ? null : hz(48));
+    }
+    expect(r.hint, TriggerHint.noTrigger);
+    // A horn without a trigger can't be using one.
+    final plain = FlashCardRound(rules: rules, deck: open)..start(0);
+    for (var t = 0; t <= 3500; t += 20) {
+      plain.update(t, t <= 3000 ? 3.0 : 0.0, freq: t <= 3000 ? null : hz(48));
+    }
+    expect(plain.hint, isNull);
+  });
 }
