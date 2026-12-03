@@ -245,33 +245,22 @@ void main() {
     expect(live.spot, const Spot(16));
   });
 
-  test('G2 in T6 counts with a jumpy sensor, and open 4th still warns', () {
-    const rules = FlashCardRules(pitchGateCents: 25, tolerance: 0.6);
+  test('G♭2–A2 aren\'t trigger notes on the F side: G2 is open 4th', () {
+    // Not dealt in Trigger Zone; B♭2, B2 and C3 are.
     final deck = NoteDeck(
-        horn: Horn.bass, tubings: const [Tubing.f], lowMidi: 43, highMidi: 43,
+        horn: Horn.bass, tubings: const [Tubing.f], lowMidi: 42, highMidi: 48,
         maxPartial: 3);
-    FlashCardRound play(double? Function(math.Random) reading) {
-      final r = FlashCardRound(rules: rules, deck: deck, horn: Horn.tenorF)..start(0);
-      final rng = math.Random(5);
-      for (var t = 0; t <= 4500 && r.results.isEmpty; t += 20) {
-        r.update(t, t <= 3000 ? 1.0 : reading(rng), freq: t <= 3000 ? null : hz(43));
-      }
-      return r;
-    }
-
-    // Far out: nothing half the time, else anywhere from 4.3 to 7.
-    final far = play((rng) => rng.nextBool() ? null : 4.3 + rng.nextDouble() * 2.7);
-    expect(far.results.single.position, 16);
-    // Open 4th, read steadily: not a hit, and told to use the trigger.
-    final open = play((rng) => 3.0 + (rng.nextDouble() - 0.5) * 0.2);
-    expect(open.results, isEmpty);
-    expect(open.hint, TriggerHint.useTrigger);
-    // Live: T6 while far, 4th when it reads 4th.
-    final live = LivePosition(horn: Horn.tenorF);
-    live.update(6.0, freq: hz(43), blind: true);
-    expect(live.spot, const Spot(16));
-    final live4 = LivePosition(horn: Horn.tenorF)..update(3.0, freq: hz(43));
-    expect(live4.spot, const Spot(4));
+    expect([for (final c in deck.cards) c.label], ['B♭2', 'B2', 'C3']);
+    expect(deck.cards.first.positions, {13});
+    // Far out, blind, G2 in tune: still not T6.
+    final live = LivePosition(horn: Horn.tenorF)
+      ..update(6.0, freq: hz(43), blind: true);
+    expect(live.spot?.tubing, isNot(Tubing.f));
+    expect((LivePosition(horn: Horn.tenorF)..update(3.0, freq: hz(43))).spot,
+        const Spot(4));
+    // Low notes still are: C2 is T6.
+    expect((LivePosition(horn: Horn.tenorF)..update(6.0, freq: hz(36), blind: true))
+        .spot, const Spot(16));
   });
 
   group('review fixes', () {
@@ -311,24 +300,6 @@ void main() {
               highMidi: 53, maxPartial: 4).cards, isEmpty);
       expect(NoteDeck(horn: Horn.bass, tubings: const [Tubing.both], lowMidi: 43,
               highMidi: 43, maxPartial: 3).cards, isEmpty);
-    });
-
-    test('back in from T6 to open 4th, G2 reads open 4th straight away', () {
-      final deck = NoteDeck(lowMidi: 43, highMidi: 43, maxPartial: 3);
-      final r = round(deck, Horn.tenorF);
-      // Far out (blind), then in to 4th: the hold starts on arrival.
-      for (var t = 0; t <= 3200; t += 20) {
-        r.update(t, t <= 3000 ? 5.0 : null, freq: t <= 3000 ? null : hz(43));
-      }
-      hold(r, 3.0, 43, from: 3220);
-      expect(r.results.single.position, 4);
-      expect(r.results.single.ms, lessThan(400));
-
-      final live = LivePosition(horn: Horn.tenorF)
-        ..update(6.0, freq: hz(43), blind: true);
-      expect(live.spot, const Spot(16));
-      live.update(3.0, freq: hz(43));
-      expect(live.spot, const Spot(4));
     });
 
     test('resolve: a match out of reach doesn\'t hide one in reach', () {

@@ -341,7 +341,8 @@ NoteDeck _triggerFirstTwo() => NoteDeck(
 NoteDeck _triggerLow() => NoteDeck(
     horn: Horn.bass, tubings: const [Tubing.f], lowMidi: 36, highMidi: 41,
     maxPartial: 2);
-// Up to C3 (Horn.triggerTop): above it the trigger is hardly ever used.
+// The notes the F trigger is used for (Horn.valveNote): C2–F2, and
+// B♭2–C3 (not G♭2–A2, played open).
 NoteDeck _triggerAllF() => NoteDeck(
     horn: Horn.bass, tubings: const [Tubing.f], lowMidi: 36, highMidi: 48,
     maxPartial: 4);

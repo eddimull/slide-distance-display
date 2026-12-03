@@ -199,6 +199,14 @@ enum Horn {
   /// horn's: no valve positions, no trigger warnings.
   static const int triggerTop = 48;
 
+  /// Whether [midi] is looked for on [t] at all: the notes players use
+  /// the valve for. Nothing above C3; and on the F side, of the partial
+  /// at the bottom of the bass clef staff only B♭2, B2 and C3 (T3–T1):
+  /// G♭2–A2 are played open (G2 in 4th, not T6).
+  static bool valveNote(Tubing t, int midi) =>
+      t == Tubing.open ||
+      (midi <= triggerTop && !(t == Tubing.f && midi >= 42 && midi <= 45));
+
   /// Slides closer than this (semitones) are one place to the sensor.
   static const double sameSlide = 0.25;
 
@@ -222,7 +230,7 @@ enum Horn {
     Spot? best;
     var bestD = double.infinity;
     for (final s in spots) {
-      if (s.tubing != Tubing.open && midi > triggerTop) continue;
+      if (!valveNote(s.tubing, midi)) continue;
       if (!s.contains(semis, tolerance) || !plays(s, midi)) continue;
       final d = s.distanceTo(semis) + (s.tubing == Tubing.open ? 0 : openBias);
       if (d < bestD) {
@@ -246,11 +254,11 @@ enum Horn {
   /// (C2 with an F trigger is T6, whatever a jumpy reading far out says).
   Spot? placeByPitch(int midi,
       {double? near, double apart = 1, double? fresh, double freshTolerance = 0.6}) {
-    if (midi > triggerTop) return null;
     final c = [
       for (final s in spots)
-        for (var n = 2; n <= 4; n++)
-          if (midiAtSpot(n, s) == midi) s,
+        if (valveNote(s.tubing, midi))
+          for (var n = 2; n <= 4; n++)
+            if (midiAtSpot(n, s) == midi) s,
     ];
     if (fresh != null &&
         c.any((s) =>
@@ -287,8 +295,8 @@ enum Horn {
     PitchHit? best;
     var bestDist = double.infinity;
     final midi = (69 + 12 * math.log(freq / 440) / math.ln2).round();
-    final valves = !openOnly && midi <= triggerTop;
-    for (final t in valves ? tubings : const [Tubing.open]) {
+    for (final t in openOnly ? const [Tubing.open] : tubings) {
+      if (!valveNote(t, midi)) continue;
       final open = t == Tubing.open;
       final end = open ? 6.0 : t.slideSemis(t.positions);
       for (var n = minPartial; n <= maxPartial; n++) {
