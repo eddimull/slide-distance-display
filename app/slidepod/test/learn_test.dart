@@ -561,4 +561,22 @@ void main() {
     expect(shown(), isNull);
     await frames.close();
   });
+
+  testWidgets('the combo strip: in a row, the next multiplier, and lost',
+      (tester) async {
+    Future<void> show(ComboStrip c) => tester.pumpWidget(MaterialApp(
+        home: Scaffold(body: Padding(padding: const EdgeInsets.all(16), child: c))));
+    await show(const ComboStrip(combo: 2, step: 3, max: 4, multiplier: 1));
+    expect(find.text('×1'), findsOneWidget);
+    expect(find.text('2 in a row'), findsOneWidget);
+    expect(find.text('1 more for ×2'), findsOneWidget);
+    await show(const ComboStrip(combo: 6, step: 3, max: 4, multiplier: 3));
+    expect(find.text('×3'), findsOneWidget);
+    expect(find.text('3 more for ×4'), findsOneWidget);
+    await show(const ComboStrip(combo: 10, step: 3, max: 4, multiplier: 4));
+    expect(find.text('Top multiplier'), findsOneWidget);
+    await show(const ComboStrip(combo: 0, step: 3, max: 4, multiplier: 1, lost: 8));
+    expect(find.text('Combo lost'), findsOneWidget);
+    expect(find.text('was ×3 · 8 in a row'), findsOneWidget);
+  });
 }

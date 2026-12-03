@@ -725,12 +725,6 @@ class _FlashCardScreenState extends State<FlashCardScreen>
               widget.pod!(context),
               const SizedBox(width: 10),
             ],
-            _ComboPips(_round.combo, _round.multiplier, _r.comboStep, _r.maxMultiplier),
-            const SizedBox(width: 8),
-            Semantics(
-                label: 'Multiplier ×${_round.multiplier}, combo ${_round.combo}',
-                child: ExcludeSemantics(child: MultBadge(_round.multiplier))),
-            const SizedBox(width: 10),
             ConstrainedBox(
               constraints: const BoxConstraints(minWidth: 64),
               child: Text(thousands(_round.score),
@@ -989,6 +983,17 @@ class _FlashCardScreenState extends State<FlashCardScreen>
     );
   }
 
+  /// The combo [r] broke: how many in a row before it.
+  int _comboBefore(CardResult r) {
+    final i = _round.results.indexOf(r);
+    return i > 0 ? _round.results[i - 1].comboAfter : 0;
+  }
+
+  /// [r] raised the multiplier.
+  bool _multUp(CardResult r) =>
+      r.comboAfter > 0 &&
+      _r.multiplier(r.comboAfter) > _r.multiplier(r.comboAfter - 1);
+
   Widget _card() {
     final card = _round.card!;
     final feedback = _round.phase == FlashPhase.feedback;
@@ -1024,11 +1029,34 @@ class _FlashCardScreenState extends State<FlashCardScreen>
             ),
           ),
         ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          child: ComboStrip(
+            combo: _round.combo,
+            step: _r.comboStep,
+            max: _r.maxMultiplier,
+            multiplier: _round.multiplier,
+            // Just lost: how many in a row it was.
+            lost: last != null && last.brokeCombo ? _comboBefore(last) : null,
+          ),
+        ),
         Expanded(
-          child: Center(
-            child: SizedBox(
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+          Center(
+            child: Container(
               width: ring,
               height: ring,
+              // On a multiplier, the ring glows in its colour.
+              decoration: _round.multiplier > 1
+                  ? BoxDecoration(shape: BoxShape.circle, boxShadow: [
+                      BoxShadow(
+                          color: multColor(_round.multiplier).$2.withValues(alpha: 0.18),
+                          blurRadius: 40,
+                          spreadRadius: 4),
+                    ])
+                  : null,
               child: Stack(
                 alignment: Alignment.center,
                 children: [
@@ -1113,6 +1141,29 @@ class _FlashCardScreenState extends State<FlashCardScreen>
                 ],
               ),
             ),
+          ),
+          // This card raised the multiplier.
+          if (last != null && last.hit && _multUp(last))
+            Positioned(
+              top: 12,
+              child: Transform.rotate(
+                angle: -0.1,
+                child: Container(
+                  key: const Key('combo-up'),
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: multColor(_r.multiplier(last.comboAfter)).$2,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text('×${_r.multiplier(last.comboAfter)} combo!',
+                      style: TakeStyle.mono.copyWith(
+                          fontSize: 26,
+                          fontWeight: FontWeight.w600,
+                          color: TakeStyle.onAccent)),
+                ),
+              ),
+            ),
+            ],
           ),
         ),
         if (widget.spec.needsPitch)
@@ -1820,32 +1871,111 @@ String thousands(int n) {
   return b.toString();
 }
 
-class _ComboPips extends StatelessWidget {
-  final int combo, mult, step, max;
-  const _ComboPips(this.combo, this.mult, this.step, this.max);
+/// The combo during a round: the multiplier, cards in a row, and a bar to
+/// the next multiplier, in the multiplier's colour. [lost]: the combo just
+/// broken (cards in a row), shown in red until the next card.
+class ComboStrip extends StatelessWidget {
+  final int combo, step, max, multiplier;
+  final int? lost;
+  const ComboStrip(
+      {super.key,
+      required this.combo,
+      required this.step,
+      required this.max,
+      required this.multiplier,
+      this.lost});
 
   @override
-  Widget build(BuildContext context) => ExcludeSemantics(
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (var i = 0; i < step; i++)
-              Container(
-                width: 7,
-                height: 7,
-                margin: const EdgeInsets.only(left: 3),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: mult >= max
-                      ? const Color(0xFF8FD694)
-                      : i < combo % step
-                          ? TakeStyle.text
-                          : TakeStyle.line,
+  Widget build(BuildContext context) {
+    final lostFrom = lost;
+    final atMax = multiplier >= max;
+    final Color bg, fg, border, bar, barOff;
+    final String title, aside;
+    if (lostFrom != null) {
+      bg = Seventh.offBg;
+      fg = Seventh.off;
+      border = const Color(0xFF7A3A3A);
+      bar = barOff = const Color(0xFF5A2A2A);
+      title = 'Combo lost';
+      aside = 'was ×${math.min(max, 1 + lostFrom ~/ step)} · $lostFrom in a row';
+    } else {
+      (bg, fg) = multColor(multiplier);
+      border = multiplier > 1 ? fg.withValues(alpha: 0.5) : Colors.transparent;
+      bar = fg;
+      barOff = multiplier > 1 ? fg.withValues(alpha: 0.2) : TakeStyle.line;
+      title = combo == 0 ? 'No combo yet' : '$combo in a row';
+      aside = atMax
+          ? 'Top multiplier'
+          : '${step - combo % step} more for ×${multiplier + 1}';
+    }
+    final filled = lostFrom != null ? 0 : (atMax ? step : combo % step);
+    return Semantics(
+      label: lostFrom != null
+          ? 'Combo lost'
+          : 'Multiplier ×$multiplier, $combo in a row',
+      child: ExcludeSemantics(
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: border),
+          ),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 60,
+                child: Text('×${lostFrom != null ? 1 : multiplier}',
+                    style: TakeStyle.mono.copyWith(
+                        fontSize: 30, fontWeight: FontWeight.w600, color: fg)),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(title,
+                              style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: multiplier > 1 || lostFrom != null
+                                      ? fg
+                                      : TakeStyle.text)),
+                        ),
+                        Text(aside,
+                            style: TextStyle(
+                                fontSize: 12, color: fg.withValues(alpha: 0.8))),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        for (var i = 0; i < step; i++) ...[
+                          if (i > 0) const SizedBox(width: 5),
+                          Expanded(
+                            child: Container(
+                              height: 8,
+                              decoration: BoxDecoration(
+                                color: i < filled ? bar : barOff,
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
                 ),
               ),
-          ],
+            ],
+          ),
         ),
-      );
+      ),
+    );
+  }
 }
 
 /// How far the note heard is from the card's: a bar from −50 to +50¢ with
