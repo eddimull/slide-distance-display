@@ -47,6 +47,13 @@ P = dict(
     JST_POCKET=(100.4, 106.0, 107.0, 117.6),   # J2 + plug and lead bend (PCB coords)
     USB=(127.8, 120.37), USB_HALF=5.5,         # J1, mouth out the -X wall
     SW=(130.2, 110.35), SW_HALF=6.0, SW_RELIEF_R=4.0,   # SW3, lever out the -X wall
+    # SEAL_SIDE closes up the -X wall: the USB-C gets a rounded window just big enough for a
+    # plug's overmold (USB_HALF wide, USB_WIN_H tall, centred on the shell), and the switch a
+    # slot just big enough for its lever (both positions), with a shallow outside scoop so a
+    # fingernail reaches the lever tip (0.8 mm into the wall). USB_PLUG writes a TPU bung.
+    SEAL_SIDE=False, USB_SHELL_H=3.26, USB_WIN_H=7.0, USB_WIN_R=2.5,
+    SW_LEVER=(1.4, 2.85, 1.45), SW_LEVER_Z=(0.2, 1.4),  # MSK12C02 lever: x from the switch
+    SW_SLOT_CLR=0.35, SW_SCOOP_D=0.6, SW_SCOOP_HALF=3.5,  # centre (out), half-travel; z
     SENSOR=(4.9, 2.5), WINDOW_CLR=0.6,         # VL53L1X body, window margin
     LEDS=(118.4, 112.0, 117.4), LED_SLOT_W=2.0,  # LED1-3 and D3 in a column: x, y0, y1
     FRONT_HT=3.2,       # tallest front part (the USB-C)
@@ -60,6 +67,14 @@ P = dict(
 
     BRACE_RAIL_D=3.5,
     STRAP_W=13.0, STRAP_T=2.5, EAR_BAR=2.0, TUNNEL_ROOF=0.5, TUNNEL_FLOOR=1.0,
+    TUBE_STRAP_W=13.0,      # tube strap tunnel width (26 for 1" elastic straps: VARIANTS)
+    # tube groove floor: None leaves it where the swept V's flat puts it (shared with the
+    # brace groove); a number raises it to this far under the tube (steep V angles sink it)
+    TUBE_FLOOR_GAP=None,
+    # tube strap tunnel over the board instead of in an extension in front of the cover:
+    # starts TUNNEL_CORNER_CLR past the groove's corner, and the body drops (SENSOR_DROP
+    # grows) until BOARD_ROOF of material is left between the tunnel and the board pocket
+    TUNNEL_OVER_BOARD=False, TUNNEL_CORNER_CLR=1.0, BOARD_ROOF=0.8,
     BRACE_STRAP_Y0=3.1,     # tunnel starts 1.5 mm above the bottom wall (clear of the snaps)
     BRACE_RECESS_MARGIN=0.5,  # recess beyond the strap's width, top and bottom
     TUBE_EXIT_R=1.5,    # tube strap's exit edges (the brace strap's get a full half-round)
@@ -69,10 +84,26 @@ P = dict(
     BEAD_H=0.35, BEAD_W=0.8,
     LATCHES=((8.5, 5.0), (17.0, 5.0)),       # (x centre, width), clear of the board snaps
     ARM_L=7.0, ARM_T=1.0, NUB=0.5,
+    # or screws: COVER_SCREWS replaces the bead and latch arms with three M2 x 8 pan-head
+    # self-tappers from the front (as rev 0.3), into ears outside the walls
+    COVER_SCREWS=False, EAR_R=2.5, EAR_OUT=0.9, EAR_TOP=2.8,
+    # a fourth screw at the -X top corner, inside the outline above the board (the USB-C plug
+    # and the tube strap leave no room for an ear there): needs the body dropped further
+    TOP_SCREW=False, TOP_SCREW_X_IN=4.0, TOP_SCREW_MARGIN=0.3,
+    SCREW_CLEAR=2.4, SCREW_PILOT=1.6, SCREW_DEPTH=8.0, HEAD_D=4.0, HEAD_SINK=1.6,
 
     ROUND=1.2, ROUND_TOP=0.8,
     GAPS=(45.0, 60.0), CROSSBAR_D=13.0,
 )
+
+
+def rrect_x(x0, x1, y0, y1, z0, z1, r):
+    """Box along X with its four X-direction edges rounded to r."""
+    s = box(x0, x1, y0 + r, y1 - r, z0, z1).fuse(box(x0, x1, y0, y1, z0 + r, z1 - r))
+    for yy in (y0 + r, y1 - r):
+        for zz in (z0 + r, z1 - r):
+            s = s.fuse(cyl((x0, yy, zz), (x1, yy, zz), r))
+    return s.removeSplitter()
 
 
 def build(p):
@@ -84,8 +115,33 @@ def build(p):
 
     sx_, sy_ = p['PCB_SENSOR']
 
+    # groove levels (they don't depend on the body's height)
+    hx = tube_r + clr + p['TUBE_HORN_T']
+    tube_apex = -(tube_r + lin) / sa
+    brace_apex = -(brace_r + clr) + (brace_r + lin) / sa
+    flat_d = min(-(tube_r + clr + lin) - tube_apex, brace_apex)
+    tube_flat = tube_apex + flat_d
+    tube_floor = tube_flat
+    if p['TUBE_FLOOR_GAP'] is not None:
+        tube_floor = max(tube_flat, -(tube_r + clr + lin) - p['TUBE_FLOOR_GAP'])
+    horn_top = min(p['TUBE_HORN_TOP'], tube_apex + (hx - 1.0) / ta)
+    st, sw, eb = p['STRAP_T'], p['STRAP_W'], p['EAR_BAR']
+    t_y1 = tube_floor - p['TUNNEL_ROOF']                # tube strap tunnel, under the V floor
+    t_y0 = t_y1 - st
+    drop = p['SENSOR_DROP']
+    if p['TUNNEL_OVER_BOARD']:      # board pocket's top BOARD_ROOF under the tunnel
+        poy_ = p['PCB_ORIGIN'][1]
+        top = -drop + max(poy_ - sy_, poy_ + p['BOARD_H'] - sy_) + p['BOARD_FIT']
+        drop += max(0.0, top - (t_y0 - p['BOARD_ROOF']))
+        if p['COVER_SCREWS'] and p['TOP_SCREW']:
+            # the -X top screw goes in above the board, its head under the cover's top edge
+            # (the tunnel's floor): the board drops until the pilot clears its pocket
+            top_y = t_y0 - p['TUNNEL_FLOOR'] - p['HEAD_D'] / 2 - p['TOP_SCREW_MARGIN']
+            top = -drop + max(poy_ - sy_, poy_ + p['BOARD_H'] - sy_) + p['BOARD_FIT']
+            drop += max(0.0, top - (top_y - p['SCREW_PILOT'] / 2 - p['BOARD_ROOF']))
+
     def W(px, py):      # KiCad -> world XY, seen from the parts side, antenna down
-        return sx_ - px, -p['SENSOR_DROP'] + (py - sy_)
+        return sx_ - px, -drop + (py - sy_)
 
     def wrect(r):
         (xa, ya), (xb, yb) = W(r[0], r[1]), W(r[2], r[3])
@@ -103,20 +159,19 @@ def build(p):
     lid_in = z_front + p['FRONT_HT'] + p['LID_CLR']
     lid_out = lid_in + p['LID_T']
 
-    hx = tube_r + clr + p['TUBE_HORN_T']
-    tube_apex = -(tube_r + lin) / sa
-    brace_apex = -(brace_r + clr) + (brace_r + lin) / sa
-    flat_d = min(-(tube_r + clr + lin) - tube_apex, brace_apex)
-    tube_flat = tube_apex + flat_d
-    horn_top = min(p['TUBE_HORN_TOP'], tube_apex + (hx - 1.0) / ta)
     ys0 = oy1 - 0.5
-    st, sw, eb = p['STRAP_T'], p['STRAP_W'], p['EAR_BAR']
-    t_y1 = tube_flat - p['TUNNEL_ROOF']                 # tube strap tunnel, under the V floor
-    t_y0 = t_y1 - st
     y_ext0 = t_y0 - p['TUNNEL_FLOOR']                    # underside of hood + extension
-    assert y_ext0 < py1, 'hood must reach down over the board pocket'
+    # the hood must reach down over the board pocket, unless the board sits wholly under the
+    # cover (dropped for the top screw)
+    assert y_ext0 < py1 or y_ext0 >= py1 + p['WALL'] - 0.01, 'hood must reach down over the board pocket'
     sz0 = -p['BRACE_RAIL_D']
-    sz1 = lid_out + eb + sw + eb                         # saddle runs to the tunnel's far side
+    tw = p['TUBE_STRAP_W']
+    if p['TUNNEL_OVER_BOARD']:
+        tz0 = brace_apex + p['CORNER_R'] + p['TUNNEL_CORNER_CLR']
+        sz1 = max(tz0 + tw + eb, lid_out + eb)
+    else:
+        tz0 = lid_out + eb
+        sz1 = tz0 + tw + eb                              # saddle runs to the tunnel's far side
 
     # --- tray --------------------------------------------------------------------------
     body = rbox(ox0, ox1, oy0, oy1, 0, z_top,
@@ -140,12 +195,13 @@ def build(p):
     ext = rbox(-hx, hx, y_ext0, horn_top, lid_out - 0.01, sz1,
                [(RT, 'z', {'x': -hx, 'y': horn_top}), (RT, 'z', {'x': hx, 'y': horn_top}),
                 (R, 'z', {'x': -hx, 'y': y_ext0}), (R, 'z', {'x': hx, 'y': y_ext0})])
-    hood = box(ox0, ox1, y_ext0, oy1, z_top - 0.01, lid_out)
-    body = body.fuse(ext).fuse(hood)
-    body = body.cut(box(px0, px1, y_ext0 - 1, py1, z_top - 0.02, lid_in))      # over the parts
-    # tube strap tunnel across the extension, just under the V floor
-    tz0 = lid_out + eb
-    body = body.cut(box(-hx - 1, hx + 1, t_y0, t_y1, tz0, tz0 + sw))
+    body = body.fuse(ext)
+    if oy1 > y_ext0:
+        body = body.fuse(box(ox0, ox1, y_ext0, oy1, z_top - 0.01, lid_out))     # hood
+    if py1 > y_ext0 - 1:
+        body = body.cut(box(px0, px1, y_ext0 - 1, py1, z_top - 0.02, lid_in))  # over the parts
+    # the cover's space (the saddle reaches below the cover's top edge when the body drops)
+    body = body.cut(box(ox0 - 6, ox1 + 6, oy0 - 6, y_ext0, z_top, lid_out))
 
     # brace rail: the tray's outline carried back over the brace
     body = body.fuse(rbox(ox0, ox1, oy0, ys0 + 0.01, sz0, 0.01,
@@ -180,6 +236,13 @@ def build(p):
                              V(D * ta, p0.y, za - D), V(-D * ta, p0.y, za - D),
                              V(-flat_d * ta, p0.y, za - flat_d)])
     body = body.cut(path.makePipeShell([prof], True, False))
+    if tube_floor > tube_flat:      # raise the tube groove's floor (past the corner)
+        body = body.fuse(box(-hx, hx, tube_flat - 0.01, tube_floor, za + Ra, sz1))
+    # tube strap tunnel, just under the V floor: across the extension, or over the board and
+    # out through the tray's top on both sides
+    tx0, tx1 = (ox0 - 1, ox1 + 1) if p['TUNNEL_OVER_BOARD'] else (-hx - 1, hx + 1)
+    assert t_y0 - p['BOARD_ROOF'] >= py1 - 0.01 or not p['TUNNEL_OVER_BOARD'], 'tunnel on the board'
+    body = body.cut(box(tx0, tx1, t_y0, t_y1, tz0, tz0 + tw))
 
     # --- side-wall cutouts: USB-C plug and switch lever (both on the -X wall) -------------
     ux, uy = W(*p['USB'])
@@ -188,12 +251,25 @@ def build(p):
 
     def side_cut(y0, y1, z0, z1):
         return box(ox0 - 1, px0 + 0.01, y0, y1, z0, z1)
-    usb_cut = side_cut(uy - p['USB_HALF'], uy + p['USB_HALF'], z_board - 1.5, lid_out + 1)
-    sw_cut = side_cut(swy - p['SW_HALF'], swy + p['SW_HALF'], z_board, lid_out + 1)
-    body = body.cut(usb_cut).cut(sw_cut)
-    swz = z_front + 1.2
-    body = body.cut(cyl((ox0 - 0.5, swy - p['SW_HALF'], swz), (ox0 - 0.5, swy + p['SW_HALF'], swz),
-                        p['SW_RELIEF_R']))
+    lz0, lz1 = z_front + p['SW_LEVER_Z'][0], z_front + p['SW_LEVER_Z'][1]
+    if p['SEAL_SIDE']:
+        uzc, uh, uw = z_front + p['USB_SHELL_H'] / 2, p['USB_WIN_H'] / 2, p['USB_HALF']
+        usb_cut = rrect_x(ox0 - 1, px0 + 0.01, uy - uw, uy + uw, uzc - uh, uzc + uh,
+                          p['USB_WIN_R'])
+        # the lever slides down this slot as the board goes in; the cover closes it above
+        sh = p['SW_LEVER'][2] + p['SW_SLOT_CLR']
+        sw_cut = side_cut(swy - sh, swy + sh, z_front - 0.01, lz1 + p['SW_SLOT_CLR'])
+        assert swx - p['SW_LEVER'][1] > ox0 + p['SW_SCOOP_D'], 'switch lever out past the scoop'
+        sw_cut = sw_cut.fuse(box(ox0 - 1, ox0 + p['SW_SCOOP_D'], swy - p['SW_SCOOP_HALF'],
+                                 swy + p['SW_SCOOP_HALF'], lz0 - 1.5, lz1 + 1.5))
+        body = body.cut(usb_cut).cut(sw_cut)
+    else:
+        usb_cut = side_cut(uy - p['USB_HALF'], uy + p['USB_HALF'], z_board - 1.5, lid_out + 1)
+        sw_cut = side_cut(swy - p['SW_HALF'], swy + p['SW_HALF'], z_board, lid_out + 1)
+        body = body.cut(usb_cut).cut(sw_cut)
+        swz = z_front + 1.2
+        body = body.cut(cyl((ox0 - 0.5, swy - p['SW_HALF'], swz),
+                            (ox0 - 0.5, swy + p['SW_HALF'], swz), p['SW_RELIEF_R']))
 
     # --- board retention: fixed top lip, flexing snaps in the bottom wall ----------------
     z_hook = z_front + 0.1
@@ -223,33 +299,50 @@ def build(p):
     lid = lid.cut(usb_cut).cut(sw_cut)
     ww = p['SENSOR'][0] / 2 + p['WINDOW_CLR']
     wh = p['SENSOR'][1] / 2 + p['WINDOW_CLR']
-    sy = -p['SENSOR_DROP']
+    sy = -drop
     lid = lid.cut(box(-ww, ww, sy - wh, sy + wh, z_top - 1, lid_out + 1))      # sensor window
     lx, ly0 = W(p['LEDS'][0], p['LEDS'][1])
     _, ly1 = W(p['LEDS'][0], p['LEDS'][2])
     lw = p['LED_SLOT_W'] / 2
     lid = lid.cut(box(lx - lw, lx + lw, min(ly0, ly1) - 1.0, max(ly0, ly1) + 1.0,
                       z_top - 1, lid_out + 1))                                  # LED slot
-    # bead along the cover's top edge (across X), into a groove in the hood's underside
-    bz = (lid_in + lid_out) / 2
-    bw, bh = p['BEAD_W'], p['BEAD_H']
-    bx_a = px0 + 0.5                                    # past the USB-C / switch notches
-    lid = lid.fuse(prism([(bx_a, y_ext0 - 0.01, bz - bw / 2), (bx_a, y_ext0 - 0.01, bz + bw / 2),
-                          (bx_a, y_ext0 + bh, bz)], (ox1 - 1 - bx_a, 0, 0)))
-    body = body.cut(prism([(bx_a - 0.2, y_ext0 - 0.01, bz - bw / 2 - 0.15),
-                           (bx_a - 0.2, y_ext0 - 0.01, bz + bw / 2 + 0.15),
-                           (bx_a - 0.2, y_ext0 + bh + 0.12, bz)], (ox1 - 0.6 - bx_a, 0, 0)))
-    # latch arms under the bottom wall; the nub's ramp leads as the cover goes on (-Z)
-    za_ = z_top - p['ARM_L']
-    for lxc, lwid in p['LATCHES']:
-        xa, xb = lxc - lwid / 2, lxc + lwid / 2
-        lid = lid.fuse(box(xa, xb, oy0 - p['ARM_T'], oy0 + 0.01, z_top - 0.01, lid_out - R - 0.5))
-        lid = lid.fuse(box(xa, xb, oy0 - p['ARM_T'], oy0, za_, z_top + 0.01))
-        nub = [(xa, oy0 - 0.01, za_), (xa, oy0 - 0.01, za_ + 1.2), (xa, oy0 + p['NUB'], za_ + 1.2),
-               (xa, oy0 + p['NUB'], za_ + 0.7)]
-        lid = lid.fuse(prism(nub, (lwid, 0, 0)))
-        body = body.cut(box(xa - 0.2, xb + 0.2, oy0 - 0.01, oy0 + p['NUB'] + 0.1,
-                            za_ - 0.2, za_ + 1.4))
+    screws = []
+    if not p['COVER_SCREWS']:
+        # bead along the cover's top edge (across X), into a groove in the hood's underside
+        bz = (lid_in + lid_out) / 2
+        bw, bh = p['BEAD_W'], p['BEAD_H']
+        bx_a = px0 + 0.5                                    # past the USB-C / switch notches
+        lid = lid.fuse(prism([(bx_a, y_ext0 - 0.01, bz - bw / 2), (bx_a, y_ext0 - 0.01, bz + bw / 2),
+                              (bx_a, y_ext0 + bh, bz)], (ox1 - 1 - bx_a, 0, 0)))
+        body = body.cut(prism([(bx_a - 0.2, y_ext0 - 0.01, bz - bw / 2 - 0.15),
+                               (bx_a - 0.2, y_ext0 - 0.01, bz + bw / 2 + 0.15),
+                               (bx_a - 0.2, y_ext0 + bh + 0.12, bz)], (ox1 - 0.6 - bx_a, 0, 0)))
+        # latch arms under the bottom wall; the nub's ramp leads as the cover goes on (-Z)
+        za_ = z_top - p['ARM_L']
+        for lxc, lwid in p['LATCHES']:
+            xa, xb = lxc - lwid / 2, lxc + lwid / 2
+            lid = lid.fuse(box(xa, xb, oy0 - p['ARM_T'], oy0 + 0.01, z_top - 0.01, lid_out - R - 0.5))
+            lid = lid.fuse(box(xa, xb, oy0 - p['ARM_T'], oy0, za_, z_top + 0.01))
+            nub = [(xa, oy0 - 0.01, za_), (xa, oy0 - 0.01, za_ + 1.2), (xa, oy0 + p['NUB'], za_ + 1.2),
+                   (xa, oy0 + p['NUB'], za_ + 0.7)]
+            lid = lid.fuse(prism(nub, (lwid, 0, 0)))
+            body = body.cut(box(xa - 0.2, xb + 0.2, oy0 - 0.01, oy0 + p['NUB'] + 0.1,
+                                za_ - 0.2, za_ + 1.4))
+    else:
+        # screwed cover: an ear on the body and one on the cover at each screw, outside the
+        # walls (the walls are too thin to take a screw): both bottom corners, and the +X
+        # side near the top (the -X side has the USB-C and switch cutouts up to the hood)
+        er, eo = p['EAR_R'], p['EAR_OUT']
+        screws = [(ox0 - eo, oy0 - eo), (ox1 + eo, oy0 - eo), (ox1 + eo, y_ext0 - p['EAR_TOP'])]
+        if p['TOP_SCREW']:
+            tsy = y_ext0 - p['HEAD_D'] / 2 - p['TOP_SCREW_MARGIN']
+            assert tsy - p['SCREW_PILOT'] / 2 - p['BOARD_ROOF'] >= py1 - 0.01, 'top screw on the board'
+            screws.append((ox0 + p['TOP_SCREW_X_IN'], tsy))
+        ez0 = bt0 + st + 0.5                    # above the brace strap where it leaves the sides
+        keep_out = box(px0, px1, py0, py1, -1, lid_in)        # the board pocket stays clear
+        for kx, ky in screws[:3]:               # the top screw is inside the outline: no ear
+            body = body.fuse(cyl((kx, ky, ez0), (kx, ky, z_top), er).cut(keep_out))
+            lid = lid.fuse(cyl((kx, ky, z_top), (kx, ky, lid_out), er).cut(keep_out))
 
     # --- rounded outlines: back face, extension front, cover front ----------------------
     body = body.removeSplitter()
@@ -316,13 +409,19 @@ def build(p):
         body = body.cut(cut.cut(cyl((xc, by_a - 1, zc), (xc, by_b + 1, zc), rb)))
     # tube strap: its top exit edges, where it turns up toward the tube
     rt = p['TUBE_EXIT_R']
-    tz_a, tz_b = tz0 - m, tz0 + sw + m
+    tz_a, tz_b = tz0 - m, tz0 + tw + m
     for sg in (-1, 1):
         xc, yc = sg * (hx - rt), t_y1 + rt
         cut = box(xc, sg * (hx + 1), t_y1, yc, tz_a, tz_b)
         body = body.cut(cut.cut(cyl((xc, yc, tz_a - 1), (xc, yc, tz_b + 1), rt)))
     body = round_outline(body, sz1, R, groove_or_seam, 'extension front')
     lid = round_outline(lid, lid_out, R, groove_or_seam, 'cover front')
+    for kx, ky in screws:     # M2 x 8 self-tappers from the front, heads counterbored
+        lid = lid.cut(cyl((kx, ky, z_top - 1), (kx, ky, lid_out + 1), p['SCREW_CLEAR'] / 2))
+        lid = lid.cut(cyl((kx, ky, lid_out - p['HEAD_SINK']), (kx, ky, lid_out + 1),
+                          p['HEAD_D'] / 2))
+        body = body.cut(cyl((kx, ky, z_top - p['SCREW_DEPTH']), (kx, ky, z_top + 0.5),
+                            p['SCREW_PILOT'] / 2))
 
     # --- reference bodies ------------------------------------------------------------------
     def part(rect, ht):
@@ -337,37 +436,66 @@ def build(p):
                        bcy + p['BAT_H'] / 2, p['FLOOR'] + 0.1, p['FLOOR'] + 0.1 + p['BAT_T']),
         'module': part(p['MODULE'], p['MODULE_HT']),
         'usb': usb_ref,
-        'switch': box(swx - 3.0, swx + 3.0, swy - 4.5, swy + 4.5, z_front, z_front + 1.6),
+        'switch': box(swx - 1.4, swx + 1.4, swy - 3.35, swy + 3.35, z_front, z_front + 1.4).fuse(
+            box(swx - p['SW_LEVER'][1], swx - p['SW_LEVER'][0], swy - p['SW_LEVER'][2],
+                swy + p['SW_LEVER'][2], lz0, lz1)),     # body, lever (both positions)
         'sensor': box(-p['SENSOR'][0] / 2, p['SENSOR'][0] / 2, sy - p['SENSOR'][1] / 2,
                       sy + p['SENSOR'][1] / 2, z_front, z_front + 1.56),
         'lid': lid,
     }
+    if p['SEAL_SIDE']:      # TPU bung for the USB-C window, with a pull tab above the cover
+        e, fl = 0.05, 1.0
+        plug = rrect_x(ox0 - 0.01, px0 - 0.1, uy - uw + e, uy + uw - e, uzc - uh + e,
+                       uzc + uh - e, p['USB_WIN_R'] - e)
+        plug = plug.fuse(rrect_x(ox0 - fl, ox0, uy - uw - fl, uy + uw + fl, uzc - uh - fl,
+                                 uzc + uh + fl, p['USB_WIN_R'] + fl))
+        plug = plug.common(box(ox0 - 5, px0, uy - 20, uy + 20, 0, lid_out))
+        plug = plug.fuse(box(ox0 - fl, ox0, uy - 2.5, uy + 2.5, lid_out - 0.01, lid_out + 3.0))
+        refs['usb plug'] = plug.removeSplitter()
     cr = p['CROSSBAR_D'] / 2
     for g in p['GAPS']:
         refs['crossbar %g' % g] = cyl((0, oy0 - 15, g + cr), (0, -12, g + cr), cr)
     info = dict(z_top=z_top, lid_out=lid_out, sz1=sz1, oy0=oy0, oy1=oy1, ox0=ox0, ox1=ox1,
                 y_ext0=y_ext0, sensor_face=z_front + 1.56, bty0=bty0, bt0=bt0, tz0=tz0,
-                ex=ex, sz0=sz0,
+                ex=ex, sz0=sz0, screws=screws, drop=drop, tube_floor=tube_floor, horn_top=horn_top,
                 t_y0=t_y0, hx=hx)
     return body, refs, info
 
 
+# Output variants: file suffix -> parameter changes. '_1in' takes a 1" (26 mm) elastic
+# hook-and-loop tube strap in a tunnel over the board (the body drops to make room), with
+# steeper 90 deg grooves and lower tube horns, so the saddle sits lower on the tube; its
+# cover is screwed on (the snaps didn't hold well).
+VARIANTS = {'': {}, '_1in': {'TUBE_STRAP_W': 26.0, 'TUNNEL_OVER_BOARD': True, 'V_ANGLE': 90.0,
+                             'TUBE_HORN_TOP': -6.5, 'TUBE_FLOOR_GAP': 0.3,
+                             'COVER_SCREWS': True, 'TOP_SCREW': True, 'SEAL_SIDE': True}}
+
+
 def main():
+    for suffix, changes in VARIANTS.items():
+        print('--- slidepod_mount_rev02s%s' % suffix)
+        export(dict(P, **changes), suffix)
+
+
+def export(P, suffix):
     body, refs, info = build(P)
     bb = body.BoundBox
     print('mount bbox mm: (%.1f, %.1f, %.1f) - (%.1f, %.1f, %.1f), volume %.0f mm3, valid %s'
           % (bb.XMin, bb.YMin, bb.ZMin, bb.XMax, bb.YMax, bb.ZMax, body.Volume, body.isValid()))
-    print('body x %.1f..%.1f, y %.1f..%.1f; cover face z=%.1f; saddle to z=%.1f; sensor face z=%.2f'
-          % (info['ox0'], info['ox1'], info['oy0'], info['oy1'], info['lid_out'], info['sz1'],
+    print('body x %.1f..%.1f, y %.1f..%.1f (sensor %.1f below the tube); groove floor y %.2f, horns to y %.1f'
+          % (info['ox0'], info['ox1'], info['oy0'], info['oy1'], info['drop'], info['tube_floor'], info['horn_top']))
+    print('cover face z=%.1f; tube strap tunnel z %.1f..%.1f; saddle to z=%.1f; sensor face z=%.2f'
+          % (info['lid_out'], info['tz0'], info['tz0'] + P['TUBE_STRAP_W'], info['sz1'],
              info['sensor_face']))
     for g in P['GAPS']:
         print('  gap %.0f mm at 1st -> reads %.1f mm' % (g, g - info['sensor_face']))
     lid = refs['lid']
-    for name in ('board', 'battery', 'module', 'usb', 'switch', 'sensor', 'lid', 'tube', 'brace'):
+    for name in ('board', 'battery', 'module', 'usb', 'switch', 'sensor', 'lid', 'tube', 'brace',
+                 'crossbar 45', 'crossbar 60'):
         hit = body.common(refs[name]).Volume
         if hit > 0.01:
             print('  WARNING: %s overlaps the mount by %.2f mm3' % (name, hit))
-        if name not in ('lid',):
+        if name not in ('lid', 'crossbar 45', 'crossbar 60'):
             hit = lid.common(refs[name]).Volume
             if hit > 0.01:
                 print('  WARNING: %s overlaps the cover by %.2f mm3' % (name, hit))
@@ -389,17 +517,25 @@ def main():
                       z0 + 0.2, z0 + P['STRAP_T'] - 0.2)
         else:
             bar = box(-40, 40, info['t_y0'] + 0.2, info['t_y0'] + P['STRAP_T'] - 0.2,
-                      z0 + 0.2, z0 + P['STRAP_W'] - 0.2)
+                      z0 + 0.2, z0 + P['TUBE_STRAP_W'] - 0.2)
         print('%s strap path: mount %.2f, cover %.2f mm3' % (name, body.common(bar).Volume,
                                                              lid.common(bar).Volume))
 
-    out = os.path.join(HERE, 'slidepod_mount_rev02s')
+    out = os.path.join(HERE, 'slidepod_mount_rev02s' + suffix)
     body.exportStep(out + '.step')
     MeshPart = __import__('MeshPart')
     MeshPart.meshFromShape(Shape=body, LinearDeflection=0.02, AngularDeflection=0.2).write(out + '.stl')
     lid.exportStep(out + '_cover.step')
     MeshPart.meshFromShape(Shape=lid, LinearDeflection=0.02, AngularDeflection=0.2).write(out + '_cover.stl')
-    Part.makeCompound([r for k, r in refs.items() if k != 'lid']).exportStep(out + '_refs.step')
+    if 'usb plug' in refs:
+        plug = refs['usb plug']
+        print('usb plug: mount %.2f, cover %.2f mm3 overlap' % (body.common(plug).Volume,
+                                                               lid.common(plug).Volume))
+        plug.exportStep(out + '_usbplug.step')
+        MeshPart.meshFromShape(Shape=plug, LinearDeflection=0.02,
+                               AngularDeflection=0.2).write(out + '_usbplug.stl')
+    Part.makeCompound([r for k, r in refs.items() if k not in ('lid', 'usb plug')]).exportStep(
+        out + '_refs.step')
     print('wrote %s.step/.stl, _cover.step/.stl, _refs.step' % out)
     return body, refs, info
 
