@@ -1031,13 +1031,16 @@ class _FlashCardScreenState extends State<FlashCardScreen>
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-          child: ComboStrip(
-            combo: _round.combo,
-            step: _r.comboStep,
-            max: _r.maxMultiplier,
-            multiplier: _round.multiplier,
-            // Just lost: how many in a row it was.
-            lost: last != null && last.brokeCombo ? _comboBefore(last) : null,
+          child: Pulse(
+            trigger: _round.multiplier,
+            child: ComboStrip(
+              combo: _round.combo,
+              step: _r.comboStep,
+              max: _r.maxMultiplier,
+              multiplier: _round.multiplier,
+              // Just lost: how many in a row it was.
+              lost: last != null && last.brokeCombo ? _comboBefore(last) : null,
+            ),
           ),
         ),
         Expanded(
@@ -1045,7 +1048,10 @@ class _FlashCardScreenState extends State<FlashCardScreen>
             alignment: Alignment.center,
             children: [
           Center(
-            child: Container(
+            child: Pulse(
+              trigger: _round.multiplier,
+              scale: 1.05,
+              child: Container(
               width: ring,
               height: ring,
               // On a multiplier, the ring glows in its colour.
@@ -1141,12 +1147,21 @@ class _FlashCardScreenState extends State<FlashCardScreen>
                 ],
               ),
             ),
+            ),
           ),
           // This card raised the multiplier.
           if (last != null && last.hit && _multUp(last))
             Positioned(
               top: 12,
-              child: Transform.rotate(
+              child: TweenAnimationBuilder<double>(
+                // Replays for each card that raises it.
+                key: ValueKey(_round.results.length),
+                tween: Tween(begin: 0.4, end: 1),
+                duration: const Duration(milliseconds: 500),
+                curve: Curves.elasticOut,
+                builder: (context, v, child) =>
+                    Transform.scale(scale: v, child: child),
+                child: Transform.rotate(
                 angle: -0.1,
                 child: Container(
                   key: const Key('combo-up'),
@@ -1161,6 +1176,7 @@ class _FlashCardScreenState extends State<FlashCardScreen>
                           fontWeight: FontWeight.w600,
                           color: TakeStyle.onAccent)),
                 ),
+              ),
               ),
             ),
             ],
@@ -1869,6 +1885,48 @@ String thousands(int n) {
     b.write(s[i]);
   }
   return b.toString();
+}
+
+/// Scales [child] up and back when [trigger] goes up (a new multiplier).
+class Pulse extends StatefulWidget {
+  final int trigger;
+  final double scale;
+  final Widget child;
+  const Pulse({super.key, required this.trigger, this.scale = 1.08, required this.child});
+
+  @override
+  State<Pulse> createState() => _PulseState();
+}
+
+class _PulseState extends State<Pulse> with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 450));
+  late final _scale = TweenSequence([
+    TweenSequenceItem(
+        tween: Tween(begin: 1.0, end: widget.scale)
+            .chain(CurveTween(curve: Curves.easeOut)),
+        weight: 35),
+    TweenSequenceItem(
+        tween: Tween(begin: widget.scale, end: 1.0)
+            .chain(CurveTween(curve: Curves.elasticOut)),
+        weight: 65),
+  ]).animate(_c);
+
+  @override
+  void didUpdateWidget(Pulse old) {
+    super.didUpdateWidget(old);
+    if (widget.trigger > old.trigger) _c.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      ScaleTransition(scale: _scale, child: widget.child);
 }
 
 /// The combo during a round: the multiplier, cards in a row, and a bar to

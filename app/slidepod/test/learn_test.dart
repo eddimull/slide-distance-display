@@ -579,4 +579,22 @@ void main() {
     expect(find.text('Combo lost'), findsOneWidget);
     expect(find.text('was ×3 · 8 in a row'), findsOneWidget);
   });
+
+  testWidgets('a new multiplier pulses; the same one doesn\'t', (tester) async {
+    Future<void> show(int m) => tester.pumpWidget(MaterialApp(
+        home: Pulse(trigger: m, child: const SizedBox(width: 10, height: 10))));
+    double scale() => tester
+        .widget<ScaleTransition>(find.byType(ScaleTransition))
+        .scale
+        .value;
+    await show(1);
+    await show(1);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(scale(), 1.0);
+    await show(2);
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(scale(), greaterThan(1.03));
+    await tester.pumpAndSettle();
+    expect(scale(), 1.0);
+  });
 }
