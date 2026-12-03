@@ -73,6 +73,14 @@ void main() {
     expect(server.requests.where((r) => r.method == 'PUT'), isEmpty);
   });
 
+  test('switching to an instrument loads its own, even an older one', () async {
+    final (a, server) = await signedInWithHorn(cal: serverCal, at: '2026-11-20T00:00:00Z');
+    await a.calibrationChanged(DateTime.utc(2026, 11, 23, 9));
+    final load = await a.syncCalibration(jsonEncode(phoneCal), adoptLocal: false);
+    expect(jsonDecode(load!), serverCal);
+    expect(server.requests.where((r) => r.method == 'PUT'), isEmpty);
+  });
+
   test('another phone saved a newer one: take it', () async {
     final (a, server) = await signedInWithHorn(cal: serverCal, at: '2026-11-22T00:00:00Z');
     server.routes['PUT /api/instruments/3/calibration'] = (409, {

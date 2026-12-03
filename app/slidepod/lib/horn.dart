@@ -109,6 +109,11 @@ extension type const Spot(int code) {
   bool contains(double s, double tolerance) =>
       s >= semis - tolerance && s <= semis + tolerance + slack;
 
+  /// How far the slide at [s] is from here, in semitones: none within
+  /// [slack] further out.
+  double distanceTo(double s) =>
+      s < semis ? semis - s : math.max(0.0, s - semis - slack);
+
   /// The open position nearest the slide there (1–7).
   int get nearest => (1 + semis.round()).clamp(1, 7);
 
@@ -181,20 +186,70 @@ enum Horn {
             Spot.of(t, k),
       ];
 
+  /// Whether [s] plays [midi] (partials 2–10).
+  bool plays(Spot s, int midi) {
+    for (var n = 2; n <= 10; n++) {
+      if (midiAtSpot(n, s) == midi) return true;
+    }
+    return false;
+  }
+
+  /// Slides closer than this (semitones) are one place to the sensor.
+  static const double sameSlide = 0.25;
+
+  /// Whether playing [midi] at [s] can be told from the open horn: not on
+  /// a valve when an open position gives the note with the slide in the
+  /// same place (F3 in T1 is F3 in open 1st). Pitch and slide are the
+  /// same; only the thumb differs, and the app can't see that.
+  bool tellable(Spot s, int midi) =>
+      s.tubing == Tubing.open ||
+      !spots.any((o) =>
+          o.tubing == Tubing.open &&
+          (o.semis - s.semis).abs() < sameSlide &&
+          plays(o, midi));
+
+  /// Where [midi] is being played with the slide at [semis]: of the spots
+  /// that give it and count the slide as there ([Spot.contains] with
+  /// [tolerance]), the nearest, the open horn's winning unless a valve's
+  /// is [openBias] nearer. Null if none. E3 is open 2nd and T2, only a
+  /// third of a semitone apart: this is how they're told.
+  Spot? spotFor(int midi, double semis, double tolerance) {
+    Spot? best;
+    var bestD = double.infinity;
+    for (final s in spots) {
+      if (!s.contains(semis, tolerance) || !plays(s, midi)) continue;
+      final d = s.distanceTo(semis) + (s.tubing == Tubing.open ? 0 : openBias);
+      if (d < bestD) {
+        bestD = d;
+        best = s;
+      }
+    }
+    return best;
+  }
+
   /// Where [midi] has to be played with a valve, from the pitch alone: the
   /// only spot that gives it on the 2nd–4th partials, or the one nearest
   /// [near] (the slide's last reading) when every other is at least
   /// [apart] semitones further; null when the pitch can't say, or it's an
   /// open position (the open horn goes by the sensor, which reads well
-  /// there). Low partials only: a note
+  /// there). A [fresh] reading (this moment's, not [near]'s history)
+  /// within [freshTolerance] of an open spot for it says it's there: back
+  /// in from T6 to open 4th for G2, the history still says far out.
+  /// Low partials only: a note
   /// can't be lipped a semitone there, so in tune means the slide is there
   /// (C2 with an F trigger is T6, whatever a jumpy reading far out says).
-  Spot? placeByPitch(int midi, {double? near, double apart = 1}) {
+  Spot? placeByPitch(int midi,
+      {double? near, double apart = 1, double? fresh, double freshTolerance = 0.6}) {
     final c = [
       for (final s in spots)
         for (var n = 2; n <= 4; n++)
           if (midiAtSpot(n, s) == midi) s,
     ];
+    if (fresh != null &&
+        c.any((s) =>
+            s.tubing == Tubing.open && (fresh - s.semis).abs() <= freshTolerance)) {
+      return null;
+    }
     Spot? pick() {
       if (c.isEmpty) return null;
       if (c.length == 1) return c.single;
@@ -223,7 +278,7 @@ enum Horn {
       int maxPartial = 8,
       bool openOnly = false}) {
     PitchHit? best;
-    var bestDist = double.infinity, bestRaw = double.infinity;
+    var bestDist = double.infinity;
     for (final t in openOnly ? const [Tubing.open] : tubings) {
       final open = t == Tubing.open;
       final end = open ? 6.0 : t.slideSemis(t.positions);
@@ -238,15 +293,17 @@ enum Horn {
         final raw = sensedSemis > s
             ? math.max(0.0, sensedSemis - s - slack)
             : s - sensedSemis;
+        // Out of reach first, so the bias can't rank one above a match
+        // that's in reach.
+        if (raw > maxDistance) continue;
         final d = raw + (t == Tubing.open ? 0 : openBias);
         if (d < bestDist) {
           bestDist = d;
-          bestRaw = raw;
           best = (tubing: t, partial: n, semis: s);
         }
       }
     }
-    return bestRaw <= maxDistance ? best : null;
+    return best;
   }
 }
 

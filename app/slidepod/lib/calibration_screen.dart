@@ -23,6 +23,10 @@ class CalibrationScreen extends StatefulWidget {
   /// plays it.
   final ValueChanged<int?>? onListeningFor;
 
+  /// Told the horn chosen, with each partial asked for: mock mode plays
+  /// it.
+  final ValueChanged<Horn>? onHorn;
+
   /// The compact pod pill, rebuilt as the screen updates (null: none).
   final WidgetBuilder? pod;
 
@@ -34,6 +38,7 @@ class CalibrationScreen extends StatefulWidget {
     this.horn = Horn.tenor,
     required this.frames,
     this.onListeningFor,
+    this.onHorn,
     this.pod,
   });
 
@@ -117,6 +122,7 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
           ? GlissTake(_partials[step - _firstGliss], horn: _horn)
           : null;
     });
+    widget.onHorn?.call(_horn);
     widget.onListeningFor?.call(_take?.partial);
   }
 

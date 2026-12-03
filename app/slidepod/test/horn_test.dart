@@ -273,4 +273,80 @@ void main() {
     final live4 = LivePosition(horn: Horn.tenorF)..update(3.0, freq: hz(43));
     expect(live4.spot, const Spot(4));
   });
+
+  group('review fixes', () {
+    const rules = FlashCardRules(pitchGateCents: 25, tolerance: 0.6);
+    FlashCardRound round(NoteDeck deck, Horn horn) =>
+        FlashCardRound(rules: rules, deck: deck, horn: horn)..start(0);
+    void hold(FlashCardRound r, double semis, int midi, {int from = 0, int to = 4500}) {
+      for (var t = from; t <= to && r.results.isEmpty; t += 20) {
+        r.update(t, t <= 3000 ? 5.0 : semis, freq: t <= 3000 ? null : hz(midi));
+      }
+    }
+
+    test('E3: open 2nd and T2 are told apart by the slide', () {
+      final deck = NoteDeck(
+          horn: Horn.bass, tubings: const [Tubing.f], lowMidi: 52, highMidi: 52,
+          maxPartial: 4);
+      expect(deck.cards.single.positions, {12});
+      final open = round(deck, Horn.tenorF);
+      hold(open, 1.0, 52);
+      expect(open.results, isEmpty);
+      expect(open.hint, TriggerHint.useTrigger);
+      final t2 = round(deck, Horn.tenorF);
+      hold(t2, 1.4, 52);
+      expect(t2.results.single.position, 12);
+
+      // Play the Note on a tenor with F: E3 at T2 isn't open 2nd.
+      final plain = NoteDeck(lowMidi: 52, highMidi: 52);
+      final wrong = round(plain, Horn.tenorF);
+      hold(wrong, 1.4, 52);
+      expect(wrong.results, isEmpty);
+      expect(wrong.hint, TriggerHint.noTrigger);
+
+      // Live too.
+      expect((LivePosition(horn: Horn.tenorF)..update(1.4, freq: hz(52))).spot,
+          const Spot(12));
+      expect((LivePosition(horn: Horn.tenorF)..update(1.0, freq: hz(52))).spot,
+          const Spot(2));
+    });
+
+    test('F3 in T1 and G2 in TT3 aren\'t dealt: they look like open', () {
+      expect(NoteDeck(horn: Horn.bass, tubings: const [Tubing.f], lowMidi: 53,
+              highMidi: 53, maxPartial: 4).cards, isEmpty);
+      expect(NoteDeck(horn: Horn.bass, tubings: const [Tubing.both], lowMidi: 43,
+              highMidi: 43, maxPartial: 3).cards, isEmpty);
+    });
+
+    test('back in from T6 to open 4th, G2 reads open 4th straight away', () {
+      final deck = NoteDeck(lowMidi: 43, highMidi: 43, maxPartial: 3);
+      final r = round(deck, Horn.tenorF);
+      // Far out (blind), then in to 4th: the hold starts on arrival.
+      for (var t = 0; t <= 3200; t += 20) {
+        r.update(t, t <= 3000 ? 5.0 : null, freq: t <= 3000 ? null : hz(43));
+      }
+      hold(r, 3.0, 43, from: 3220);
+      expect(r.results.single.position, 4);
+      expect(r.results.single.ms, lessThan(400));
+
+      final live = LivePosition(horn: Horn.tenorF)
+        ..update(6.0, freq: hz(43), blind: true);
+      expect(live.spot, const Spot(16));
+      live.update(3.0, freq: hz(43));
+      expect(live.spot, const Spot(4));
+    });
+
+    test('resolve: a match out of reach doesn\'t hide one in reach', () {
+      final f3 = 440.0 * math.pow(2, (53 - 69) / 12);
+      final h = Horn.tenorF.resolve(f3, -0.99);
+      expect(h?.tubing, Tubing.f);
+    });
+
+    test('lip cents on a valve count the longer horn', () {
+      expect(SlideCalibration.travelCents(Tubing.open, 0, 1), closeTo(100, 1e-9));
+      // T5 to one semitone further: less than a semitone of pitch.
+      final t5 = Spot.of(Tubing.f, 5).semis;
+      expect(SlideCalibration.travelCents(Tubing.f, t5, t5 + 1), lessThan(85));
+    });
+  });
 }

@@ -222,7 +222,8 @@ class NoteDeck extends FlashDeck {
           for (var n = minPartial; n <= maxPartial; n++)
             if (horn.midiAt(n, 1, t) - midi case final d
                 when d >= 0 &&
-                    d <= (t == Tubing.open ? 6 : math.min(t.positions, maxValvePosition) - 1))
+                    d <= (t == Tubing.open ? 6 : math.min(t.positions, maxValvePosition) - 1) &&
+                    horn.tellable(Spot.of(t, d + 1), midi))
               Spot.of(t, d + 1).code,
       };
 
@@ -512,6 +513,12 @@ class FlashCardRound {
           for (final p in card!.positions) {
             if (Spot(p).contains(semis, rules.tolerance)) zone = p;
           }
+          // Where a valve and the open horn give the note with the slide
+          // close (E3: open 2nd, T2), the nearer is where it's played.
+          if (zone != null && horn.hasValves && card!.midi != null) {
+            final at = horn.spotFor(card!.midi!, semis, rules.tolerance);
+            if (at != null && !card!.positions.contains(at.code)) zone = null;
+          }
         } else if (_enteredPos != null &&
             _seenAt != null &&
             now - _seenAt! <= blindGapMs) {
@@ -535,7 +542,7 @@ class FlashCardRound {
             rules.needsPitch &&
             cents != null &&
             cents.abs() <= rules.pitchGateCents!) {
-          final s = horn.placeByPitch(card!.midi!, near: _far.semis);
+          final s = horn.placeByPitch(card!.midi!, near: _far.semis, fresh: semis);
           if (s != null && card!.positions.contains(s.code)) {
             zone = s.code;
             pinned = true;
@@ -620,22 +627,16 @@ class FlashCardRound {
   }
 
   /// The card's note sounds with the slide at [semis] but not in one of
-  /// its answers: is the slide where [horn] plays it the other way?
+  /// its answers: is it being played the other way on [horn]?
   TriggerHint? _wrongWay(double semis) {
     final c = card!, midi = c.midi;
     if (midi == null) return null;
-    bool plays(Spot s) => [
-          for (var n = 2; n <= 10; n++) horn.midiAtSpot(n, s),
-        ].contains(midi);
+    final at = horn.spotFor(midi, semis, rules.tolerance);
+    if (at == null || c.positions.contains(at.code)) return null;
     final wantsTrigger = c.positions.every((p) => p >= 10);
-    for (final s in horn.spots) {
-      final valve = s.tubing != Tubing.open;
-      if (valve == wantsTrigger) continue;
-      if (s.contains(semis, rules.tolerance) && plays(s)) {
-        return wantsTrigger ? TriggerHint.useTrigger : TriggerHint.noTrigger;
-      }
-    }
-    return null;
+    final valve = at.tubing != Tubing.open;
+    if (valve == wantsTrigger) return null;
+    return wantsTrigger ? TriggerHint.useTrigger : TriggerHint.noTrigger;
   }
 
   void _deal(int now) {

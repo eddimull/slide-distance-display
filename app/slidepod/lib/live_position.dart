@@ -61,13 +61,15 @@ class LivePosition {
       final midi = (69 + 12 * math.log(freq / 440) / math.ln2).round();
       final cents = 1200 * math.log(freq / TromboneChart.frequency(midi)) / math.ln2;
       if (cents.abs() <= pinnedCents) {
-        if (horn.placeByPitch(midi, near: far) case final s?) {
+        if (horn.placeByPitch(midi, near: far, fresh: blind ? null : semis)
+            case final s?) {
           _valve = s;
           _held = s.nearest;
           return _held!;
         }
       }
       Spot? best;
+      int? bestMidi;
       double? bestScore;
       for (final s in horn.spots) {
         if (!s.contains(semis, tolerance)) continue;
@@ -76,8 +78,14 @@ class LivePosition {
         final score = c.abs() + (s.tubing == Tubing.open ? 0 : openBiasCents);
         if (bestScore == null || score < bestScore) {
           best = s;
+          bestMidi = note.midi;
           bestScore = score;
         }
+      }
+      // The same note open and on a valve (E3: open 2nd and T2) sounds
+      // the same: the slide says which.
+      if (best != null && horn.hasValves) {
+        best = horn.spotFor(bestMidi!, semis, tolerance) ?? best;
       }
       if (best != null) {
         if (best.tubing == Tubing.open) {

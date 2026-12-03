@@ -215,11 +215,16 @@ class SlideCalibration {
   /// `(partial, cents)`; positive = played sharper than the slide gives.
   (int, double)? lipCents(double mm, double freq) {
     final sensed = semitonesFromMm(mm);
-    final hit = pitchSlide(freq, sensed);
+    final hit = pitchHit(freq, sensed);
     if (hit == null) return null;
-    final (n, s) = hit;
-    return (n, 100 * (sensed - s));
+    return (hit.partial, travelCents(hit.tubing, hit.semis, sensed));
   }
+
+  /// How much flatter (cents) the slide at [to] plays than at [from]
+  /// (open-horn semitones) on [tubing]: on a valve the same travel moves
+  /// the pitch less, as the slide adds it to a longer horn.
+  static double travelCents(Tubing tubing, double from, double to) =>
+      100 * (tubing.tubingSemis(to) - tubing.tubingSemis(from));
 
   // ── Learning ──
 
