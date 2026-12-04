@@ -154,10 +154,15 @@ class LearnGame {
       .where((l) => l.playableOn(horn))
       .every((l) => (s.best(l.id)?.score ?? 0) >= levelUpScore);
 
-  /// The level after [l]; null for the last.
-  FlashGameSpec? after(FlashGameSpec l) {
+  /// The level after [l] that [horn] plays; null for the last. (Trigger
+  /// Zone's G♭ level follows its F ones, but needs a bass.)
+  FlashGameSpec? after(FlashGameSpec l, [Horn horn = Horn.tenor]) {
     final i = levels.indexOf(l);
-    return i < 0 || i + 1 >= levels.length ? null : levels[i + 1];
+    if (i < 0) return null;
+    for (final n in levels.skip(i + 1)) {
+      if (n.playableOn(horn)) return n;
+    }
+    return null;
   }
 
   /// Open, not the first, and never played: just unlocked.
@@ -268,7 +273,7 @@ Future<void> playLevel(BuildContext context, LearnContext learn, LearnGame game,
               pod: learn.pod,
               spec: l,
               ensureMic: game.needsPlaying ? learn.ensureMic : null,
-              next: game.after(l),
+              next: game.after(l, learn.horn),
               onPlay: (n) {
                 go = n;
                 Navigator.of(round).pop();
@@ -312,9 +317,35 @@ class _LearnScreenState extends State<LearnScreen> {
   /// the level shown on its row.
   final _places = <String, Board>{};
 
+  /// Whose places [_places] holds (null: signed out).
+  int? _placesFor;
+
   @override
   void initState() {
     super.initState();
+    widget.learn.account?.addListener(_accountChanged);
+    _placesFor = _who;
+    _loadPlaces();
+  }
+
+  @override
+  void dispose() {
+    widget.learn.account?.removeListener(_accountChanged);
+    super.dispose();
+  }
+
+  int? get _who {
+    final a = widget.learn.account;
+    return a != null && a.signedIn ? a.player!.id : null;
+  }
+
+  /// Signed in, out or as someone else: drop the old places, load theirs.
+  void _accountChanged() {
+    if (_who == _placesFor || !mounted) return;
+    setState(() {
+      _places.clear();
+      _placesFor = _who;
+    });
     _loadPlaces();
   }
 
@@ -325,12 +356,15 @@ class _LearnScreenState extends State<LearnScreen> {
   Future<void> _loadPlaces() async {
     final a = widget.learn.account;
     if (a == null || !a.signedIn) return;
+    final who = _who;
     for (final g in _games) {
       if (!g.playableOn(_horn)) continue;
       final id = _shown(g).id;
       try {
         final b = await a.leaderboard(id);
-        if (mounted) setState(() => _places[id] = b);
+        // Signed out or switched while it loaded: not theirs.
+        if (!mounted || _who != who || _placesFor != who) return;
+        setState(() => _places[id] = b);
       } catch (_) {
         // Offline: no places.
       }

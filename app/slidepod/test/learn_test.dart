@@ -65,6 +65,17 @@ void main() {
   group('unlocking', () {
     LearnGame game(String title) => learnGames.firstWhere((g) => g.title == title);
 
+    test('the level after: only one the horn plays', () {
+      final tz = game('Trigger Zone');
+      final last = tz.levels.lastWhere((l) => l.playableOn(Horn.tenorF));
+      final gb = tz.levels[tz.levels.indexOf(last) + 1]; // the G♭ level
+      expect(gb.playableOn(Horn.tenorF), isFalse);
+      expect(tz.after(last, Horn.tenorF), isNull);
+      expect(tz.after(last, Horn.bass), gb);
+      expect(game('Position Flash').after(positionFlash), positionFlashAll);
+      expect(game('Position Flash').after(positionFlashAll), isNull);
+    });
+
     test('each game is its own ladder, opened at 15,000 a level', () async {
       final s = await freshScores();
       final pos = game('Position Flash'), notes = game('Note Flash'),
