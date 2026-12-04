@@ -224,7 +224,8 @@ class Account extends ChangeNotifier {
   /// calibration when the phone should load it instead; null otherwise
   /// (signed out, no instrument, or the phone's is newest and was saved).
   /// [adoptLocal]: an instrument with none takes the phone's (a new one);
-  /// otherwise a calibration-less instrument means starting over ('').
+  /// otherwise (switching to it) the instrument's own is loaded, and one
+  /// without means starting over ('').
   Future<String?> syncCalibration(String? local, {bool adoptLocal = true}) async {
     final current = currentInstrument;
     if (!signedIn || current == null) return null;
@@ -236,8 +237,13 @@ class Account extends ChangeNotifier {
     }
     final localAt = calibrationAt;
     final serverAt = server.calibrationAt;
+    // Switched to it: the phone's is the last instrument's, so the
+    // instrument's own wins whatever the dates say.
     if (server.calibration != null &&
-        (local == null || localAt == null || serverAt!.isAfter(localAt))) {
+        (!adoptLocal ||
+            local == null ||
+            localAt == null ||
+            serverAt!.isAfter(localAt))) {
       await calibrationChanged(serverAt);
       return server.calibration;
     }

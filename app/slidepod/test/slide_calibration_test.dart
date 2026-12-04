@@ -42,11 +42,11 @@ void main() {
   test('resolves partial from pitch near the sensed position', () {
     // F4 is 6th partial in 1st, but 8th partial in ~6th position.
     const f4 = 349.23;
-    expect(SlideCalibration.resolvePitch(f4, 0.2)!.$1, 6);
-    expect(SlideCalibration.resolvePitch(f4, 4.8)!.$1, 8);
+    expect(SlideCalibration().resolvePitch(f4, 0.2)!.$1, 6);
+    expect(SlideCalibration().resolvePitch(f4, 4.8)!.$1, 8);
     // C4 on 5th partial in 3rd: the 5th partial is ~14¢ flat of ET, so an
     // in-tune C needs the slide ~0.14 semitone short of exactly 3rd.
-    final (n, s) = SlideCalibration.resolvePitch(261.63, 2.0)!;
+    final (n, s) = SlideCalibration().resolvePitch(261.63, 2.0)!;
     expect(n, 5);
     expect(s, closeTo(1.86, 0.02));
   });

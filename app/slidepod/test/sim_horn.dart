@@ -17,7 +17,7 @@ double mmAt(double semis) {
 /// What the horn sounds on [partial] with the slide out [semis], plus lipping.
 double freqAt(int partial, double semis, [double lipCents = 0]) =>
     partial *
-    SlideCalibration.f0 /
+    Horn.tenor.f0 /
     math.pow(2, (semis * 100 - hornCents[partial]! - lipCents) / 1200);
 
 /// Frames of one gliss on [partial]: hold 1st for [hold], sweep to [toSemis]

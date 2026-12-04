@@ -1,4 +1,6 @@
-import 'slide_calibration.dart';
+import 'dart:math' as math;
+
+import 'horn.dart';
 
 /// One update: the ToF reading (null = the sensor had none) and the pitch
 /// heard at the time (null = no note).
@@ -40,13 +42,18 @@ enum GlissIssue {
 class GlissTake {
   final int partial;
 
+  /// The horn being calibrated (its pedal sets the notes), played open.
+  final Horn horn;
+
   /// How much later the pitch reading describes the slide than the ToF
   /// reading: the YIN window is 48 ms (centre 24 ms back) plus audio
   /// buffering. Each pitch is paired with the ToF reading this much
   /// earlier. Not yet measured on the phone.
   final Duration pitchLag;
 
-  GlissTake(this.partial, {this.pitchLag = const Duration(milliseconds: 40)});
+  GlissTake(this.partial,
+      {this.horn = Horn.tenor,
+      this.pitchLag = const Duration(milliseconds: 40)});
 
   /// The start note counts as "in 1st" within this many semitones.
   static const double startRange = 0.7;
@@ -115,7 +122,7 @@ class GlissTake {
     final freq = f.freq;
     final s = freq == null || freq <= 30
         ? null
-        : SlideCalibration.semitonesFromPitch(freq, partial);
+        : 12 * math.log(partial * horn.f0 / freq) / math.ln2;
     if (s != null && phase == GlissPhase.sweeping && (s < -1 || s > 7)) {
       // A note, but nowhere on this partial: it jumped.
       _lastHeard = t;

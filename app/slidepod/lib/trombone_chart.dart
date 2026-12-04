@@ -1,29 +1,33 @@
 import 'dart:math';
 
+import 'horn.dart';
+
 class ChartNote {
   final int partial;
   final String name;
   final int midi;
   final double freq;
 
+  /// Where it's played: open position 1–7, or a valve's ([Spot]).
+  final Spot spot;
+
   const ChartNote({
     required this.partial,
     required this.name,
     required this.midi,
     required this.freq,
+    this.spot = const Spot(1),
   });
 }
 
+/// The notes a horn gives where: by default a B♭ tenor, open.
 class TromboneChart {
   static const _noteNames = [
     'C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'
   ];
 
-  // MIDI note for each partial (1–8) in first position (Bb tenor trombone)
-  static const _pos1Midi = [34, 46, 53, 58, 62, 65, 68, 70];
-
-  static int midiAt(int partial, int position) =>
-      _pos1Midi[partial - 1] - (position - 1);
+  static int midiAt(int partial, int position, {Horn horn = Horn.tenor}) =>
+      horn.midiAt(partial, position);
 
   static String noteName(int midi) {
     final note = midi % 12;
@@ -33,24 +37,34 @@ class TromboneChart {
 
   static double frequency(int midi) => 440.0 * pow(2, (midi - 69) / 12);
 
-  /// All notes available at a given slide position (partials 1–8).
-  static List<ChartNote> notesAt(int position) {
+  /// All notes at open [position] (partials 1–8).
+  static List<ChartNote> notesAt(int position, {Horn horn = Horn.tenor}) =>
+      notesAtSpot(Spot(position), horn: horn);
+
+  /// All notes at [spot] (partials 1–8).
+  static List<ChartNote> notesAtSpot(Spot spot, {Horn horn = Horn.tenor}) {
     return List.generate(8, (i) {
       final p = i + 1;
-      final m = midiAt(p, position);
+      final m = horn.midiAtSpot(p, spot);
       return ChartNote(
         partial: p,
         name: noteName(m),
         midi: m,
         freq: frequency(m),
+        spot: spot,
       );
     });
   }
 
   /// Find the closest note to a given frequency across all partials
   /// at a slide position. Returns the note and cents offset.
-  static (ChartNote note, double cents) closestAt(int position, double freq) {
-    final notes = notesAt(position);
+  static (ChartNote note, double cents) closestAt(int position, double freq,
+          {Horn horn = Horn.tenor}) =>
+      closestAtSpot(Spot(position), freq, horn: horn);
+
+  static (ChartNote note, double cents) closestAtSpot(Spot spot, double freq,
+      {Horn horn = Horn.tenor}) {
+    final notes = notesAtSpot(spot, horn: horn);
     ChartNote best = notes.first;
     double bestCents = _centsFrom(notes.first.freq, freq).abs();
     for (final n in notes.skip(1)) {

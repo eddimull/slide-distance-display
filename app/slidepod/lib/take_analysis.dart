@@ -398,10 +398,11 @@ class TakeAnalysis {
 
     int? partial;
     double? target;
+    var tubing = Tubing.open;
     if (landed != null) {
       final etFreq = 440.0 * math.pow(2, (midi - 69) / 12);
-      final hit = cal.pitchSlide(etFreq, landed, maxDistance: 1.5);
-      if (hit != null) (partial, target) = hit;
+      final hit = cal.pitchHit(etFreq, landed, maxDistance: 1.5);
+      if (hit != null) (partial, target, tubing) = (hit.partial, hit.semis, hit.tubing);
     }
 
     double? slideCents, lipCents;
@@ -410,7 +411,8 @@ class TakeAnalysis {
       // Inside 1st is out of reach (a flat 5th or 7th partial): what the
       // slide can't fix is the lips' job.
       final reachable = math.max(target, 0.0);
-      slideCents = -100 * (landed - reachable); // further out = flatter
+      // Further out = flatter.
+      slideCents = -SlideCalibration.travelCents(tubing, reachable, landed);
       lipCents = cents - slideCents;
       if (cause != NoteCause.inTune) {
         cause = slideCents.abs() >= lipCents.abs()

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -158,6 +159,9 @@ class _HomePageState extends State<HomePage> {
   final _frames = StreamController<CalFrame>.broadcast();
   // Mock mode: the partial the calibration screen is asking for.
   int? _mockCalPartial;
+
+  /// The horn the calibration wizard has chosen, for the mock's pitch.
+  Horn? _mockCalHorn;
   bool _calPrompted = false;
   ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? _calPrompt;
   Future<void> _calLoaded = Future.value();
@@ -219,6 +223,7 @@ class _HomePageState extends State<HomePage> {
     _openAccount().then((a) async {
       if (!mounted) return;
       setState(() => _acct = a);
+      a.addListener(_applyHorn);
       // The account's instruments, then this phone's calibration with the
       // current one's.
       await a.loadInstruments();
@@ -361,7 +366,7 @@ class _HomePageState extends State<HomePage> {
       final semis = 12 * math.log(1 + x) / math.ln2;
       final centsOff = (_mockRng.nextDouble() - 0.5) * 20;
       _detectedFreq = _mockPartial *
-          SlideCalibration.f0 /
+          (_mockCalPartial != null ? _mockCalHorn ?? _cal.horn : _cal.horn).f0 /
           math.pow(2, (semis * 100 - centsOff) / 1200);
       if (mock != null && mock.glissMode && !mock.sounding) {
         _detectedFreq = null;
@@ -400,7 +405,11 @@ class _HomePageState extends State<HomePage> {
       pitchHz: raw?.pitchHz,
       hasPiezo: raw?.hasPiezo ?? _data.hasPiezo,
     );
-    _slide = _livePos.update(d.position * 6, freq: freq);
+    _livePos.horn = _cal.horn;
+    _slide = _livePos.update(d.position * 6,
+        freq: freq,
+        blind: filt == null,
+        dtSec: now.difference(_prevTime).inMicroseconds / 1e6);
     _syncLed(_slide);
     final dt = now.difference(_prevTime).inMicroseconds / 1e6;
     if (dt > 0.001) {
@@ -516,13 +525,68 @@ class _HomePageState extends State<HomePage> {
     final a = _acct;
     if (a == null || _source.isMock || !a.signedIn) return;
     await _calLoaded;
+    // The horn this phone calibrated for first, so the account's kind
+    // doesn't switch it back.
+    if (a.currentInstrument case final i?) await _pushKind(i);
     _saveCal();
     _calPushDue = false;
     final load = await a.syncCalibration(_cal.calibrated ? _cal.toJson() : null,
         adoptLocal: adoptLocal);
     if (load == null || !mounted) return;
     setState(() => load.isEmpty ? _cal.reset() : _cal.loadJson(load));
+    _applyHorn();
     _prefs?.setString(_calKey, _cal.toJson());
+  }
+
+  /// The horn is the current instrument's kind, when signed in with one
+  /// the app has a model of (or the kind a calibration here chose for it,
+  /// until the account has it); otherwise what the calibration was made
+  /// for (chosen at its start). Mock mode keeps its own.
+  ///
+  /// Only the horn changes, not the samples, so it isn't a new
+  /// calibration: switching instruments runs this before the next one's
+  /// calibration loads, and that must not look newer than the account's.
+  void _applyHorn() {
+    if (_source.isMock) return;
+    final i = _acct?.currentInstrument;
+    final h = Horn.ofKind(_pendingKind(i) ?? i?.kind);
+    if (h == null || h == _cal.horn || !mounted) return;
+    setState(() {
+      _cal.horn = h;
+      _livePos.horn = h;
+    });
+    _prefs?.setString(_calKey, _cal.toJson());
+  }
+
+  static const _pendingKindKey = 'instrument_kind_pending';
+
+  /// The kind a calibration here chose for [i] that the account doesn't
+  /// have yet (offline when it finished).
+  String? _pendingKind(Instrument? i) {
+    final s = _prefs?.getString(_pendingKindKey);
+    if (i == null || s == null) return null;
+    final m = jsonDecode(s) as Map<String, dynamic>;
+    return m['id'] == i.id ? m['kind'] as String? : null;
+  }
+
+  /// Sets [i]'s kind on the account to the [kind] its calibration was made
+  /// for; kept to retry (at the next sync) if that fails.
+  Future<void> _pushKind(Instrument i, [String? kind]) async {
+    final a = _acct;
+    if (kind != null) {
+      await _prefs?.setString(
+          _pendingKindKey, jsonEncode({'id': i.id, 'kind': kind}));
+    }
+    final want = _pendingKind(i);
+    if (a == null || !a.signedIn || want == null) return;
+    if (i.kind != want) {
+      try {
+        await a.updateInstrument(i, {'kind': want});
+      } catch (_) {
+        return; // offline: next sync
+      }
+    }
+    await _prefs?.remove(_pendingKindKey);
   }
 
   /// Plays [i] from now on: the last one's calibration is saved first, then
@@ -575,8 +639,10 @@ class _HomePageState extends State<HomePage> {
       MaterialPageRoute(
         fullscreenDialog: true,
         builder: (_) => CalibrationScreen(
+          horn: _cal.horn,
           frames: _frames.stream,
           onListeningFor: (n) => _mockCalPartial = n,
+          onHorn: (h) => _mockCalHorn = h,
           pod: (_) => _podPill(compact: true),
         ),
       ),
@@ -585,9 +651,19 @@ class _HomePageState extends State<HomePage> {
     setState(() {
       _calibrating = false;
       _mockCalPartial = null;
-      if (result != null) _cal.loadJson(result.toJson());
+      _mockCalHorn = null;
+      if (result != null) {
+        _cal.loadJson(result.toJson());
+        _livePos.horn = _cal.horn;
+      }
     });
     if (result != null) {
+      // The horn chosen for it is the instrument's kind from now on (not
+      // in mock mode: that calibration is only pretend).
+      final i = _acct?.currentInstrument;
+      if (!_source.isMock && i != null && i.kind != result.horn.kind) {
+        await _pushKind(i, result.horn.kind);
+      }
       _calDirty = true;
       _saveCal();
       final fw = _source.pod?.firmware;
@@ -632,6 +708,7 @@ class _HomePageState extends State<HomePage> {
                 learn: LearnContext(
                     frames: _frames.stream,
                     cal: _cal,
+                    horn: _cal.horn,
                     scores: snap.data!.$1,
                     account: snap.data!.$2,
                     ensureMic: () async {
@@ -656,6 +733,7 @@ class _HomePageState extends State<HomePage> {
           cal: _cal,
           scores: scores,
           account: account,
+          spec: _cal.horn.isAlto ? altoPositionFlashLevels.first : positionFlash,
           pod: (_) => _podPill(compact: true)),
     ));
   }
@@ -803,6 +881,7 @@ class _HomePageState extends State<HomePage> {
   void dispose() {
     _calSaveTimer?.cancel();
     _calSyncTimer?.cancel();
+    _acct?.removeListener(_applyHorn);
     _saveCal();
     _frames.close();
     _pitchSub?.cancel();
@@ -868,7 +947,7 @@ class _HomePageState extends State<HomePage> {
   Future<void> _openScores() async {
     final scores = await (_scores ??= HighScores.open());
     if (!mounted) return;
-    final games = openScoreGames(scores);
+    final games = openScoreGames(scores, _cal.horn);
     final first = games.first;
     await Navigator.of(context).push(MaterialPageRoute(
         builder: (_) => HighScoresScreen(
@@ -1027,9 +1106,13 @@ class _HomePageState extends State<HomePage> {
     ChartNote? activeNote;
     double? activeCents;
     final freq = _freq;
+    // Where the note's played: the open position, or a valve's when the
+    // pitch says the trigger is down.
+    final spot = _connected ? _livePos.spot : null;
     if (_connected && freq != null && freq > 30) {
-      final slide = slideNum ?? 1;
-      final (note, c) = TromboneChart.closestAt(slide, freq);
+      final (note, c) = TromboneChart.closestAtSpot(
+          spot ?? Spot(slideNum ?? 1), freq,
+          horn: _cal.horn);
       if (c.abs() < 100 && note.partial >= 2) {
         activeNote = note;
         activeCents = c;
@@ -1092,6 +1175,8 @@ class _HomePageState extends State<HomePage> {
                 onConnect: _scanning ? null : _scanAndConnect,
                 reading: LiveReading(
                   at: slideNum,
+                  spot: spot,
+                  horn: _cal.horn,
                   position: _data.position,
                   mm: _blind ? null : _data.filtMm,
                   note: activeNote,

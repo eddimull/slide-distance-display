@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'position_colors.dart';
+import 'horn.dart';
 import 'ui/seventh.dart';
 import 'take_analysis.dart';
 import 'trombone_chart.dart';
@@ -43,7 +44,8 @@ class TakeStyle {
   static Color centsColor(double c) => Seventh.cents(c);
 
   /// Colour of chart position [p] (1–7).
-  static Color position(int p) => PositionColors.screen[(p - 1).clamp(0, 6)];
+  static Color position(int p) =>
+      PositionColors.screen[((p >= 10 ? Spot(p).nearest : p) - 1).clamp(0, 6)];
 
   /// Colour of the position nearest [semis] of extension.
   static Color positionOfSemis(double semis) =>

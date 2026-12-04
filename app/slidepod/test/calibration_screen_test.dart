@@ -42,6 +42,10 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
 
+    // Which horn first: a tenor, as it was opened with.
+    expect(find.text('Which trombone?'), findsOneWidget);
+    await tester.tap(find.text('Next'));
+    await tester.pumpAndSettle();
     expect(find.text('Calibrate your slide'), findsOneWidget);
     expect(find.text('B♭2 → E2'), findsOneWidget);
     await tester.tap(find.text('Start calibration'));
@@ -75,7 +79,7 @@ void main() {
     }
 
     expect(find.text('Slide calibrated'), findsOneWidget);
-    expect(asked, [2, 3, 4, null]);
+    expect(asked, [null, 2, 3, 4, null]); // none asked on the instructions
     await tester.tap(find.text('Start playing'));
     await tester.pumpAndSettle();
     expect(result, isNotNull);

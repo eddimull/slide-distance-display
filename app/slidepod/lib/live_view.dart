@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'horn.dart';
 import 'note_diagnosis.dart' show ordinal;
 import 'take_style.dart' show prettyNote;
 import 'trombone_chart.dart';
@@ -40,7 +41,17 @@ class LiveReading {
     this.freqSource,
     this.speed = 0,
     this.at,
+    this.spot,
+    this.horn = Horn.tenor,
   });
+
+  /// Where the note's played, when a valve's ("T2": the pitch says the
+  /// trigger is down); else the open [slide].
+  final Spot? spot;
+  final Horn horn;
+
+  /// The valve position being played, if any.
+  Spot? get valve => spot != null && spot!.tubing != Tubing.open ? spot : null;
 
   /// The position to show, when the caller has decided it (Live's ±0.6,
   /// [LivePosition]); otherwise the nearest.
@@ -126,7 +137,8 @@ class LiveView extends StatelessWidget {
                 if (!detail && onPractice != null)
                   _PracticeCard(onOpen: onPractice!, onHide: onHidePractice),
                 if (detail) ...[
-                  _Partials(slide: r.slide, active: r.note),
+                  _Partials(
+                      spot: r.spot ?? Spot(r.slide), horn: r.horn, active: r.note),
                   const SizedBox(height: 12),
                   _TraceCard(
                       positions: positionHistory,
@@ -199,17 +211,24 @@ class _PositionBlock extends StatelessWidget {
   const _PositionBlock(this.r);
 
   @override
-  Widget build(BuildContext context) => Semantics(
-        label: '${ordinal(r.slide)} position',
+  Widget build(BuildContext context) {
+    final v = r.valve;
+    return Semantics(
+        label: v == null
+            ? '${ordinal(r.slide)} position'
+            : '${ordinal(v.position)} position with the ${v.tubing.name}',
         excludeSemantics: true,
         child: Row(
           children: [
+            // Fixed size: "T4" is scaled down to fit, and the block mustn't
+            // change height when it does.
             SizedBox(
               width: 92,
+              height: 108,
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
-                child: Text('${r.slide}',
+                child: Text(v?.label ?? '${r.slide}',
                     style: Seventh.mono.copyWith(
                         fontSize: 120,
                         height: 0.9,
@@ -223,8 +242,9 @@ class _PositionBlock extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('POSITION', style: Seventh.label),
-                  Text(ordinal(r.slide),
+                  Text(v == null ? 'POSITION' : v.tubing.name.toUpperCase(),
+                      style: Seventh.label),
+                  Text(ordinal(v?.position ?? r.slide),
                       style: Seventh.screenTitle.copyWith(fontSize: 26)),
                   Text(
                     [
@@ -239,6 +259,7 @@ class _PositionBlock extends StatelessWidget {
           ],
         ),
       );
+  }
 }
 
 /// The seven positions, the current one lit.
@@ -466,13 +487,14 @@ class _PracticeCard extends StatelessWidget {
 /// The notes the horn gives in this position, highest first; the one
 /// you're playing lit.
 class _Partials extends StatelessWidget {
-  final int slide;
+  final Spot spot;
+  final Horn horn;
   final ChartNote? active;
-  const _Partials({required this.slide, required this.active});
+  const _Partials({required this.spot, required this.horn, required this.active});
 
   @override
   Widget build(BuildContext context) {
-    final notes = TromboneChart.notesAt(slide)
+    final notes = TromboneChart.notesAtSpot(spot, horn: horn)
         .where((n) => n.partial >= 2)
         .toList()
         .reversed

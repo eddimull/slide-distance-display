@@ -1,7 +1,11 @@
 import 'dart:convert';
 import 'dart:math' as math;
 
-/// Slide calibration for a Bb tenor trombone, learned by playing.
+import 'horn.dart';
+
+export 'horn.dart';
+
+/// Slide calibration for a trombone ([horn]), learned by playing.
 ///
 /// Two things are learned:
 ///
@@ -24,10 +28,18 @@ import 'dart:math' as math;
 ///
 /// Physics used to find the partial and the pitch-implied slide extension:
 /// with the slide out `s` semitones partial `n` sounds at `n·F0/2^(s/12)`,
-/// so `s = 12·log2(n·F0/f)`.
+/// so `s = 12·log2(n·F0/f)`. A valve (trigger) adds its tubing on top
+/// ([Tubing]); the curve is always learned open, and the valves' positions
+/// follow from it.
 class SlideCalibration {
-  /// Bb1, the pedal tone (fundamental) in 1st position.
-  static const double f0 = 58.270470189761239;
+  /// Which horn: its pedal, and the valves pitch is matched against.
+  /// Saved with the calibration.
+  Horn horn;
+
+  SlideCalibration({this.horn = Horn.tenor});
+
+  /// The pedal tone (fundamental) in 1st position: B♭1, E♭2 on alto.
+  double get f0 => horn.f0;
 
   /// Number of semitones from 1st to 7th position.
   static const double maxSemitones = 6.0;
@@ -68,9 +80,11 @@ class SlideCalibration {
   static const int _binCount = 30;
   static const int _nPartials = maxPartial - minPartial + 1;
 
-  // Uncalibrated default: 50–550 mm over 1st–7th with ideal spacing.
+  // Uncalibrated default: 50–550 mm over 1st–7th with ideal spacing on a
+  // tenor or bass; an alto's slide is shorter in proportion (about 375 mm).
   static const double _defaultA = 50.0;
-  static final double _defaultB = 500.0 / (math.pow(2, 0.5) - 1);
+  double get _defaultB =>
+      500.0 * (Horn.tenor.f0 / f0) / (math.pow(2, 0.5) - 1);
 
   /// Sample sums per (semitone bin, partial).
   final _cells = List.generate(
@@ -137,44 +151,53 @@ class SlideCalibration {
 
   // ── Pitch ──
 
-  /// Slide extension implied by [freq] on partial [n] on an ideal horn.
-  static double semitonesFromPitch(double freq, int n) =>
+  /// Slide extension implied by [freq] on partial [n] of the open horn,
+  /// ideal.
+  double semitonesFromPitch(double freq, int n) =>
       12 * math.log(n * f0 / freq) / math.ln2;
 
-  /// Picks the partial whose implied slide extension is in range and closest
-  /// to [sensedSemis] (where the ToF thinks the slide is). Returns
-  /// `(partial, semitones)` or null if nothing plausible.
+  /// Picks the tubing and partial whose implied slide extension is in
+  /// range and closest to [sensedSemis] (where the ToF thinks the slide
+  /// is), or null if nothing plausible ([Horn.resolve]). On a horn with
+  /// valves this is what says the trigger is down.
   ///
   /// Neighbouring partials imply extensions at least ~2 semitones apart
   /// (7th vs 8th), so the ToF only needs to be within about a position to
   /// pick the right one.
-  static (int, double)? resolvePitch(
-    double freq,
-    double sensedSemis, {
-    double maxDistance = 1.0,
-  }) {
-    (int, double)? best;
-    double bestDist = double.infinity;
-    for (var n = minPartial; n <= maxPartial; n++) {
-      final s = semitonesFromPitch(freq, n);
-      if (s < -0.5 || s > maxSemitones + 0.5) continue;
-      final d = (s - sensedSemis).abs();
-      if (d < bestDist) {
-        bestDist = d;
-        best = (n, s);
-      }
-    }
-    return bestDist <= maxDistance ? best : null;
+  PitchHit? resolve(double freq, double sensedSemis,
+          {double maxDistance = 1.0, bool openOnly = false}) =>
+      horn.resolve(freq, sensedSemis,
+          maxDistance: maxDistance,
+          minPartial: minPartial,
+          maxPartial: maxPartial,
+          openOnly: openOnly);
+
+  /// [resolve], open horn only, as `(partial, semitones)`.
+  (int, double)? resolvePitch(double freq, double sensedSemis,
+      {double maxDistance = 1.0}) {
+    final h = resolve(freq, sensedSemis, maxDistance: maxDistance, openOnly: true);
+    return h == null ? null : (h.partial, h.semis);
   }
 
   /// Where this horn's slide would be to sound [freq], corrected for the
-  /// horn's partial tuning: `(partial, semitones)`, or null.
+  /// horn's partial tuning, with the tubing it's on; null if nothing
+  /// plausible. (A valve's partials are taken to tune as the open horn's.)
+  PitchHit? pitchHit(double freq, double sensedSemis,
+      {double maxDistance = 1.0}) {
+    final h = resolve(freq, sensedSemis, maxDistance: maxDistance);
+    if (h == null) return null;
+    return (
+      tubing: h.tubing,
+      partial: h.partial,
+      semis: h.semis + _offset[h.partial - minPartial],
+    );
+  }
+
+  /// [pitchHit] as `(partial, semitones)`.
   (int, double)? pitchSlide(double freq, double sensedSemis,
       {double maxDistance = 1.0}) {
-    final hit = resolvePitch(freq, sensedSemis, maxDistance: maxDistance);
-    if (hit == null) return null;
-    final (n, s) = hit;
-    return (n, s + _offset[n - minPartial]);
+    final h = pitchHit(freq, sensedSemis, maxDistance: maxDistance);
+    return h == null ? null : (h.partial, h.semis);
   }
 
   /// Slide extension (semitones) from the pitch alone, for when the ToF
@@ -192,11 +215,16 @@ class SlideCalibration {
   /// `(partial, cents)`; positive = played sharper than the slide gives.
   (int, double)? lipCents(double mm, double freq) {
     final sensed = semitonesFromMm(mm);
-    final hit = pitchSlide(freq, sensed);
+    final hit = pitchHit(freq, sensed);
     if (hit == null) return null;
-    final (n, s) = hit;
-    return (n, 100 * (sensed - s));
+    return (hit.partial, travelCents(hit.tubing, hit.semis, sensed));
   }
+
+  /// How much flatter (cents) the slide at [to] plays than at [from]
+  /// (open-horn semitones) on [tubing]: on a valve the same travel moves
+  /// the pitch less, as the slide adds it to a longer horn.
+  static double travelCents(Tubing tubing, double from, double to) =>
+      100 * (tubing.tubingSemis(to) - tubing.tubingSemis(from));
 
   // ── Learning ──
 
@@ -421,6 +449,7 @@ class SlideCalibration {
   /// Serialises the samples and heard notes (not just the fit).
   String toJson() => jsonEncode({
     'v': 3,
+    'horn': horn.kind,
     'cells': [
       for (final row in _cells) [for (final c in row) c.toJson()],
     ],
@@ -430,11 +459,13 @@ class SlideCalibration {
 
   /// Restores state from [toJson]. A v2 calibration (held notes per
   /// position) is carried over. Anything malformed leaves a clean,
-  /// uncalibrated state.
+  /// uncalibrated state. The horn comes with it when it was saved (older
+  /// ones keep the current [horn]).
   void loadJson(String json) {
     reset();
     try {
       final m = jsonDecode(json) as Map<String, dynamic>;
+      if (Horn.ofKind(m['horn'] as String?) case final h?) horn = h;
       final rows = m['cells'] as List;
       switch (m['v']) {
         case 3:

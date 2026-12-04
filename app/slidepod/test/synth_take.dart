@@ -14,12 +14,12 @@ double etFreq(int midi) => 440.0 * math.pow(2, (midi - 69) / 12);
 
 /// This horn's slide spot for [midi] on partial [n].
 double targetFor(int midi, int n) =>
-    SlideCalibration.semitonesFromPitch(etFreq(midi), n) + off(n);
+    cal.semitonesFromPitch(etFreq(midi), n) + off(n);
 
 /// What this horn sounds on partial [n] with the slide at [s], lipped by
 /// [lip] cents.
 double hornFreq(int n, double s, double lip) =>
-    n * SlideCalibration.f0 / math.pow(2, (s - off(n)) / 12) *
+    n * Horn.tenor.f0 / math.pow(2, (s - off(n)) / 12) *
     math.pow(2, lip / 1200);
 
 /// One note of a synthetic take. [keys] are slide keyframes `(ms from the

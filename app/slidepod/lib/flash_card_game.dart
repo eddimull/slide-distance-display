@@ -1,8 +1,10 @@
 import 'dart:math' as math;
 
 import 'clef.dart';
+import 'horn.dart';
 
 export 'clef.dart' show Clef;
+export 'horn.dart' show Horn, Spot, Tubing;
 
 /// The rules of the flash-card games: a card is shown (a position, or a
 /// note), you move the slide to a position that answers it, and the faster you get there the more it scores. No
@@ -97,8 +99,9 @@ enum FlashPhase {
   done,
 }
 
-/// What a card asks for: [label] to show, and the positions (1–7) that
-/// answer it. A note can have more than one ([NoteDeck]).
+/// What a card asks for: [label] to show, and the positions that answer
+/// it, as [Spot] codes: open 1–7, or a valve's (T2 = 12). A note can have
+/// more than one ([NoteDeck]).
 class FlashCard {
   final String id;
   final String label;
@@ -125,9 +128,22 @@ class FlashCard {
   /// How far [hz] is from this card's note, in cents.
   double centsOff(double hz) => 1200 * math.log(hz / freq) / math.ln2;
 
-  /// Positions away from [from] to the nearest that answers it.
-  int distanceFrom(int from) =>
-      positions.map((p) => (p - from).abs()).reduce(math.min);
+  /// Positions away from [from] (open, 1–7) to the nearest that answers
+  /// it: for a valve's, how far the slide goes, rounded.
+  int distanceFrom(int from) => positions
+      .map((p) => p < 10
+          ? (p - from).abs()
+          : (Spot(p).semis - (from - 1)).abs().round())
+      .reduce(math.min);
+
+  /// Whether the slide in open position [at] already answers it: in the
+  /// position, or in a valve position's window (±[dealTolerance], and its
+  /// slack further out). Never dealt there.
+  bool answeredFrom(int at) =>
+      positions.any((p) => Spot(p).contains(at - 1.0, dealTolerance));
+
+  /// The window [answeredFrom] uses: the games' ±0.6.
+  static const double dealTolerance = 0.6;
 }
 
 /// Where a round's cards come from.
@@ -139,7 +155,7 @@ abstract class FlashDeck {
   FlashCard deal(int from, FlashCard? last, math.Random rng) {
     final choices = [
       for (final c in cards)
-        if (!c.positions.contains(from) && c.id != last?.id) c,
+        if (!c.answeredFrom(from) && c.id != last?.id) c,
     ];
     return choices[rng.nextInt(choices.length)];
   }
@@ -159,25 +175,34 @@ class PositionDeck extends FlashDeck {
 }
 
 /// The note games: the notes [lowMidi]–[highMidi], each answered by any
-/// position that plays it on partials [minPartial]–[maxPartial] of a B♭
-/// tenor trombone, shown in one of [clefs] (picked at random per card).
+/// position on [tubings] that plays it on partials [minPartial]–
+/// [maxPartial] of [horn] (a B♭ tenor unless said), shown in one of
+/// [clefs] (picked at random per card). Notes nothing answers aren't
+/// dealt.
+///
+/// Trigger Zone decks are [tubings] without the open horn: only the
+/// valve's positions count, so the trigger has to be used. (It's told from
+/// the pitch: the slide is where the ToF says, and only the valve plays
+/// that note there.)
 class NoteDeck extends FlashDeck {
-  final int lowMidi, highMidi, maxPartial;
+  final int lowMidi, highMidi, minPartial, maxPartial;
   final List<Clef> clefs;
-  static const int minPartial = 2;
+  final Horn horn;
+  final List<Tubing> tubings;
+
+  /// Valve positions up to this (open ones always to 7th).
+  final int maxValvePosition;
 
   NoteDeck(
       {this.lowMidi = 41, // F2
       this.highMidi = 65, // F4
+      this.minPartial = 2,
       this.maxPartial = 6,
+      this.horn = Horn.tenor,
+      this.tubings = const [Tubing.open],
+      this.maxValvePosition = 7,
       this.clefs = const [Clef.bass],
       this.clefRanges = const {}});
-
-  /// MIDI note of each partial in 1st position, from the 2nd (B♭2): as in
-  /// the app's chart (TromboneChart) to the 8th, then C5 and D5.
-  static const _firstPosition = {
-    2: 46, 3: 53, 4: 58, 5: 62, 6: 65, 7: 68, 8: 70, 9: 72, 10: 74,
-  };
 
   /// Spelled the usual way for trombone (flats).
   static const _names = [
@@ -186,21 +211,33 @@ class NoteDeck extends FlashDeck {
 
   static String noteName(int midi) => '${_names[midi % 12]}${midi ~/ 12 - 1}';
 
-  /// Positions (1–7) that play [midi] on partials 2–[maxPartial].
-  static Set<int> positionsFor(int midi, {int maxPartial = 6}) => {
-        for (var n = minPartial; n <= maxPartial; n++)
-          if (_firstPosition[n]! - midi case final d when d >= 0 && d <= 6) d + 1,
+  /// Open positions (1–7) that play [midi] on partials 2–[maxPartial] of a
+  /// B♭ tenor.
+  static Set<int> positionsFor(int midi, {int maxPartial = 6}) =>
+      NoteDeck(maxPartial: maxPartial).spotsFor(midi);
+
+  /// The [Spot] codes on this deck's tubings that play [midi].
+  Set<int> spotsFor(int midi) => {
+        for (final t in tubings)
+          for (var n = minPartial; n <= maxPartial; n++)
+            if (horn.midiAt(n, 1, t) - midi case final d
+                when d >= 0 &&
+                    d <= (t == Tubing.open ? 6 : math.min(t.positions, maxValvePosition) - 1) &&
+                    Horn.valveNote(t, midi) &&
+                    horn.tellable(Spot.of(t, d + 1), midi))
+              Spot.of(t, d + 1).code,
       };
 
   @override
   late final List<FlashCard> cards = [
     for (var m = lowMidi; m <= highMidi; m++)
-      FlashCard(
-          id: 'n$m',
-          label: noteName(m),
-          positions: positionsFor(m, maxPartial: maxPartial),
-          midi: m,
-          clef: clefs.first),
+      if (spotsFor(m) case final ps when ps.isNotEmpty)
+        FlashCard(
+            id: 'n$m',
+            label: noteName(m),
+            positions: ps,
+            midi: m,
+            clef: clefs.first),
   ];
 
   /// The notes each clef deals, where a level limits them: parts in a clef
@@ -212,7 +249,10 @@ class NoteDeck extends FlashDeck {
   /// The notes [clef] deals.
   List<int> midisIn(Clef clef) {
     final (low, high) = clefRanges[clef] ?? (lowMidi, highMidi);
-    return [for (var m = math.max(low, lowMidi); m <= math.min(high, highMidi); m++) m];
+    return [
+      for (final c in cards)
+        if (c.midi! >= low && c.midi! <= high) c.midi!,
+    ];
   }
 
   @override
@@ -289,6 +329,11 @@ class CardResult {
   int get distance => card.distanceFrom(from);
 }
 
+/// The right note, played the wrong way: in an open position when the card
+/// wants the trigger (Trigger Zone), or with the trigger when it wants an
+/// open position. Only a hint: it scores nothing either way.
+enum TriggerHint { useTrigger, noTrigger }
+
 /// One round. Feed it the time and where the slide is ([update]); it moves
 /// through the countdown, the cards, and the result of each.
 class FlashCardRound {
@@ -301,10 +346,14 @@ class FlashCardRound {
   /// take. Null: quiet. Never changes the scoring.
   final void Function(String)? log;
 
+  /// The player's horn, for [hint] (which of its positions give the note).
+  final Horn horn;
+
   FlashCardRound(
       {this.rules = const FlashCardRules(),
       FlashDeck? deck,
       math.Random? rng,
+      this.horn = Horn.tenor,
       this.log})
       : deck = deck ?? PositionDeck(),
         _rng = rng ?? math.Random();
@@ -325,7 +374,8 @@ class FlashCardRound {
   /// Where the slide has to be for each of the card's positions.
   String _windows() => [
         for (final p in card!.positions)
-          '$p: ${_f(p - 1 - rules.tolerance)}–${_f(p - 1 + rules.tolerance)}'
+          '${Spot(p).label}: ${_f(Spot(p).semis - rules.tolerance)}–'
+              '${_f(Spot(p).semis + rules.tolerance + Spot(p).slack)}'
       ].join(', ');
 
   FlashPhase phase = FlashPhase.idle;
@@ -343,8 +393,12 @@ class FlashCardRound {
   /// in one); playing levels: the pitch over the hold so far.
   int? _enteredAt, _enteredPos;
 
-  /// When the sensor last had a reading.
+  /// When the sensor last had a reading, and what it was.
   int? _seenAt;
+
+  /// Where the slide's been lately, for placing a note by its pitch.
+  final _far = FarReading();
+  int? _lastUpdate;
 
   /// A gap in the readings this short doesn't break a hold: far out (6th,
   /// 7th) the sensor misses about half its readings. Not a scoring rule.
@@ -354,6 +408,11 @@ class FlashCardRound {
   /// Playing levels: the pitch heard last, against the card's note
   /// (null = nothing heard), for the screen's meter.
   double? heardCents;
+
+  /// Playing levels: the card's note is sounding, but played the wrong
+  /// way (see [TriggerHint]); null until it is. Cleared when the slide gets
+  /// to an answer, and with each card.
+  TriggerHint? hint;
 
   /// Position (1–7) nearest the slide, last seen.
   int? _at;
@@ -426,6 +485,8 @@ class FlashCardRound {
   ///
   /// [mm] is the raw sensor reading behind [semis], for the log only.
   void update(int now, double? semis, {double? freq, double? mm}) {
+    _far.update(semis, _lastUpdate == null ? 0 : (now - _lastUpdate!) / 1000);
+    _lastUpdate = now;
     if (semis != null) {
       _at = (1 + semis.round()).clamp(1, 7);
       _seenAt = now;
@@ -451,7 +512,13 @@ class FlashCardRound {
         int? zone;
         if (semis != null) {
           for (final p in card!.positions) {
-            if ((semis - (p - 1)).abs() <= rules.tolerance) zone = p;
+            if (Spot(p).contains(semis, rules.tolerance)) zone = p;
+          }
+          // Where a valve and the open horn give the note with the slide
+          // close (E3: open 2nd, T2), the nearer is where it's played.
+          if (zone != null && horn.hasValves && card!.midi != null) {
+            final at = horn.spotFor(card!.midi!, semis, rules.tolerance);
+            if (at != null && !card!.positions.contains(at.code)) zone = null;
           }
         } else if (_enteredPos != null &&
             _seenAt != null &&
@@ -468,6 +535,27 @@ class FlashCardRound {
           // The right note, sounding, or it isn't there yet.
           if (cents == null || cents.abs() > rules.pitchGateCents!) zone = null;
         }
+        // In tune on a note the horn only gives in one place (C2: T6 on a
+        // tenor with F): the slide is there, whatever the sensor says far
+        // out, where it jumps about or reads nothing.
+        var pinned = false;
+        if (zone == null &&
+            rules.needsPitch &&
+            cents != null &&
+            cents.abs() <= rules.pitchGateCents!) {
+          final s = horn.placeByPitch(card!.midi!, near: _far.semis, fresh: semis);
+          if (s != null && card!.positions.contains(s.code)) {
+            zone = s.code;
+            pinned = true;
+          }
+        }
+        if (zone != null) {
+          hint = null;
+        } else if (semis != null &&
+            cents != null &&
+            cents.abs() <= rules.pitchGateCents!) {
+          hint = _wrongWay(semis) ?? hint;
+        }
         if (log != null) _logFrame(now, semis, mm, inRange, zone, cents);
         if (zone != null) {
           if (zone != _enteredPos) {
@@ -478,8 +566,10 @@ class FlashCardRound {
                 '(needs ${rules.holdMs}ms)');
           }
           if (cents != null) _holdCents.add(cents);
-          // A gap can carry a hold, but it finishes on a real reading.
-          if (now - _enteredAt! >= rules.holdMs && semis != null) {
+          // A gap can carry a hold, but it finishes on a real reading (or
+          // the pitch alone placing it).
+          if (now - _enteredAt! >= rules.holdMs && (semis != null || pinned)) {
+            if (pinned) _at = Spot(zone).nearest;
             _log(now, 'HIT $zone: held ${now - _enteredAt!}ms, '
                 'arrived at ${_enteredAt! - _shownAt}ms');
             _finish(now, _enteredAt! - _shownAt, zone);
@@ -537,7 +627,21 @@ class FlashCardRound {
     }
   }
 
+  /// The card's note sounds with the slide at [semis] but not in one of
+  /// its answers: is it being played the other way on [horn]?
+  TriggerHint? _wrongWay(double semis) {
+    final c = card!, midi = c.midi;
+    if (midi == null) return null;
+    final at = horn.spotFor(midi, semis, rules.tolerance);
+    if (at == null || c.positions.contains(at.code)) return null;
+    final wantsTrigger = c.positions.every((p) => p >= 10);
+    final valve = at.tubing != Tubing.open;
+    if (valve == wantsTrigger) return null;
+    return wantsTrigger ? TriggerHint.useTrigger : TriggerHint.noTrigger;
+  }
+
   void _deal(int now) {
+    hint = null;
     _from = _at ?? 1;
     card = deck.deal(_from, card, _rng);
     _shownAt = now;
