@@ -8,9 +8,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slidepod/account.dart';
 import 'package:slidepod/account_screen.dart';
 import 'package:slidepod/flash_card_game.dart';
-import 'package:slidepod/flash_card_screen.dart' show ordinal;
+import 'package:slidepod/flash_card_screen.dart' show ordinal, positionFlash;
 import 'package:slidepod/high_scores.dart';
 import 'package:slidepod/high_scores_screen.dart';
+import 'package:slidepod/learn_screen.dart';
+import 'package:slidepod/slide_calibration.dart';
 import 'package:slidepod/seventh_api.dart';
 
 /// A stand-in for seventh-server: records requests, answers from [routes].
@@ -308,5 +310,34 @@ void main() {
     final (a, _) = await account(platform: null);
     await openScores(tester, a);
     expect(find.byKey(const Key('tab_week')), findsNothing);
+  });
+
+  testWidgets('Learn: places come with signing in and go with signing out',
+      (tester) async {
+    tester.view.physicalSize = const Size(390 * 3, 1400 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final (a, server) = await account();
+    server.routes['POST /api/auth/google'] = (200, signedIn);
+    server.routes['POST /api/auth/sign-out'] = (204, null);
+    server.routes['GET /api/leaderboards/${positionFlash.id}'] =
+        (200, {'players': 40, 'entries': [], 'me': {'rank': 3, 'score': 9000}});
+    final scores = await HighScores.open();
+    await tester.pumpWidget(MaterialApp(
+        home: LearnScreen(
+            learn: LearnContext(
+                frames: const Stream.empty(),
+                cal: SlideCalibration(),
+                scores: scores,
+                account: a))));
+    expect(find.textContaining('#3 of 40'), findsNothing);
+
+    await a.signInWithGoogle('google-id-token');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('#3 of 40'), findsOneWidget);
+
+    await a.signOut();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('#3 of 40'), findsNothing);
   });
 }

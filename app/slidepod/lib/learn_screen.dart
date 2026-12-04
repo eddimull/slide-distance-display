@@ -9,6 +9,8 @@ import 'flash_card_screen.dart';
 import 'gliss_take.dart';
 import 'high_scores.dart';
 import 'high_scores_screen.dart';
+import 'rank.dart';
+import 'seventh_api.dart';
 import 'slide_calibration.dart';
 import 'take_style.dart';
 import 'ui/seventh.dart';
@@ -111,6 +113,10 @@ class LearnGame {
   /// Why a horn that can't play some of it can't ("Needs a trigger").
   final String? needs;
 
+  /// Whether its levels count toward the player's seat (not Trigger
+  /// Zone: not every horn has a trigger).
+  final bool countsForRank;
+
   const LearnGame({
     required this.tag,
     required this.title,
@@ -119,6 +125,7 @@ class LearnGame {
     required this.levels,
     this.horns,
     this.needs,
+    this.countsForRank = true,
   });
 
   bool listedFor(Horn h) => horns?.contains(h) ?? true;
@@ -141,6 +148,28 @@ class LearnGame {
   /// The highest open level (Level 1 if none is).
   FlashGameSpec current(HighScores s, [Horn horn = Horn.tenor]) =>
       levels[math.max(0, open(s, horn).lastIndexOf(true))];
+
+  /// Every level [horn] can play is passed.
+  bool complete(HighScores s, [Horn horn = Horn.tenor]) => levels
+      .where((l) => l.playableOn(horn))
+      .every((l) => (s.best(l.id)?.score ?? 0) >= levelUpScore);
+
+  /// The level after [l] that [horn] plays; null for the last. (Trigger
+  /// Zone's G♭ level follows its F ones, but needs a bass.)
+  FlashGameSpec? after(FlashGameSpec l, [Horn horn = Horn.tenor]) {
+    final i = levels.indexOf(l);
+    if (i < 0) return null;
+    for (final n in levels.skip(i + 1)) {
+      if (n.playableOn(horn)) return n;
+    }
+    return null;
+  }
+
+  /// Open, not the first, and never played: just unlocked.
+  bool isNew(HighScores s, FlashGameSpec l, [Horn horn = Horn.tenor]) {
+    final i = levels.indexOf(l);
+    return i > 0 && open(s, horn)[i] && s.best(l.id) == null;
+  }
 
   /// What a level is called on the scores screen.
   ScoreGame scoreGame(FlashGameSpec l) => ScoreGame(
@@ -212,6 +241,7 @@ final learnGames = <LearnGame>[
     levels: triggerZoneLevels,
     needs: 'Needs a tenor with an F attachment or a bass trombone. Set your '
         'horn when you calibrate.',
+    countsForRank: false,
   ),
 ];
 
@@ -226,23 +256,37 @@ List<ScoreGame> openScoreGames(HighScores s, [Horn horn = Horn.tenor]) => [
           if (g.open(s, horn)[i]) g.scoreGame(l),
     ];
 
-/// Plays [level] of [game]; back when the round screen closes.
+/// Plays [level] of [game]; back when the round screen closes. From its
+/// results the player can go straight on to the level it unlocked.
 Future<void> playLevel(BuildContext context, LearnContext learn, LearnGame game,
-    FlashGameSpec level) {
-  return Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => FlashCardScreen(
-            frames: learn.frames,
-            cal: learn.cal,
-            scores: learn.scores,
-            account: learn.account,
-            pod: learn.pod,
-            spec: level,
-            ensureMic: game.needsPlaying ? learn.ensureMic : null,
-          )));
+    FlashGameSpec level) async {
+  FlashGameSpec? go = level;
+  while (go != null && context.mounted) {
+    final l = go!;
+    go = null;
+    await Navigator.of(context).push(MaterialPageRoute(
+        builder: (round) => FlashCardScreen(
+              frames: learn.frames,
+              cal: learn.cal,
+              scores: learn.scores,
+              account: learn.account,
+              pod: learn.pod,
+              spec: l,
+              ensureMic: game.needsPlaying ? learn.ensureMic : null,
+              next: game.after(l, learn.horn),
+              onPlay: (n) {
+                go = n;
+                Navigator.of(round).pop();
+              },
+              standing: game.countsForRank
+                  ? () => standingFor(learn.scores, learn.horn)
+                  : null,
+            )));
+  }
 }
 
-/// The Learn tab: one card per game, its current level and Play. Tap a
-/// card for the game's levels.
+/// The Learn tab: the player's seat, what to play next, and a row per
+/// game with its progress. Tap a row for the game's levels.
 class LearnScreen extends StatefulWidget {
   final LearnContext learn;
   final bool connected;
@@ -266,11 +310,71 @@ class LearnScreen extends StatefulWidget {
 
 class _LearnScreenState extends State<LearnScreen> {
   Horn get _horn => widget.learn.horn;
+  HighScores get _scores => widget.learn.scores;
   List<LearnGame> get _games => widget.games ?? learnGamesFor(_horn);
+
+  /// Signed in: the player's place on each game's board (all time), for
+  /// the level shown on its row.
+  final _places = <String, Board>{};
+
+  /// Whose places [_places] holds (null: signed out).
+  int? _placesFor;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.learn.account?.addListener(_accountChanged);
+    _placesFor = _who;
+    _loadPlaces();
+  }
+
+  @override
+  void dispose() {
+    widget.learn.account?.removeListener(_accountChanged);
+    super.dispose();
+  }
+
+  int? get _who {
+    final a = widget.learn.account;
+    return a != null && a.signedIn ? a.player!.id : null;
+  }
+
+  /// Signed in, out or as someone else: drop the old places, load theirs.
+  void _accountChanged() {
+    if (_who == _placesFor || !mounted) return;
+    setState(() {
+      _places.clear();
+      _placesFor = _who;
+    });
+    _loadPlaces();
+  }
+
+  /// The level a game's row is about: the one being played, or the last
+  /// once it's complete.
+  FlashGameSpec _shown(LearnGame g) => g.current(_scores, _horn);
+
+  Future<void> _loadPlaces() async {
+    final a = widget.learn.account;
+    if (a == null || !a.signedIn) return;
+    final who = _who;
+    for (final g in _games) {
+      if (!g.playableOn(_horn)) continue;
+      final id = _shown(g).id;
+      try {
+        final b = await a.leaderboard(id);
+        // Signed out or switched while it loaded: not theirs.
+        if (!mounted || _who != who || _placesFor != who) return;
+        setState(() => _places[id] = b);
+      } catch (_) {
+        // Offline: no places.
+      }
+    }
+  }
 
   Future<void> _play(LearnGame g, FlashGameSpec l) async {
     await playLevel(context, widget.learn, g, l);
     if (mounted) setState(() {}); // new scores, maybe a level opened
+    _loadPlaces();
   }
 
   Future<void> _levels(LearnGame g) async {
@@ -278,10 +382,26 @@ class _LearnScreenState extends State<LearnScreen> {
         builder: (_) => LearnLevelsScreen(
             game: g, learn: widget.learn, connected: widget.connected)));
     if (mounted) setState(() {});
+    _loadPlaces();
   }
 
   @override
   Widget build(BuildContext context) {
+    final standing = standingFor(_scores, _horn);
+    final next = [
+      for (final g in _games)
+        if (g.playableOn(_horn) && !g.complete(_scores, _horn)) g,
+    ];
+    // Up next: a level just unlocked first, else the first game with a
+    // level to pass, the ones that count for rank before the rest.
+    LearnGame? upNext;
+    for (final g in next) {
+      if (g.isNew(_scores, _shown(g), _horn)) {
+        upNext = g;
+        break;
+      }
+    }
+    upNext ??= next.where((g) => g.countsForRank).firstOrNull ?? next.firstOrNull;
     return Scaffold(
       backgroundColor: TakeStyle.ground,
       appBar: widget.topBar ?? AppBar(
@@ -309,136 +429,266 @@ class _LearnScreenState extends State<LearnScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 0, 4, 16),
-            child: Text(
-                'Thirty-second games. Score ${thousands(levelUpScore)} to open '
-                'each game\'s next level.',
-                style: const TextStyle(fontSize: 14, height: 1.45, color: TakeStyle.body)),
-          ),
+          _rankCard(standing),
+          const SizedBox(height: 16),
           if (!widget.connected)
             Padding(
-              padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
+              padding: const EdgeInsets.only(bottom: 16),
               child: ConnectPrompt(
                   onConnect: widget.learn.connect,
                   searching: widget.learn.searching),
             ),
-          for (final g in _games) _gameCard(g),
+          if (upNext != null) ...[
+            _upNext(upNext),
+            const SizedBox(height: 20),
+          ],
+          const Padding(
+            padding: EdgeInsets.fromLTRB(4, 0, 4, 8),
+            child: Text('GAMES', style: TakeStyle.sectionLabel),
+          ),
+          Container(
+            decoration: BoxDecoration(
+                color: TakeStyle.card, borderRadius: BorderRadius.circular(16)),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                for (final (i, g) in _games.indexed) _gameRow(g, first: i == 0),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 12, 4, 0),
+            child: Text(
+                'Thirty-second games. Score ${thousands(levelUpScore)} to pass a '
+                'level and open the next.',
+                style: const TextStyle(fontSize: 13, height: 1.45, color: TakeStyle.muted)),
+          ),
         ],
       ),
     );
   }
 
-  Widget _gameCard(LearnGame g) {
-    final s = widget.learn.scores;
-    final open = g.open(s, _horn);
-    final cur = g.current(s, _horn);
-    final best = s.best(cur.id);
-    final playable = g.playableOn(_horn);
-    final card = Container(
-      margin: const EdgeInsets.only(bottom: 12),
+  Widget _rankCard(SeatStanding st) {
+    final next = st.next;
+    return Container(
+      key: const Key('rank'),
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-          color: TakeStyle.card, borderRadius: BorderRadius.circular(16)),
+          color: TakeStyle.card, borderRadius: BorderRadius.circular(20)),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          InkWell(
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-            onTap: () => _levels(g),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 12, 0),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(g.tag, style: TakeStyle.sectionLabel),
-                        const SizedBox(height: 4),
-                        Text(g.title,
-                            style: Seventh.screenTitle.copyWith(fontSize: 22)),
-                        const SizedBox(height: 2),
-                        Text(
-                            playable
-                                ? 'Level ${cur.level} of ${g.levels.length} · ${cur.levelName}'
-                                : g.needs ?? 'Not for your horn',
-                            style: const TextStyle(fontSize: 13, color: TakeStyle.muted)),
-                      ],
-                    ),
-                  ),
-                  const Icon(Icons.chevron_right,
-                      color: TakeStyle.muted, semanticLabel: 'Levels'),
-                ],
-              ),
+          const Text('YOUR RANK', style: TakeStyle.sectionLabel),
+          const SizedBox(height: 2),
+          Text(st.seat.label,
+              style: Seventh.screenTitle.copyWith(fontSize: 30, color: TakeStyle.text)),
+          Text('${st.passed} of ${st.total} levels passed',
+              style: const TextStyle(fontSize: 13, color: TakeStyle.muted)),
+          const SizedBox(height: 18),
+          SeatLadder(st),
+          const SizedBox(height: 14),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(3),
+            child: LinearProgressIndicator(
+              value: st.progress,
+              minHeight: 6,
+              backgroundColor: TakeStyle.chip,
+              color: next == null ? TakeStyle.good : TakeStyle.accent,
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+          const SizedBox(height: 8),
+          Text(
+              next == null
+                  ? 'Every level passed'
+                  : '${st.toNext} more ${st.toNext == 1 ? 'level' : 'levels'} '
+                      'to ${next.label}',
+              style: const TextStyle(fontSize: 12, color: TakeStyle.muted)),
+        ],
+      ),
+    );
+  }
+
+  Widget _upNext(LearnGame g) {
+    final l = _shown(g);
+    final best = _scores.best(l.id)?.score;
+    final fresh = g.isNew(_scores, l, _horn);
+    return Container(
+      key: const Key('up-next'),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1B2530),
+        borderRadius: BorderRadius.circular(16),
+        border: fresh ? Border.all(color: const Color(0xFF2E4A63)) : null,
+      ),
+      child: Row(
+        children: [
+          Expanded(
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                LevelDots(open: open, current: cur.level),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                    cur.level < g.levels.length
-                                        ? 'Best · ${thousands(levelUpScore)} opens Level ${cur.level + 1}'
-                                        : 'Best',
-                                    style: const TextStyle(
-                                        fontSize: 11, color: TakeStyle.muted)),
-                                Text(best == null ? '–' : thousands(best.score),
-                                    style: TakeStyle.mono.copyWith(
-                                        fontSize: 20,
-                                        fontWeight: FontWeight.w600,
-                                        color: TakeStyle.text)),
-                              ],
-                            ),
-                    ),
-                    const SizedBox(width: 12),
-                    FilledButton(
-                      style: FilledButton.styleFrom(minimumSize: const Size(96, 48)),
-                      onPressed: widget.connected && playable ? () => _play(g, cur) : null,
-                      child: const Text('Play'),
-                    ),
-                  ],
-                ),
+                Text(fresh ? 'NEW LEVEL UNLOCKED' : 'UP NEXT',
+                    style: TakeStyle.sectionLabel.copyWith(color: Seventh.accentSoft)),
+                const SizedBox(height: 2),
+                Text('${g.title} · ${l.levelName}',
+                    style: const TextStyle(
+                        fontSize: 16, fontWeight: FontWeight.w600, color: TakeStyle.text)),
+                Text(
+                    best == null
+                        ? 'Level ${l.level} of ${g.levels.length} · not played yet'
+                        : 'Best ${thousands(best)} · '
+                            '${thousands(levelUpScore - best)} to pass',
+                    style: const TextStyle(fontSize: 12, color: TakeStyle.muted)),
               ],
             ),
+          ),
+          const SizedBox(width: 12),
+          FilledButton(
+            style: FilledButton.styleFrom(minimumSize: const Size(88, 48)),
+            onPressed: widget.connected ? () => _play(g, l) : null,
+            child: const Text('Play'),
           ),
         ],
       ),
     );
-    if (playable) return card;
+  }
+
+  Widget _gameRow(LearnGame g, {required bool first}) {
+    final playable = g.playableOn(_horn);
+    final complete = playable && g.complete(_scores, _horn);
+    final l = _shown(g);
+    final best = _scores.best(l.id)?.score;
+    final place = _places[l.id];
+    final open = g.open(_scores, _horn);
+    final String status;
+    if (!playable) {
+      status = '';
+    } else if (complete) {
+      status = 'Complete';
+    } else {
+      status = 'Level ${l.level} of ${g.levels.length}';
+    }
+    final detail = [
+      if (!playable) g.needs ?? 'Not for your horn',
+      if (playable && place?.me != null)
+        '#${place!.me!.rank} of ${place.players}',
+      if (playable && best != null) 'best ${thousands(best)}',
+      if (playable && best == null) 'Not played yet',
+      if (!g.countsForRank) 'doesn\'t count toward rank',
+    ].join(' · ');
+    final row = InkWell(
+      onTap: () => _levels(g),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(16, 14, 10, 14),
+        decoration: BoxDecoration(
+          border: first ? null : const Border(top: BorderSide(color: TakeStyle.line)),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Row(
+                          children: [
+                            Flexible(
+                              child: Text(g.title,
+                                  style: const TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w600,
+                                      color: TakeStyle.text)),
+                            ),
+                            if (playable && g.isNew(_scores, l, _horn)) ...[
+                              const SizedBox(width: 8),
+                              const NewTag(),
+                            ],
+                          ],
+                        ),
+                      ),
+                      if (complete) ...[
+                        const Icon(Icons.check, size: 15, color: TakeStyle.good),
+                        const SizedBox(width: 4),
+                      ],
+                      Text(status,
+                          style: (complete
+                                  ? const TextStyle(fontWeight: FontWeight.w600)
+                                  : TakeStyle.mono)
+                              .copyWith(
+                                  fontSize: 12,
+                                  color: complete ? TakeStyle.good : Seventh.accentSoft)),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  LevelDots(
+                    open: open,
+                    current: complete ? 0 : l.level,
+                    passed: [for (final x in g.levels) passed(_scores, x)],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(detail,
+                      style: const TextStyle(fontSize: 12, color: TakeStyle.muted)),
+                ],
+              ),
+            ),
+            const SizedBox(width: 6),
+            const Icon(Icons.chevron_right,
+                color: TakeStyle.muted, semanticLabel: 'Levels'),
+          ],
+        ),
+      ),
+    );
+    if (playable) return row;
     // Not for this horn: shown, greyed out.
     return Semantics(
       label: '${g.title}: ${g.needs ?? 'not for your horn'}',
-      child: Opacity(opacity: 0.45, child: card),
+      child: Opacity(opacity: 0.45, child: row),
     );
   }
+}
+
+/// "NEW": a level opened and not played yet.
+class NewTag extends StatelessWidget {
+  const NewTag({super.key});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        decoration: BoxDecoration(
+            color: TakeStyle.accent, borderRadius: BorderRadius.circular(6)),
+        child: const Text('NEW',
+            style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.6,
+                color: TakeStyle.onAccent)),
+      );
 }
 
 /// A game's levels as a row of bars: passed green, the current one blue,
 /// the rest grey.
 class LevelDots extends StatelessWidget {
   final List<bool> open;
+
+  /// The level being played (1-based); 0 when every one is passed.
   final int current;
-  const LevelDots({super.key, required this.open, required this.current});
+
+  /// Which are passed (null: every open one before [current]).
+  final List<bool>? passed;
+  const LevelDots({super.key, required this.open, required this.current, this.passed});
 
   @override
   Widget build(BuildContext context) {
     final n = open.length;
+    bool done(int i) => passed?[i] ?? (open[i] && i + 1 != current);
     return Semantics(
-      label: 'Level $current of $n',
+      label: current == 0 ? 'All $n levels passed' : 'Level $current of $n',
       child: ExcludeSemantics(
         child: Row(
           children: [
             for (var i = 0; i < n; i++) ...[
-              if (i > 0) const SizedBox(width: 6),
+              if (i > 0) const SizedBox(width: 4),
               Expanded(
                 child: Container(
                   height: 6,
@@ -446,7 +696,7 @@ class LevelDots extends StatelessWidget {
                     borderRadius: BorderRadius.circular(3),
                     color: i + 1 == current
                         ? TakeStyle.accent
-                        : open[i]
+                        : done(i)
                             ? TakeStyle.good
                             : TakeStyle.line,
                   ),
@@ -544,6 +794,20 @@ class _LearnLevelsScreenState extends State<LearnLevelsScreen> {
           const SizedBox(height: 6),
           Text('${g.blurb} Score ${thousands(levelUpScore)} to open the next level.',
               style: const TextStyle(fontSize: 14, height: 1.45, color: TakeStyle.body)),
+          if (playable && g.complete(s, _horn)) ...[
+            const SizedBox(height: 12),
+            const Row(
+              children: [
+                Icon(Icons.check_circle, size: 18, color: TakeStyle.good),
+                SizedBox(width: 6),
+                Flexible(
+                  child: Text('Complete: every level passed',
+                      style: TextStyle(
+                          fontSize: 14, fontWeight: FontWeight.w600, color: TakeStyle.good)),
+                ),
+              ],
+            ),
+          ],
           if (!playable && g.needs != null) ...[
             const SizedBox(height: 12),
             Text(g.needs!,
@@ -557,7 +821,7 @@ class _LearnLevelsScreenState extends State<LearnLevelsScreen> {
           ],
           const SizedBox(height: 16),
           for (final (i, l) in g.levels.indexed)
-            _level(l, open[i], playable && l == cur,
+            _level(l, open[i], playable && l == cur && !passed(s, l),
                 i == 0 ? null : g.levels[i - 1]),
         ],
       ),
@@ -578,7 +842,8 @@ class _LearnLevelsScreenState extends State<LearnLevelsScreen> {
 
   Widget _level(FlashGameSpec l, bool open, bool current, FlashGameSpec? before) {
     final best = widget.learn.scores.best(l.id);
-    final passed = open && !current;
+    final passed = open && (best?.score ?? 0) >= levelUpScore;
+    final fresh = g.isNew(widget.learn.scores, l, _horn);
     final String detail;
     if (!l.playableOn(_horn)) {
       detail = '${l.summary} · not on your horn';
@@ -620,11 +885,18 @@ class _LearnLevelsScreenState extends State<LearnLevelsScreen> {
                   style: TakeStyle.sectionLabel.copyWith(
                       fontSize: 11,
                       color: current ? Seventh.accentSoft : TakeStyle.muted)),
-              Text(l.levelName,
-                  style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color: open ? TakeStyle.text : TakeStyle.muted)),
+              Row(
+                children: [
+                  Flexible(
+                    child: Text(l.levelName,
+                        style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                            color: open ? TakeStyle.text : TakeStyle.muted)),
+                  ),
+                  if (fresh) ...[const SizedBox(width: 8), const NewTag()],
+                ],
+              ),
               Text(detail,
                   style: const TextStyle(fontSize: 12, color: TakeStyle.muted)),
             ],

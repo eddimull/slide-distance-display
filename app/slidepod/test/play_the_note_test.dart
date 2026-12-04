@@ -170,7 +170,13 @@ void main() {
     }
     await tester.pump();
     expect(done(), isTrue);
+    await tester.tap(find.text('In tune and combo'));
+    await tester.pumpAndSettle();
     expect(find.text('In tune (±10¢)'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Each card'));
+    await tester.pumpAndSettle();
     expect(find.text('+4¢'), findsWidgets); // on the cards
     expect(scores.best(playTheNote.id), isNotNull);
     await frames.close();
