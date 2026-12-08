@@ -1,4 +1,4 @@
-// VL53L1X backend (the part fitted on rev 0.1 and rev 0.2 boards).
+// VL53L1X backend (rev 0.1 boards and some rev 0.2 boards).
 // Included by main.cpp; see tof_select.h for the tof_* interface.
 #pragma once
 

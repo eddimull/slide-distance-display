@@ -1,11 +1,19 @@
-// Picks the ToF backend at build time. All three sensors share the VL53L1X's
-// 12-pad LGA land pattern and pinout (ST lists the VL53L4CD and VL53L4CX as
+// Picks the ToF backend. All three sensors share the VL53L1X's 12-pad LGA
+// land pattern and pinout (ST lists the VL53L4CD and VL53L4CX as
 // pin-compatible with the VL53L1X), so a rev 0.1 / 0.2 board takes any of
-// them in U2 and only the firmware changes.
+// them in U2.
 //
-//   (default)               VL53L1X   pololu/VL53L1X
-//   -D SLIDEPOD_TOF_L4CD    VL53L4CD  pololu/VL53L4CD
-//   -D SLIDEPOD_TOF_L4CX    VL53L4CX  stm32duino/STM32duino VL53L4CX
+//   (default)               VL53L1X or VL53L4CD, found at boot
+//   -D SLIDEPOD_TOF_L4CD    VL53L4CD only   pololu/VL53L4CD
+//   -D SLIDEPOD_TOF_L4CX    VL53L4CX only   stm32duino/STM32duino VL53L4CX
+//
+// The default build carries both Pololu drivers (pololu/VL53L1X and
+// pololu/VL53L4CD) and uses whichever chip answers, because rev 0.2 boards
+// came back from assembly with both parts. One binary per board revision is
+// what OTA updates rely on: a build for the wrong chip leaves the pod blinking
+// red ("sensor not found") until it is reflashed over USB. Each driver's init()
+// checks the chip's model ID (0xEACC / 0xEBAA) before writing anything, so
+// trying the L1X first and then the L4CD is harmless.
 //
 // Each backend provides:
 //   TOF_NAME                         sensor name for the boot log
@@ -27,5 +35,57 @@
 #elif defined(SLIDEPOD_TOF_L4CX)
   #include "tof_vl53l4cx.h"
 #else
-  #include "tof_vl53l1x.h"
+  // Both backends, each in its own namespace. The library headers go in at
+  // file scope first, so the backends' own #includes of them are no-ops.
+  #include <VL53L1X.h>
+  #include <VL53L4CD.h>
+  namespace tof_l1x {
+    #include "tof_vl53l1x.h"
+  }
+  #undef TOF_NAME
+  namespace tof_l4cd {
+    #include "tof_vl53l4cd.h"
+  }
+  #undef TOF_NAME
+
+  static bool tof_is_l4cd = false;
+  static const char *tof_name = "VL53L1X/VL53L4CD";
+  #define TOF_NAME tof_name
+
+  static bool tof_init() {
+    if (tof_l1x::tof_init()) {
+      tof_name = "VL53L1X";
+      return true;
+    }
+    if (tof_l4cd::tof_init()) {
+      tof_name = "VL53L4CD";
+      tof_is_l4cd = true;
+      return true;
+    }
+    return false;
+  }
+  static void tof_start() {
+    if (tof_is_l4cd) tof_l4cd::tof_start(); else tof_l1x::tof_start();
+  }
+  static void tof_stop() {
+    if (tof_is_l4cd) tof_l4cd::tof_stop(); else tof_l1x::tof_stop();
+  }
+  static uint16_t tof_read() {
+    return tof_is_l4cd ? tof_l4cd::tof_read() : tof_l1x::tof_read();
+  }
+  static bool tof_ok() {
+    return tof_is_l4cd ? tof_l4cd::tof_ok() : tof_l1x::tof_ok();
+  }
+  static unsigned tof_status_code() {
+    return tof_is_l4cd ? tof_l4cd::tof_status_code() : tof_l1x::tof_status_code();
+  }
+  static const char *tof_mode_name() {
+    return tof_is_l4cd ? tof_l4cd::tof_mode_name() : tof_l1x::tof_mode_name();
+  }
+  #ifdef SLIDEPOD_TOF_SWEEP
+  // The far-range settings sweep is VL53L1X-only.
+  static void tof_sweep() {
+    if (!tof_is_l4cd) tof_l1x::tof_sweep();
+  }
+  #endif
 #endif
