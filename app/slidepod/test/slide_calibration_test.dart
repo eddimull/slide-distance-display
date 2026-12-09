@@ -233,4 +233,27 @@ void main() {
       closeTo(lower + SlideCalibration.upperPrior[7]!, 1e-6),
     );
   });
+
+  test('where a calibrated horn plays a note: its harmonic, plus its offset', () {
+    final cal = glissCalibrated();
+    final h = cal.horn;
+    // The 7th partial in 1st is ~31¢ flat of the equal-tempered note: an
+    // in-tune one is played ~0.31 in from the chart's 1st, before the
+    // horn's own offset.
+    const spot = Spot(1);
+    final midi = h.midiAtSpot(7, spot);
+    final freq = 440.0 * math.pow(2, (midi - 69) / 12);
+    final harmonic = 12 * math.log(7 * h.f0 / freq) / math.ln2;
+    expect(harmonic, closeTo(-0.31, 0.01));
+    expect(cal.expectedSemis(spot, midi: midi),
+        closeTo(harmonic + cal.partialOffsetCents(7) / 100, 1e-9));
+    // Uncalibrated: the chart.
+    expect(SlideCalibration().expectedSemis(spot, midi: midi), 0);
+    // A position, no note: the horn's overall tuning (partials 2–4).
+    final overall = (cal.partialOffsetCents(2) +
+            cal.partialOffsetCents(3) +
+            cal.partialOffsetCents(4)) /
+        300;
+    expect(cal.expectedSemis(const Spot(4)), closeTo(3 + overall, 1e-9));
+  });
 }

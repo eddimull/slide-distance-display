@@ -68,6 +68,13 @@ class Seventh {
   static Color position(int p) =>
       positions[((p >= 10 ? Spot(p).nearest : p) - 1).clamp(0, 6)];
 
+  /// How long the slide's position takes to fade from one position to the
+  /// next wherever it's shown (the number, its colour, the rails, the
+  /// pod's LED). The position shown is held at a boundary ([holdPosition]),
+  /// so it only changes once the slide is clearly at another; the fade
+  /// makes that change a transition rather than a cut.
+  static const positionFade = Duration(milliseconds: 200);
+
   // ── Shape ──
   static const cardRadius = 16.0;
   static const buttonRadius = 14.0;

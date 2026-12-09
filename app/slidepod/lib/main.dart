@@ -130,15 +130,23 @@ class _HomePageState extends State<HomePage> {
   DateTime _prevTime = DateTime.now();
   static const _velocitySmoothing = 0.3;
 
-  // Position history (rolling buffer for line chart)
+  // Position history (rolling buffer for the trace), with each sample's
+  // arrival time: the pod's rate changes with distance (a VL53L4CD reads
+  // ~100/s near and ~31/s far), so the trace is laid out by time.
   final List<double> _posHistory = [];
-  static const _maxHistory = 500; // ~10s at 50Hz
+  final List<DateTime> _timeHistory = [];
+  static const _historySpan = Duration(seconds: 5);
 
   // Pitch detection
   final PitchDetector _pitchDetector = PitchDetector();
   StreamSubscription? _pitchSub;
   double? _detectedFreq;
   bool _micActive = false;
+  // A take is recording: it needs the mic for its audio, whatever hears pitch.
+  bool _recording = false;
+
+  /// The connected pod hears the notes itself ([PodInfo.pitch]).
+  bool get _podHears => !_source.isMock && (_source.pod?.pitch ?? false);
 
   // Mock pitch simulation
   final math.Random _mockRng = math.Random();
@@ -168,9 +176,12 @@ class _HomePageState extends State<HomePage> {
   // Easy mode: a limited display for new players learning positions.
   bool _easy = false;
   static const _easyKey = 'ui_easy';
-  // Position the pod's LED was last set for: 0 = pod's own colours,
-  // -1 = unknown (resend).
-  int _ledSent = -1;
+  // The pod's LED: the colour it's heading for and the one last sent
+  // (they differ during a fade); null = the pod's own colours.
+  // [_ledFresh] false = unknown, resend.
+  (int, int, int)? _ledTarget, _ledShown;
+  bool _ledFresh = false;
+  Timer? _ledFade;
   // Latest lipping reading: (partial, cents), + = sharper than the slide.
   (int, double)? _lip;
   // Smoothing of the raw ToF reading (the pod sends it unfiltered).
@@ -303,13 +314,15 @@ class _HomePageState extends State<HomePage> {
         setState(() {
           _connected = c;
           _connection.value = c;
-          _ledSent = -1; // new link: the pod starts on its own colours
+          _ledFresh = false; // new link: the pod starts on its own colours
+          _ledFade?.cancel();
           _status = c
               ? (_source.isMock ? 'Mock connected' : 'Connected')
               : (_source.isMock ? 'Mock mode' : 'Disconnected');
           if (!c) {
             _velocity = 0;
             _posHistory.clear();
+            _timeHistory.clear();
             _livePos.reset();
             _smooth.reset();
             _pitchHistory.clear();
@@ -372,7 +385,11 @@ class _HomePageState extends State<HomePage> {
         _detectedFreq = null;
       }
     }
-    final freq = raw?.pitchHz ?? _detectedFreq;
+    // A pod that hears (accelerometer) is the only source: the mic filling
+    // its gaps would let the room and other players in.
+    final freq = _podHears ? raw?.pitchHz : raw?.pitchHz ?? _detectedFreq;
+    // The pod hears now: a mic left on is only listening to the room.
+    if (raw != null && _podHears && _micActive && !_recording) _toggleMic();
 
     final double position;
     double? pitchPos;
@@ -432,9 +449,16 @@ class _HomePageState extends State<HomePage> {
 
     _posHistory.add(d.position);
     _pitchHistory.add(pitchPos);
-    if (_posHistory.length > _maxHistory) {
-      _posHistory.removeAt(0);
-      _pitchHistory.removeAt(0);
+    _timeHistory.add(now);
+    var old = 0;
+    while (old < _timeHistory.length - 2 &&
+        now.difference(_timeHistory[old]) > _historySpan) {
+      old++;
+    }
+    if (old > 0) {
+      _posHistory.removeRange(0, old);
+      _pitchHistory.removeRange(0, old);
+      _timeHistory.removeRange(0, old);
     }
 
     // TEMP diagnostics (debug builds): read with adb logcat -s flutter.
@@ -617,21 +641,42 @@ class _HomePageState extends State<HomePage> {
     _syncLed(_slide);
   }
 
-  /// In Easy mode the pod's LED shows the position's colour; otherwise the
-  /// pod runs its own status colours. Only writes on change.
+  /// In Easy mode the pod's LED shows the colour of the position shown
+  /// ([slide], held at a boundary, so it doesn't flicker there); otherwise
+  /// the pod runs its own status colours. A change of position fades
+  /// across over [Seventh.positionFade], in [_ledSteps] writes, as the
+  /// screen does.
   void _syncLed(int slide) {
-    final want = _easy && _connected ? slide : 0;
-    if (want == _ledSent) return;
-    _ledSent = want;
-    _source.setLed(want == 0 ? null : PositionColors.led[want - 1]);
+    final want = _easy && _connected ? PositionColors.led[slide - 1] : null;
+    if (_ledFresh && want == _ledTarget) return;
+    // From the colour showing now (part way through a fade, if one is).
+    final from = _ledFresh ? _ledShown : null;
+    _ledTarget = want;
+    _ledFresh = true;
+    _ledFade?.cancel();
+    if (want == null || from == null) {
+      _ledShown = want;
+      _source.setLed(want);
+      return;
+    }
+    var step = 0;
+    _ledFade = Timer.periodic(
+        Seventh.positionFade ~/ _ledSteps, (t) {
+      step++;
+      _ledShown = PositionColors.mix(from, want, step / _ledSteps);
+      _source.setLed(_ledShown);
+      if (step >= _ledSteps) t.cancel();
+    });
   }
+
+  static const _ledSteps = 4;
 
   /// Opens the guided calibration (turns the mic on). The current
   /// calibration is kept unless a new one is finished.
   Future<void> _openCalibration() async {
     if (_calibrating) return;
     _hideCalPrompt();
-    if (!_micActive && !_source.isMock) await _toggleMic();
+    await _ensurePitch();
     if (!mounted) return;
     setState(() => _calibrating = true);
     _upper.reset();
@@ -711,9 +756,7 @@ class _HomePageState extends State<HomePage> {
                     horn: _cal.horn,
                     scores: snap.data!.$1,
                     account: snap.data!.$2,
-                    ensureMic: () async {
-                      if (!_micActive && !_source.isMock) await _toggleMic();
-                    },
+                    ensureMic: _ensurePitch,
                     pod: (_) => _podPill(compact: true),
                     connection: _connection,
                     searching: _searching,
@@ -806,18 +849,28 @@ class _HomePageState extends State<HomePage> {
       }
     }
     if (!mounted) return null;
-    return Navigator.of(context).push<Take>(MaterialPageRoute(
-      fullscreenDialog: true,
-      builder: (_) => RecordScreen(
-        frames: _frames.stream,
-        pcm: _pitchDetector.pcmStream,
-        sampleRate: _pitchDetector.sampleRate,
-        cal: _cal,
-        store: store,
-        hearing: _micActive || _source.isMock || _data.hasPiezo,
-        title: title,
-      ),
-    ));
+    _recording = true;
+    try {
+      return await Navigator.of(context).push<Take>(MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => RecordScreen(
+          frames: _frames.stream,
+          pcm: _pitchDetector.pcmStream,
+          sampleRate: _pitchDetector.sampleRate,
+          cal: _cal,
+          store: store,
+          hearing: _micActive || _source.isMock || _data.hasPiezo,
+          title: title,
+        ),
+      ));
+    } finally {
+      _recording = false;
+    }
+  }
+
+  /// Something needs pitch: the mic, unless the pod hears the notes itself.
+  Future<void> _ensurePitch() async {
+    if (!_micActive && !_source.isMock && !_podHears) await _toggleMic();
   }
 
   Future<void> _startMock() async {
@@ -840,6 +893,7 @@ class _HomePageState extends State<HomePage> {
     _connection.value = false;
     _velocity = 0;
     _posHistory.clear();
+    _timeHistory.clear();
     _livePos.reset();
     _smooth.reset();
     _pitchHistory.clear();
@@ -847,7 +901,7 @@ class _HomePageState extends State<HomePage> {
     _detectedFreq = null;
     _lip = null;
     _blind = false;
-    _ledSent = -1;
+    _ledFresh = false;
     _upper.reset();
     _hideCalPrompt();
     _calPrompted = false; // a different source: offer again if it needs it
@@ -879,6 +933,7 @@ class _HomePageState extends State<HomePage> {
 
   @override
   void dispose() {
+    _ledFade?.cancel();
     _calSaveTimer?.cancel();
     _calSyncTimer?.cancel();
     _acct?.removeListener(_applyHorn);
@@ -1083,9 +1138,10 @@ class _HomePageState extends State<HomePage> {
 
   /// Pitch to use: the pod's piezo (immune to room noise) when it hears
   /// something, otherwise this device's mic (web build only for now).
-  double? get _freq => _data.pitchHz ?? _detectedFreq;
+  double? get _freq =>
+      _podHears ? _data.pitchHz : _data.pitchHz ?? _detectedFreq;
   String? get _freqSource => _data.pitchHz != null
-      ? 'piezo'
+      ? 'pod'
       : _detectedFreq != null
           ? 'mic'
           : null;
@@ -1188,6 +1244,7 @@ class _HomePageState extends State<HomePage> {
                 ),
                 detail: !_easy,
                 micActive: _micActive || _source.isMock,
+                podHears: _podHears,
                 isMock: _source.isMock,
                 onMicToggle: _toggleMic,
                 onPractice: _practiceHidden ? null : _openPractice,
@@ -1198,6 +1255,7 @@ class _HomePageState extends State<HomePage> {
                 onCalibrate: _openCalibration,
                 positionHistory: _posHistory,
                 pitchHistory: _pitchHistory,
+                timeHistory: _timeHistory,
               ),
             ),
           ],

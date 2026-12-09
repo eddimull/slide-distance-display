@@ -127,6 +127,14 @@ void main() {
       expect(info.firmware, '0.3.0');
       expect(info.hardware, 2);
       expect(info.code, '3F2A');
+      expect(info.pitch, isFalse);
+      // 0.6.0 on rev 0.2+: the pod hears the notes (accelerometer).
+      final hears = PodInfo.fromInfo(
+        utf8.encode('{"serial":"CC68C7B68C04","fw":"0.6.0","hw":2,"btn":0,"pitch":1}'),
+        'P',
+      )!;
+      expect(hears.pitch, isTrue);
+      expect(hears.withName('Q').pitch, isTrue);
       expect(PodInfo.fromInfo(utf8.encode('nope'), 'x'), isNull);
       expect(PodInfo.fromInfo(utf8.encode('{"serial":"12"}'), 'x'), isNull);
     });

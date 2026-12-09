@@ -17,7 +17,8 @@ class SlideData {
   final int filtMm;
   final double position;
 
-  /// Pitch from the pod's piezo pickup, or null if silent / unclear.
+  /// Pitch the pod hears (rev 0.2+: accelerometer; rev 0.1: piezo), or
+  /// null if silent / unclear.
   final double? pitchHz;
 
   /// True if the firmware sends pitch at all (8-byte payload). Older
