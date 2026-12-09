@@ -82,6 +82,74 @@ int main() {
          falsePitch ? "FAIL" : "ok");
   if (falsePitch) failures++;
 
+  // Octave check: the slide tube's vibration on some notes is mostly the 2nd
+  // harmonic (B♭3 gliss around 175 Hz, 2026-12-09), and plain YIN takes half
+  // the period. With octaveCheck it must read the note; a real octave up
+  // (most energy at the fundamental) must stay up.
+  {
+    struct Case { const char* name; float f, h1, h3, want; bool check; };
+    const Case cases[] = {
+        {"F3, 2nd harmonic dominant, plain YIN", 174.61f, 0.12f, 0.03f, 349.23f, false},
+        {"F3, 2nd harmonic dominant, octave check", 174.61f, 0.12f, 0.03f, 174.61f, true},
+        {"F4 (a real octave), octave check", 349.23f, 1.0f, 0.3f, 349.23f, true},
+        {"Bb2, octave check", 116.54f, 1.0f, 0.3f, 116.54f, true},
+    };
+    for (const Case& c : cases) {
+      PitchYin y;
+      y.octaveCheck = c.check;
+      int m = 0, frames = 0, right = 0;
+      for (int frame = 0; frame < 25; frame++) {
+        for (int i = 0; i < kHop; i++, m++) {
+          const float t = m / PitchYin::kSampleRate;
+          const float w = 2 * (float)M_PI * c.f * t;
+          const float r = ((float)rand() / RAND_MAX - 0.5f) * 2 * 10;
+          y.push(2048 + 400 * (c.h1 * sinf(w) + sinf(2 * w + 1) + c.h3 * sinf(3 * w + 2)) + r);
+        }
+        const float got = y.detect();
+        if (frame < 4) continue;
+        frames++;
+        if (got > 0 && fabsf(centsOff(got, c.want)) < 15) right++;
+      }
+      const bool ok = right >= frames - 1;
+      printf("%-42s %d/%d at %.0f Hz  %s\n", c.name, right, frames, c.want, ok ? "ok" : "FAIL");
+      if (!ok) failures++;
+    }
+  }
+
+  // At the accelerometer's rate (13.32 kHz after 4x upsampling) a high
+  // note's period is ~20 lags and falls between them; the octave check
+  // must not take that for a poor fit and halve it (C5, E♭5 and 683 Hz did
+  // before it compared the dips' interpolated bottoms). Every pitch from
+  // E2 to B♭5 in ~9¢ steps, with the check on.
+  {
+    using ImuYin = PitchYinT<13320, 640>;
+    int wrongPitches = 0, pitches = 0;
+    for (float f = 82.41f; f <= 932.33f; f *= 1.005f) {
+      pitches++;
+      ImuYin y;
+      y.minRms = 15;
+      y.octaveCheck = true;
+      y.octaveMinD = 0.01f;
+      int wrong = 0;
+      for (int m = 0, frame = 0; frame < 15; frame++) {
+        for (int i = 0; i < 13320 / 50; i++, m++) {
+          const float w = 2 * (float)M_PI * f * m / 13320.0f;
+          y.push(300 * (sinf(w) + 0.5f * sinf(2 * w + 1) + 0.3f * sinf(3 * w + 2)));
+        }
+        const float got = y.detect();
+        if (frame < 4) continue;
+        if (!(got > 0 && fabsf(centsOff(got, f)) < 20)) wrong++;
+      }
+      if (wrong) {
+        wrongPitches++;
+        printf("  imu rate, octave check: %.1f Hz wrong in %d frames\n", f, wrong);
+      }
+    }
+    printf("imu rate, octave check, E2-Bb5: %d of %d pitches wrong  %s\n", wrongPitches,
+           pitches, wrongPitches ? "FAIL" : "ok");
+    if (wrongPitches) failures++;
+  }
+
   printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);
   return failures ? 1 : 0;
 }

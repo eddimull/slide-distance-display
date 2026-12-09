@@ -64,6 +64,23 @@ void main() {
     }
   });
 
+  test('past the far end, a squeezed last bit of gliss doesn\'t send 7th off the scale', () {
+    // A gliss whose last half semitone the ToF read only ~10 mm apart (the
+    // far end, where it's noisiest), as a calibration did on 2026-12-09:
+    // continuing that last, nearly vertical, stretch put 7th at 9-13.
+    final cal = SlideCalibration();
+    final samples = <(double, double)>[
+      for (var s = 0.0; s <= 5.5; s += 0.05) (mmAt(s), s),
+      for (var s = 5.55; s <= 6.0; s += 0.05) (mmAt(5.5) + (s - 5.5) * 20, s),
+    ];
+    cal.addGliss(2, samples, mmAt(0));
+    expect(cal.calibrated, isTrue);
+    // The slide in 7th, read past where the gliss's squeezed end got to.
+    final seventh = cal.semitonesFromMm(mmAt(6.0));
+    expect(seventh, inInclusiveRange(5.6, 6.6));
+    expect(cal.semitonesFromMm(mmAt(6.0) + 40), lessThan(7.2));
+  });
+
   test('one gliss is already enough to map the slide', () {
     final cal = SlideCalibration();
     final take = runTake(3, glissFrames(3));

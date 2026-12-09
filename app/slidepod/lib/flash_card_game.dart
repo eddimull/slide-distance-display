@@ -441,6 +441,21 @@ class FlashCardRound {
   /// A gap in the readings this short doesn't break a hold: far out (6th,
   /// 7th) the sensor misses about half its readings. Not a scoring rule.
   static const blindGapMs = 250;
+
+  /// Playing levels: the pitch off the note (or not heard) this briefly
+  /// doesn't break a hold either. On a steady note the pod's pitch blips:
+  /// a reading a few cents past the gate, one with nothing, or an octave
+  /// up for 20-100 ms (E♭3, G♭3: the tube rings at the 2nd harmonic).
+  /// Blips aren't counted in the hold's pitch, and a hold only finishes on
+  /// a reading in tune. Not a scoring rule.
+  static const pitchGapMs = 150;
+
+  /// Playing levels: when the pitch was last in tune in the hold.
+  int? _pitchOkAt;
+
+  /// Playing levels: the hold's last in-tune reading placed it by the
+  /// pitch alone (the sensor elsewhere or blind: see `placeByPitch`).
+  bool _heldByPitch = false;
   final _holdCents = <double>[];
 
   /// Playing levels: the pitch heard last, against the card's note
@@ -591,6 +606,20 @@ class FlashCardRound {
             pinned = true;
           }
         }
+        // A pitch blip in a hold that's going: still held, for a moment.
+        // That's with the slide still in the hold's window, or, for a hold
+        // the pitch placed (far out, the sensor reading elsewhere or
+        // nothing), with the sensor still not in another answer.
+        var blip = false;
+        if (zone == null &&
+            rules.needsPitch &&
+            _enteredPos != null &&
+            (inRange == _enteredPos || (inRange == null && _heldByPitch)) &&
+            _pitchOkAt != null &&
+            now - _pitchOkAt! <= pitchGapMs) {
+          zone = _enteredPos;
+          blip = true;
+        }
         if (zone != null) {
           hint = null;
         } else if (semis != null &&
@@ -598,19 +627,26 @@ class FlashCardRound {
             cents.abs() <= rules.pitchGateCents!) {
           hint = _wrongWay(semis) ?? hint;
         }
-        if (log != null) _logFrame(now, semis, mm, inRange, zone, cents);
+        if (log != null) _logFrame(now, semis, mm, inRange, zone, cents, blip);
         if (zone != null) {
           if (zone != _enteredPos) {
             _enteredAt = now;
             _enteredPos = zone;
             _holdCents.clear();
+            _pitchOkAt = now;
             _log(now, 'hold starts in $zone at ${_f(semis)} '
                 '(needs ${rules.holdMs}ms)');
           }
-          if (cents != null) _holdCents.add(cents);
+          if (!blip) {
+            if (cents != null) _holdCents.add(cents);
+            _pitchOkAt = now;
+            _heldByPitch = pinned;
+          }
           // A gap can carry a hold, but it finishes on a real reading (or
-          // the pitch alone placing it).
-          if (now - _enteredAt! >= rules.holdMs && (semis != null || pinned)) {
+          // the pitch alone placing it), in tune.
+          if (now - _enteredAt! >= rules.holdMs &&
+              !blip &&
+              (semis != null || pinned)) {
             if (pinned) _at = Spot(zone).nearest;
             _log(now, 'HIT $zone: held ${now - _enteredAt!}ms, '
                 'arrived at ${_enteredAt! - _shownAt}ms');
@@ -632,7 +668,7 @@ class FlashCardRound {
   /// Logging only: why the hold is (or isn't) going, on a change, and a
   /// reading line every [logEveryMs].
   void _logFrame(int now, double? semis, double? mm, int? inRange, int? zone,
-      double? cents) {
+      double? cents, bool blip) {
     if (semis == null) {
       if (!_gapLogged) {
         _gapLogged = true;
@@ -646,6 +682,10 @@ class FlashCardRound {
             '${now - (_seenAt ?? now)}ms (more than ${blindGapMs}ms)');
       }
       return;
+    }
+    if (blip && _enteredPos != null) {
+      _log(now, 'pitch blip ${_f(cents)}¢ in $_enteredPos: carrying the hold '
+          'for up to ${pitchGapMs}ms');
     }
     if (_gapLogged) {
       _gapLogged = false;

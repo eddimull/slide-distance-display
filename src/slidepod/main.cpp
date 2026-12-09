@@ -237,29 +237,75 @@ static void piezo_init() {}  // disabled or Wokwi: pitch stays 0
 static bool g_imuOk = false;
 static TaskHandle_t g_imuTask = nullptr;
 
+// Stopping the IMU task (before deep sleep). It's asked, not deleted from
+// outside: deleted in the middle of a Wire1 transfer, it would die holding
+// the bus mutex (FreeRTOS doesn't release it), and imu::power_down() would
+// then wait for it forever and the pod never sleep. So the task checks
+// between transfers, powers the accelerometer down itself, tells the one
+// waiting, and deletes itself.
+static volatile bool g_imuStop = false;
+static TaskHandle_t g_imuStopWaiter = nullptr;
+
+static void imu_task_stop_if_asked() {
+  if (!g_imuStop) return;
+  imu::power_down();
+  if (g_imuStopWaiter) xTaskNotifyGive(g_imuStopWaiter);
+  vTaskDelete(nullptr);
+}
+
 #ifndef SLIDEPOD_IMU_CAPTURE
 static ImuPitch g_imuPitch;   // ~6 KB of buffers: global, not on the task stack
 
 static void imu_pitch_task(void*) {
   static int16_t xyz[3 * 64];
   // The LSM6's clock is off by up to a few %: count its samples against the
-  // ESP32's crystal and give ImuPitch the real rate. Counting starts after
-  // the first read (what was waiting in the FIFO then isn't timed); after
-  // 2 s the estimate is within ~0.5% (5 ms of FIFO backlog / 2 s), and it
-  // keeps tightening.
+  // ESP32's crystal and give ImuPitch the real rate. The clock starts once
+  // the FIFO has been emptied (a read that came back short of a full batch):
+  // what was waiting in it was sampled before then, and counting it would
+  // read the rate high. After 2 s the estimate is within ~0.5% (5 ms of FIFO
+  // backlog / 2 s), and it keeps tightening.
   int64_t t0 = 0;
   uint32_t counted = 0;
   bool rateLogged = false;
   float sinceHop = 0;
   uint32_t busErrors = 0;
   int64_t lastSample = 0;
+  uint32_t overrunsSeen = imu::overruns;
+#ifdef SLIDEPOD_IMU_TAP
+  // Debug (env slidepod-rev2-imutap): the raw samples as the capture build
+  // streams them, and after each block the pitch the firmware found at each
+  // hop in it ("#p <sample index> <Hz>"), so a capture can be replayed
+  // against what the pod really reported.
+  static char tap[16 + 64 * 13 + 4 * 24];
+  uint32_t tapIndex = 0;
+#endif
   for (;;) {
     vTaskDelay(pdMS_TO_TICKS(5));
+    imu_task_stop_if_asked();
     int n;
     while ((n = imu::read_samples(xyz, 64)) > 0) {
-      lastSample = esp_timer_get_time();
-      if (t0 == 0) t0 = lastSample;
-      else counted += n;
+#ifdef SLIDEPOD_IMU_TAP
+      int tapLen = snprintf(tap, sizeof tap, "b%lu,%d,%lu\n", (unsigned long)tapIndex, n,
+                            (unsigned long)imu::overruns);
+      for (int i = 0; i < n; i++)
+        tapLen += snprintf(tap + tapLen, sizeof tap - tapLen, "%04x%04x%04x\n",
+                           (uint16_t)xyz[3 * i], (uint16_t)xyz[3 * i + 1],
+                           (uint16_t)xyz[3 * i + 2]);
+#endif
+      const int64_t now = esp_timer_get_time();
+      // Samples lost (the FIFO overran, or a gap: a bus fault or a stall)
+      // aren't counted but their time is, and the rate would come out low
+      // (a 500 ms outage after 10 s: 3235 Hz, ~-50 cents, within the 5%
+      // guard). So the measurement starts again, and the rate in use stays
+      // the last one measured clean.
+      if (imu::overruns != overrunsSeen || (lastSample && now - lastSample > 50000)) {
+        overrunsSeen = imu::overruns;
+        t0 = 0;
+        counted = 0;
+      }
+      lastSample = now;
+      if (t0 != 0) counted += n;
+      else if (n < 64) t0 = now;   // FIFO empty: start the clock
       for (int i = 0; i < n; i++) {
         g_imuPitch.push(xyz[3 * i] * imu::kMgPerLsb, xyz[3 * i + 1] * imu::kMgPerLsb,
                         xyz[3 * i + 2] * imu::kMgPerLsb);
@@ -267,8 +313,16 @@ static void imu_pitch_task(void*) {
           sinceHop -= g_imuPitch.rateHz / 50;
           g_pitchHz = g_imuPitch.detect();
           g_piezoRms = g_imuPitch.rms();
+#ifdef SLIDEPOD_IMU_TAP
+          tapLen += snprintf(tap + tapLen, sizeof tap - tapLen, "#p %lu %.1f\n",
+                             (unsigned long)(tapIndex + i + 1), g_pitchHz);
+#endif
         }
       }
+#ifdef SLIDEPOD_IMU_TAP
+      Serial.write((const uint8_t*)tap, tapLen);
+      tapIndex += n;
+#endif
       if (n < 64) break;
     }
     // No samples (a bus error, or none for 100 ms): no pitch. The last one
@@ -276,12 +330,18 @@ static void imu_pitch_task(void*) {
     // could finish on it. Only the log is throttled.
     if (n < 0) {
       g_pitchHz = 0;
+      t0 = 0;   // the measurement starts again (see above)
+      counted = 0;
       if ((busErrors++ % 1000) == 0)
         Serial.printf("# imu: I2C read failed (%lu)\n", (unsigned long)busErrors);
     } else if (esp_timer_get_time() - lastSample > 100000) {
       g_pitchHz = 0;
     }
-    const int64_t us = esp_timer_get_time() - t0;
+    // Measured up to the last block that came, not to now: during an outage
+    // (polls that find the FIFO empty) the count stands still while now
+    // moves on, and the rate would sag (500 ms after 10 s: 3171 Hz, ~-84
+    // cents) until samples came back and the gap reset it.
+    const int64_t us = lastSample - t0;
     if (t0 && us > 2000000) {
       const float rate = counted * 1e6f / us;
       // Ignore a figure that can't be right (a stall, a bus fault).
@@ -307,6 +367,7 @@ static void imu_capture_task(void*) {
   uint32_t index = 0;
   for (;;) {
     vTaskDelay(pdMS_TO_TICKS(10));
+    imu_task_stop_if_asked();
     int n;
     while ((n = imu::read_samples(xyz, 64)) > 0) {
       int len = snprintf(out, sizeof out, "b%lu,%d,%lu\n", (unsigned long)index, n,
@@ -340,12 +401,21 @@ static void imu_init() {
 #endif
 }
 
-// Before deep sleep: stop the task, then power the accelerometer down
-// (running, it draws ~0.5 mA from the battery while the pod is "off").
+// Before deep sleep: stop the task and power the accelerometer down
+// (running, it draws ~0.5 mA from the battery while the pod is "off"). The
+// task does both (imu_task_stop_if_asked); it checks every 5-10 ms. If it
+// doesn't answer in 500 ms (stuck in a transfer), sleep anyway rather than
+// touch the bus: the pod still sleeps, only the accelerometer stays on.
 static void imu_off() {
-  if (g_imuTask) vTaskDelete(g_imuTask);
+  if (!g_imuTask) {
+    if (g_imuOk) imu::power_down();
+    return;
+  }
+  g_imuStopWaiter = xTaskGetCurrentTaskHandle();
+  g_imuStop = true;
+  if (!ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(500)))
+    Serial.println("# imu: task didn't stop; sleeping with the accelerometer on");
   g_imuTask = nullptr;
-  if (g_imuOk) imu::power_down();
 }
 #else
 static void imu_init() {}
@@ -394,7 +464,7 @@ static volatile uint8_t g_ledLevel = LED_LEVEL_MAX;
 #define SLIDEPOD_KEYS_UUID "d5e4000b-7537-4463-a441-27f2d3140fab"
 
 // Firmware version, reported in the info characteristic.
-#define SLIDEPOD_FW "0.6.2"
+#define SLIDEPOD_FW "0.6.4"
 
 // Longest name, in UTF-8 bytes: fits the scan response (31 bytes) with room
 // to spare, and the app's lists.
@@ -1448,7 +1518,7 @@ static void auto_off_tick(int mm) {
 }
 
 void setup() {
-#ifdef SLIDEPOD_IMU_CAPTURE
+#if defined(SLIDEPOD_IMU_CAPTURE) || defined(SLIDEPOD_IMU_TAP)
   // The capture stream (~43 KB/s) overflows the default 256-byte buffer,
   // and the USB CDC drops what doesn't fit.
   Serial.setTxBufferSize(16384);
@@ -1583,7 +1653,7 @@ void loop() {
   ble_notify(raw, raw, (uint16_t)(pos * 10000.0f),
              (uint16_t)(pitch * 10.0f + 0.5f));
 
-#ifndef SLIDEPOD_IMU_CAPTURE   // the capture stream has the port to itself
+#if !defined(SLIDEPOD_IMU_CAPTURE) && !defined(SLIDEPOD_IMU_TAP)   // the capture stream has the port to itself
   Serial.print(raw);
   Serial.print(",");
   Serial.print(pos, 3);

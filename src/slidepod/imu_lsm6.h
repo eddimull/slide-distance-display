@@ -134,7 +134,10 @@ static int read_samples(int16_t *xyz, int maxSamples) {
   int done = 0;
   while (done < samples) {
     const int n = min(samples - done, (int)(sizeof b / 6));
-    if (!read(FIFO_DATA_OUT_L, b, n * 6)) return done ? done : -1;
+    // A failed transfer is a bus error even after some samples: returning
+    // those would look like a drained FIFO (fewer than asked for), start the
+    // rate clock with samples still queued, and skip the error's reset.
+    if (!read(FIFO_DATA_OUT_L, b, n * 6)) return -1;
     for (int i = 0; i < n * 3; i++)
       xyz[done * 3 + i] = (int16_t)(b[2 * i] | (b[2 * i + 1] << 8));
     done += n;

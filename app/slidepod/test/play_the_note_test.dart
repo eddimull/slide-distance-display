@@ -111,14 +111,38 @@ void main() {
       expect(r.bonus, 0);
     });
 
-    test('an octave off, or a breath, breaks the hold', () {
+    test('an octave off, or a breath, longer than a blip breaks the hold', () {
       play(200, 4, 0);
       play(200, 4, 1200); // D4: wrong note
       play(200, 4, 0);
-      play(60, 4, null); // a gap
+      play(200, 4, null); // a breath
       play(200, 4, 0);
       expect(round.phase, FlashPhase.card);
       play(200, 4, 0);
+      expect(round.phase, FlashPhase.feedback);
+    });
+
+    test('a pitch blip on a steady note doesn\'t break the hold', () {
+      // What the pod hears on a held note: a reading an octave up, one a
+      // few cents past the gate, one with nothing.
+      play(100, 4, 0);
+      play(100, 4, 1200);
+      play(40, 4, 0);
+      play(20, 4, 27);
+      play(40, 4, 0);
+      play(40, 4, null);
+      expect(round.phase, FlashPhase.card);
+      play(20, 4, 0); // 340 ms on: it finishes on an in-tune reading
+      expect(round.phase, FlashPhase.feedback);
+      // The blips aren't in the hold's pitch.
+      expect(round.results.single.cents, closeTo(0, 0.5));
+    });
+
+    test('a hold doesn\'t finish on a blip', () {
+      play(240, 4, 0);
+      play(120, 4, 1200);
+      expect(round.phase, FlashPhase.card);
+      play(20, 4, 0);
       expect(round.phase, FlashPhase.feedback);
     });
 

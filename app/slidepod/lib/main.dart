@@ -202,6 +202,13 @@ class _HomePageState extends State<HomePage> {
   SharedPreferences? _prefs;
   bool _calDirty = false;
   Timer? _calSaveTimer;
+
+  /// Keeps updates coming when the pod goes quiet and the mic is off (a
+  /// pod that hears the notes turns it off). The mic's stream used to be
+  /// the only thing that updated then; without it, everything listening
+  /// (the games' ticks) kept the last position and pitch, and a game could
+  /// count a note held after it had stopped, while Bluetooth stalled.
+  Timer? _quietTimer;
   String get _calKey => _source.isMock ? 'slide_cal_mock' : 'slide_cal';
   // Recorded takes; opened the first time the Takes tab is.
   Future<TakeStore>? _store;
@@ -276,6 +283,13 @@ class _HomePageState extends State<HomePage> {
         setState(() {});
       }
     });
+    _quietTimer = Timer.periodic(const Duration(milliseconds: 50), (_) {
+      if (!mounted || !_connected || _source.isMock || _micActive) return;
+      if (DateTime.now().difference(_lastPacket) > _quietAfter) {
+        // No pod reading and no pitch: the slide holds, nothing sounds.
+        _onReading(null);
+      }
+    });
     if (widget.autoMock && _source.isMock) {
       _startMock();
     }
@@ -320,6 +334,10 @@ class _HomePageState extends State<HomePage> {
               ? (_source.isMock ? 'Mock connected' : 'Connected')
               : (_source.isMock ? 'Mock mode' : 'Disconnected');
           if (!c) {
+            // The games keep the last frame until another comes: without
+            // this one a hold could finish on the reading from before the
+            // link dropped (the quiet watchdog stops with the link).
+            _frames.add((t: DateTime.now(), mm: null, freq: null));
             _velocity = 0;
             _posHistory.clear();
             _timeHistory.clear();
@@ -891,6 +909,7 @@ class _HomePageState extends State<HomePage> {
     _data = const SlideData(rawMm: 0, filtMm: 0, position: 0);
     _connected = false;
     _connection.value = false;
+    _frames.add((t: DateTime.now(), mm: null, freq: null)); // see the listener
     _velocity = 0;
     _posHistory.clear();
     _timeHistory.clear();
@@ -935,6 +954,7 @@ class _HomePageState extends State<HomePage> {
   void dispose() {
     _ledFade?.cancel();
     _calSaveTimer?.cancel();
+    _quietTimer?.cancel();
     _calSyncTimer?.cancel();
     _acct?.removeListener(_applyHorn);
     _saveCal();
