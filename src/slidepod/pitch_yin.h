@@ -33,6 +33,18 @@ class PitchYinT {
   // sounding and we report 0. 8 suits the piezo's ADC counts.
   float minRms = 8.0f;
 
+  // Octave-up check (off unless set). YIN takes the first period that fits
+  // well enough, and where the 2nd harmonic dominates, half the period fits
+  // well enough: the note reads an octave up. Then the full period fits far
+  // better. So when the period found fits only moderately (d' above
+  // octaveMinD) and twice it fits octaveRatio times better or more, and that
+  // is still a playable note (octaveMinHz and up), the longer one is taken.
+  // A real octave up fits the short period about as well as the long one.
+  bool octaveCheck = false;
+  float octaveMinD = 0.02f;
+  float octaveRatio = 0.25f;
+  float octaveMinHz = 70.0f;
+
   /// Add one sample (piezo: raw ADC, 0–4095, mid-rail ≈ 2048).
   void push(float raw) {
     // One-pole high-pass (~20 Hz) removes the mid-rail bias and drift,
@@ -84,6 +96,15 @@ class PitchYinT {
     }
     if (tau < 0) return 0;
 
+    if (octaveCheck && d_[tau] > octaveMinD) {
+      const int lo = (int)(tau * 1.9f), hi = (int)(tau * 2.1f) + 1;
+      int t2 = -1;
+      for (int t = lo; t <= hi && t < kTauMax; t++)
+        if (t2 < 0 || d_[t] < d_[t2]) t2 = t;
+      if (t2 > 0 && d_[t2] < octaveRatio * d_[tau] && kSampleRate / t2 >= octaveMinHz)
+        tau = t2;
+    }
+
     // Step 5: parabolic interpolation for sub-sample period.
     float betterTau = (float)tau;
     if (tau > kTauMin && tau < kTauMax) {
@@ -95,6 +116,20 @@ class PitchYinT {
   }
 
   float rms() const { return rms_; }
+
+  /// How well the last window fits a period of [hz] (YIN's d', the best
+  /// within ±5% of it; lower is better, under [threshold] counts as a
+  /// pitch). 1 when there's no such lag or nothing was analysed.
+  float fitAt(float hz) const {
+    if (hz <= 0) return 1.0f;
+    const float c = kSampleRate / hz;
+    int lo = (int)(c * 0.95f), hi = (int)(c * 1.05f) + 1;
+    if (lo < kTauMin) lo = kTauMin;
+    if (hi > kTauMax) hi = kTauMax;
+    float best = 1.0f;
+    for (int t = lo; t <= hi; t++) best = fminf(best, d_[t]);
+    return best;
+  }
 
  private:
   // RC constants for the one-pole filters at kSampleRate.

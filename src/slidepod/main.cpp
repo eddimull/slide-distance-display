@@ -271,11 +271,27 @@ static void imu_pitch_task(void*) {
   uint32_t busErrors = 0;
   int64_t lastSample = 0;
   uint32_t overrunsSeen = imu::overruns;
+#ifdef SLIDEPOD_IMU_TAP
+  // Debug (env slidepod-rev2-imutap): the raw samples as the capture build
+  // streams them, and after each block the pitch the firmware found at each
+  // hop in it ("#p <sample index> <Hz>"), so a capture can be replayed
+  // against what the pod really reported.
+  static char tap[16 + 64 * 13 + 4 * 24];
+  uint32_t tapIndex = 0;
+#endif
   for (;;) {
     vTaskDelay(pdMS_TO_TICKS(5));
     imu_task_stop_if_asked();
     int n;
     while ((n = imu::read_samples(xyz, 64)) > 0) {
+#ifdef SLIDEPOD_IMU_TAP
+      int tapLen = snprintf(tap, sizeof tap, "b%lu,%d,%lu\n", (unsigned long)tapIndex, n,
+                            (unsigned long)imu::overruns);
+      for (int i = 0; i < n; i++)
+        tapLen += snprintf(tap + tapLen, sizeof tap - tapLen, "%04x%04x%04x\n",
+                           (uint16_t)xyz[3 * i], (uint16_t)xyz[3 * i + 1],
+                           (uint16_t)xyz[3 * i + 2]);
+#endif
       const int64_t now = esp_timer_get_time();
       // Samples lost (the FIFO overran, or a gap: a bus fault or a stall)
       // aren't counted but their time is, and the rate would come out low
@@ -297,8 +313,16 @@ static void imu_pitch_task(void*) {
           sinceHop -= g_imuPitch.rateHz / 50;
           g_pitchHz = g_imuPitch.detect();
           g_piezoRms = g_imuPitch.rms();
+#ifdef SLIDEPOD_IMU_TAP
+          tapLen += snprintf(tap + tapLen, sizeof tap - tapLen, "#p %lu %.1f\n",
+                             (unsigned long)(tapIndex + i + 1), g_pitchHz);
+#endif
         }
       }
+#ifdef SLIDEPOD_IMU_TAP
+      Serial.write((const uint8_t*)tap, tapLen);
+      tapIndex += n;
+#endif
       if (n < 64) break;
     }
     // No samples (a bus error, or none for 100 ms): no pitch. The last one
@@ -436,7 +460,7 @@ static volatile uint8_t g_ledLevel = LED_LEVEL_MAX;
 #define SLIDEPOD_KEYS_UUID "d5e4000b-7537-4463-a441-27f2d3140fab"
 
 // Firmware version, reported in the info characteristic.
-#define SLIDEPOD_FW "0.6.3"
+#define SLIDEPOD_FW "0.6.4"
 
 // Longest name, in UTF-8 bytes: fits the scan response (31 bytes) with room
 // to spare, and the app's lists.
@@ -1490,7 +1514,7 @@ static void auto_off_tick(int mm) {
 }
 
 void setup() {
-#ifdef SLIDEPOD_IMU_CAPTURE
+#if defined(SLIDEPOD_IMU_CAPTURE) || defined(SLIDEPOD_IMU_TAP)
   // The capture stream (~43 KB/s) overflows the default 256-byte buffer,
   // and the USB CDC drops what doesn't fit.
   Serial.setTxBufferSize(16384);
@@ -1625,7 +1649,7 @@ void loop() {
   ble_notify(raw, raw, (uint16_t)(pos * 10000.0f),
              (uint16_t)(pitch * 10.0f + 0.5f));
 
-#ifndef SLIDEPOD_IMU_CAPTURE   // the capture stream has the port to itself
+#if !defined(SLIDEPOD_IMU_CAPTURE) && !defined(SLIDEPOD_IMU_TAP)   // the capture stream has the port to itself
   Serial.print(raw);
   Serial.print(",");
   Serial.print(pos, 3);

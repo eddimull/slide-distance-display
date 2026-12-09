@@ -39,6 +39,14 @@ class ImuPitch {
     // mg after the filters. At rest ~3 mg; held notes measured 100-450 mg;
     // knocks and handling 7-30 mg (and not periodic, so YIN rejects most).
     yin_.minRms = 15.0f;
+    // The tube rings mostly at the harmonics (see above), and on some notes
+    // the 2nd harmonic is enough for YIN to take half the period: a B♭3
+    // gliss on 2026-12-09 read 345-361 Hz for ~0.9 s around 172-182 Hz,
+    // and the game lost holds on E♭3 and G♭3 to it.
+    yin_.octaveCheck = true;
+    // On the 2026-12-09 captures the errors had d' 0.012-0.15
+    // at the short period; at 0.005 correct B♭3 and G4 started to halve.
+    yin_.octaveMinD = 0.01f;
   }
 
   // One accelerometer sample, in mg.
@@ -85,9 +93,28 @@ class ImuPitch {
     for (float h : recent_) peak = fmaxf(peak, h);
     recent_[recentAt_] = r;
     recentAt_ = (recentAt_ + 1) % kPeakHops;
-    if (f <= 0 || r < sustainRatio * peak) return 0;
-    return f * rateHz / kNominalRate;
+    if (f <= 0 || r < sustainRatio * peak) {
+      last_ = 0;
+      return 0;
+    }
+    float out = f;
+    // An octave up straight from the hop before, with the old period still
+    // fitting: the 2nd harmonic took over for a moment, not a new note. On
+    // the 2026-12-09 captures every real change of partial (slurs, octave
+    // slurs) passed through 2-6 hops with no pitch, and every false octave
+    // came straight from a pitched hop. Held for at most kOctaveHoldHops, so
+    // a slur up an octave with no break still gets through.
+    if (last_ > 0 && fabsf(1200 * log2f(f / (2 * last_))) < 60 &&
+        yin_.fitAt(f / 2) < yin_.threshold && octaveHeld_ < kOctaveHoldHops) {
+      out = f / 2;
+      octaveHeld_++;
+    } else {
+      octaveHeld_ = 0;
+    }
+    last_ = out;
+    return out * rateHz / kNominalRate;
   }
+  static constexpr int kOctaveHoldHops = 15;   // 300 ms
 
   float rms() const { return yin_.rms(); }   // mg, the window just analysed
   int axis() const { return axis_; }         // 0 = X, 1 = Y, 2 = Z
@@ -102,5 +129,7 @@ class ImuPitch {
   float recent_[kPeakHops] = {};   // window levels of the last hops, mg
   int recentAt_ = 0;
   int axis_ = 1;
+  float last_ = 0;        // the last hop's pitch, nominal-rate Hz (0 = none)
+  int octaveHeld_ = 0;    // hops in a row held down an octave
   bool primed_ = false;
 };
