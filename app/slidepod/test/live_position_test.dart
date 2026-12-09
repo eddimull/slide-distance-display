@@ -36,6 +36,26 @@ void main() {
       expect(live.update(2.0, freq: inTune(5)), 3);
     });
 
+    test('a horn that plays the 6th partial sharp: E♭4 in 3rd reads 3rd', () {
+      // One horn, 2026-12-09: partials 2–4 about +0.35, the 6th +0.63, so
+      // an in-tune E♭4 in 3rd is at 2.63 and D4 in 4th at 3.63.
+      double off(int? midi) => switch (midi) {
+            null => 0.35,
+            final m => (m == 63 || m == 62 || m == 65) ? 0.63 : 0.35,
+          };
+      LivePosition live() =>
+          LivePosition(centre: (s, midi) => s.semis + off(midi));
+      double hz(int m) => 440.0 * math.pow(2, (m - 69) / 12);
+      expect(live().update(2.63, freq: hz(63)), 3); // E♭4
+      expect(live().update(3.63, freq: hz(62)), 4); // D4
+      expect(live().update(0.63, freq: hz(65)), 1); // F4
+      // Without the calibration: the chart's 4th and 5th.
+      expect(LivePosition().update(2.63, freq: hz(63)), 4);
+      // Silent, by the horn's overall tuning: 2.63 is still 3rd.
+      expect((live()..update(2.0)).update(2.63), 3);
+      expect(live().update(2.8), 3);
+    });
+
     test('reset forgets the held position', () {
       final live = LivePosition()..update(2.55);
       live.reset();

@@ -441,6 +441,7 @@ class _HomePageState extends State<HomePage> {
       hasPiezo: raw?.hasPiezo ?? _data.hasPiezo,
     );
     _livePos.horn = _cal.horn;
+    _livePos.centre ??= (spot, midi) => _cal.expectedSemis(spot, midi: midi);
     _slide = _livePos.update(d.position * 6,
         freq: freq,
         blind: filt == null,
