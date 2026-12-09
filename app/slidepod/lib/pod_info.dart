@@ -14,6 +14,11 @@ class PodInfo {
   /// How many buttons the app can give actions to (0.5.6 and up; rev 0.2
   /// boards have none).
   final int buttons;
+
+  /// Hears the notes itself (0.6.0 and up on rev 0.2+ boards: an
+  /// accelerometer on the slide tube). Then pitch comes from the pod and
+  /// the phone's mic isn't needed for it.
+  final bool pitch;
   const PodInfo({
     required this.serial,
     required this.name,
@@ -21,6 +26,7 @@ class PodInfo {
     this.hardware,
     this.ota = false,
     this.buttons = 0,
+    this.pitch = false,
   });
 
   /// The last 4 digits of the serial: what a new pod's name ends in, and
@@ -34,6 +40,7 @@ class PodInfo {
     hardware: hardware,
     ota: ota,
     buttons: buttons,
+    pitch: pitch,
   );
 
   /// From the pod's info characteristic, e.g.
@@ -50,6 +57,7 @@ class PodInfo {
         hardware: (m['hw'] as num?)?.toInt(),
         ota: m['ota'] == 1,
         buttons: (m['btn'] as num?)?.toInt() ?? 0,
+        pitch: m['pitch'] == 1,
       );
     } catch (_) {
       return null;

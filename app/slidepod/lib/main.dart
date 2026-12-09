@@ -139,6 +139,11 @@ class _HomePageState extends State<HomePage> {
   StreamSubscription? _pitchSub;
   double? _detectedFreq;
   bool _micActive = false;
+  // A take is recording: it needs the mic for its audio, whatever hears pitch.
+  bool _recording = false;
+
+  /// The connected pod hears the notes itself ([PodInfo.pitch]).
+  bool get _podHears => !_source.isMock && (_source.pod?.pitch ?? false);
 
   // Mock pitch simulation
   final math.Random _mockRng = math.Random();
@@ -372,7 +377,11 @@ class _HomePageState extends State<HomePage> {
         _detectedFreq = null;
       }
     }
-    final freq = raw?.pitchHz ?? _detectedFreq;
+    // A pod that hears (accelerometer) is the only source: the mic filling
+    // its gaps would let the room and other players in.
+    final freq = _podHears ? raw?.pitchHz : raw?.pitchHz ?? _detectedFreq;
+    // The pod hears now: a mic left on is only listening to the room.
+    if (raw != null && _podHears && _micActive && !_recording) _toggleMic();
 
     final double position;
     double? pitchPos;
@@ -631,7 +640,7 @@ class _HomePageState extends State<HomePage> {
   Future<void> _openCalibration() async {
     if (_calibrating) return;
     _hideCalPrompt();
-    if (!_micActive && !_source.isMock) await _toggleMic();
+    await _ensurePitch();
     if (!mounted) return;
     setState(() => _calibrating = true);
     _upper.reset();
@@ -711,9 +720,7 @@ class _HomePageState extends State<HomePage> {
                     horn: _cal.horn,
                     scores: snap.data!.$1,
                     account: snap.data!.$2,
-                    ensureMic: () async {
-                      if (!_micActive && !_source.isMock) await _toggleMic();
-                    },
+                    ensureMic: _ensurePitch,
                     pod: (_) => _podPill(compact: true),
                     connection: _connection,
                     searching: _searching,
@@ -806,18 +813,28 @@ class _HomePageState extends State<HomePage> {
       }
     }
     if (!mounted) return null;
-    return Navigator.of(context).push<Take>(MaterialPageRoute(
-      fullscreenDialog: true,
-      builder: (_) => RecordScreen(
-        frames: _frames.stream,
-        pcm: _pitchDetector.pcmStream,
-        sampleRate: _pitchDetector.sampleRate,
-        cal: _cal,
-        store: store,
-        hearing: _micActive || _source.isMock || _data.hasPiezo,
-        title: title,
-      ),
-    ));
+    _recording = true;
+    try {
+      return await Navigator.of(context).push<Take>(MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => RecordScreen(
+          frames: _frames.stream,
+          pcm: _pitchDetector.pcmStream,
+          sampleRate: _pitchDetector.sampleRate,
+          cal: _cal,
+          store: store,
+          hearing: _micActive || _source.isMock || _data.hasPiezo,
+          title: title,
+        ),
+      ));
+    } finally {
+      _recording = false;
+    }
+  }
+
+  /// Something needs pitch: the mic, unless the pod hears the notes itself.
+  Future<void> _ensurePitch() async {
+    if (!_micActive && !_source.isMock && !_podHears) await _toggleMic();
   }
 
   Future<void> _startMock() async {
@@ -1083,9 +1100,10 @@ class _HomePageState extends State<HomePage> {
 
   /// Pitch to use: the pod's piezo (immune to room noise) when it hears
   /// something, otherwise this device's mic (web build only for now).
-  double? get _freq => _data.pitchHz ?? _detectedFreq;
+  double? get _freq =>
+      _podHears ? _data.pitchHz : _data.pitchHz ?? _detectedFreq;
   String? get _freqSource => _data.pitchHz != null
-      ? 'piezo'
+      ? 'pod'
       : _detectedFreq != null
           ? 'mic'
           : null;
@@ -1188,6 +1206,7 @@ class _HomePageState extends State<HomePage> {
                 ),
                 detail: !_easy,
                 micActive: _micActive || _source.isMock,
+                podHears: _podHears,
                 isMock: _source.isMock,
                 onMicToggle: _toggleMic,
                 onPractice: _practiceHidden ? null : _openPractice,

@@ -25,7 +25,7 @@ class LiveReading {
   final double? lipCents;
   final double? freq;
 
-  /// 'piezo' or 'mic'.
+  /// 'pod' or 'mic'.
   final String? freqSource;
 
   /// Slide speed now, positions per second.
@@ -77,6 +77,9 @@ class LiveView extends StatelessWidget {
   final bool detail;
 
   final bool micActive;
+
+  /// The pod hears the notes itself: no mic button.
+  final bool podHears;
   final bool isMock;
   final VoidCallback onMicToggle;
 
@@ -104,6 +107,7 @@ class LiveView extends StatelessWidget {
     required this.reading,
     required this.detail,
     required this.micActive,
+    this.podHears = false,
     required this.isMock,
     required this.onMicToggle,
     required this.onPractice,
@@ -157,6 +161,7 @@ class LiveView extends StatelessWidget {
         ),
         _MicRow(
           active: micActive,
+          podHears: podHears,
           isMock: isMock,
           hearing: r.note != null,
           onToggle: onMicToggle,
@@ -665,10 +670,11 @@ class _CalibrationLine extends StatelessWidget {
 }
 
 class _MicRow extends StatelessWidget {
-  final bool active, isMock, hearing;
+  final bool active, podHears, isMock, hearing;
   final VoidCallback onToggle;
   const _MicRow(
       {required this.active,
+      required this.podHears,
       required this.isMock,
       required this.hearing,
       required this.onToggle});
@@ -678,7 +684,7 @@ class _MicRow extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(Seventh.gutter, 4, Seventh.gutter, 12),
         child: Row(
           children: [
-            if (!isMock) ...[
+            if (!isMock && !podHears) ...[
               Material(
                 color: Seventh.raised,
                 borderRadius: BorderRadius.circular(16),
@@ -700,6 +706,10 @@ class _MicRow extends StatelessWidget {
               child: Text(
                 isMock
                     ? 'Mock notes.'
+                    : podHears
+                        ? hearing
+                            ? 'The pod hears you.'
+                            : 'The pod is listening. Play a long note.'
                     : !active
                         ? 'Mic off. Tap it to hear your notes.'
                         : hearing

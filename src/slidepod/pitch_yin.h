@@ -12,25 +12,28 @@
 #include <stdint.h>
 #include <string.h>
 
-class PitchYin {
+// RateHz: the rate samples are pushed at. Keep it around 13 kHz or more: at
+// 8 kHz an F5 period is only ~11 samples, and YIN's integer-lag difference
+// function misses it and lands an octave low.
+// Window: samples analysed per detect(); 48 ms covers 2.4 periods of 50 Hz.
+template <int RateHz, int Window>
+class PitchYinT {
  public:
-  // 16 kHz: at 8 kHz an F5 period is only ~11 samples, and YIN's
-  // integer-lag difference function misses it and lands an octave low.
-  static constexpr float kSampleRate = 16000.0f;
+  static constexpr float kSampleRate = (float)RateHz;
   static constexpr float kMinHz = 50.0f;    // just below the Bb1 pedal (58 Hz)
   static constexpr float kMaxHz = 1000.0f;  // well above a high Bb5 (932 Hz)
-  static constexpr int kWindow = 768;       // 48 ms: 2.4 periods of 50 Hz
+  static constexpr int kWindow = Window;
   static constexpr int kTauMin = (int)(kSampleRate / kMaxHz);
   static constexpr int kTauMax = (int)(kSampleRate / kMinHz);
   static constexpr int kIntegrate = kWindow - kTauMax;
 
   // Absolute YIN threshold: lower = stricter about periodicity.
   float threshold = 0.15f;
-  // Below this RMS (in ADC counts, after DC removal) the horn isn't
-  // sounding and we report 0. Tune once real piezo levels are known.
+  // Below this RMS (in the input's units, after DC removal) the horn isn't
+  // sounding and we report 0. 8 suits the piezo's ADC counts.
   float minRms = 8.0f;
 
-  /// Add one raw ADC sample (0–4095, mid-rail ≈ 2048).
+  /// Add one sample (piezo: raw ADC, 0–4095, mid-rail ≈ 2048).
   void push(float raw) {
     // One-pole high-pass (~20 Hz) removes the mid-rail bias and drift,
     // one-pole low-pass (~1.2 kHz) knocks down hiss and upper harmonics
@@ -95,8 +98,8 @@ class PitchYin {
 
  private:
   // RC constants for the one-pole filters at kSampleRate.
-  static constexpr float kHpA = 0.99218f;  // exp(-2π·20/16000)
-  static constexpr float kLpA = 0.37572f;  // 1 - exp(-2π·1200/16000)
+  const float kHpA = expf(-2 * (float)M_PI * 20 / kSampleRate);
+  const float kLpA = 1 - expf(-2 * (float)M_PI * 1200 / kSampleRate);
 
   float buf_[kWindow] = {};
   float win_[kWindow] = {};
@@ -106,3 +109,6 @@ class PitchYin {
   float hpPrevIn_ = 0, hpPrevOut_ = 0, lp_ = 0;
   float rms_ = 0;
 };
+
+// The piezo pickup's detector (rev 0.1): 16 kHz ADC, 48 ms window.
+using PitchYin = PitchYinT<16000, 768>;
