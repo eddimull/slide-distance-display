@@ -47,7 +47,7 @@ void main() {
 
     /// Run [ms] of readings with the slide at [pos] (1–7, null = blind)
     /// and the pitch [cents] off the card's note (null = silence).
-    void play(int ms, int? pos, double? cents) {
+    void play(int ms, num? pos, double? cents) {
       final end = now + ms;
       while (now < end) {
         now += 20;
@@ -144,6 +144,55 @@ void main() {
       expect(round.phase, FlashPhase.card);
       play(20, 4, 0);
       expect(round.phase, FlashPhase.feedback);
+    });
+
+    test('far-out sensor jumps just outside the window don\'t break an in-tune hold', () {
+      // A B2 held in tune in 7th, 2026-12-09: the reading kept dipping a
+      // little below the window. Here D3's 4th (window 3.4–4.6), dipping to
+      // 3.25 and 3.15 between readings in it.
+      play(100, 4, 0);
+      play(60, 3.25, 0);
+      play(80, 4, 0);
+      play(60, 3.15, 0);
+      expect(round.phase, FlashPhase.card);
+      play(20, 4, 0); // 320 ms on, back in the window
+      expect(round.phase, FlashPhase.feedback);
+    });
+
+    test('a slide dip breaks the hold if long, far, out of tune or last', () {
+      // Longer than slideDipMs.
+      play(100, 4, 0);
+      play(300, 3.25, 0);
+      play(200, 4, 0);
+      expect(round.phase, FlashPhase.card);
+      // Further than slideDipSemis out.
+      play(100, 4, 0);
+      play(40, 2.95, 0);
+      play(200, 4, 0);
+      expect(round.phase, FlashPhase.card);
+      // Out of tune while out (pitchGapMs would carry it in the window).
+      play(100, 4, 0);
+      play(40, 3.25, 40);
+      play(200, 4, 0);
+      expect(round.phase, FlashPhase.card);
+      // It doesn't finish on a dip.
+      play(100, 4, 0);
+      play(240, 3.25, 0);
+      expect(round.phase, FlashPhase.card);
+      play(20, 4, 0);
+      expect(round.phase, FlashPhase.feedback);
+    });
+
+    test('blind gaps between dips don\'t stretch slideDipMs', () {
+      // Neither a blind reading nor a dip sees the slide in the window,
+      // so they can't carry the hold past slideDipMs between them.
+      play(100, 4, 0);
+      for (var i = 0; i < 3; i++) {
+        play(60, null, 0);
+        play(40, 3.25, 0);
+      }
+      play(20, 4, 0);
+      expect(round.phase, FlashPhase.card);
     });
 
     test('par allows time to start the note', () {

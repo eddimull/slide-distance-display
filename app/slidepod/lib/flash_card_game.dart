@@ -232,6 +232,7 @@ class NoteDeck extends FlashDeck {
                 when d >= 0 &&
                     d <= (t == Tubing.open ? 6 : math.min(t.positions, maxValvePosition) - 1) &&
                     Horn.valveNote(t, midi) &&
+                    Horn.valvePartial(t, n) &&
                     horn.tellable(Spot.of(t, d + 1), midi))
               Spot.of(t, d + 1).code,
       };
@@ -405,6 +406,15 @@ class FlashCardRound {
   bool _inWindow(FlashCard c, int p, double semis, double tolerance) =>
       Spot(p).contains(semis - _shift(c, p), tolerance);
 
+  /// How far (semitones) the slide at [semis] is outside [p]'s window for
+  /// card [c]; 0 inside it.
+  double _outside(FlashCard c, int p, double semis) {
+    final at = semis - _shift(c, p), spot = Spot(p);
+    final lo = spot.semis - rules.tolerance;
+    final hi = spot.semis + rules.tolerance + spot.slack;
+    return math.max(0.0, math.max(lo - at, at - hi));
+  }
+
   /// Where the slide has to be for each of the card's positions.
   String _windows() => [
         for (final p in card!.positions)
@@ -449,6 +459,18 @@ class FlashCardRound {
   /// Blips aren't counted in the hold's pitch, and a hold only finishes on
   /// a reading in tune. Not a scoring rule.
   static const pitchGapMs = 150;
+
+  /// Playing levels: the slide read just outside the hold's window
+  /// (within [slideDipSemis]) this briefly, with the note in tune, doesn't
+  /// break a hold. Far out the sensor jumps ~40 mm (0.6 semitones) with
+  /// the slide still: a B2 held in tune in 7th, 2026-12-09, dipped to
+  /// 5.63-5.80 against a window starting at 5.84 and restarted up to 8
+  /// times. Dips don't finish a hold (as blips don't). Not a scoring rule.
+  static const slideDipMs = 250;
+  static const double slideDipSemis = 0.3;
+
+  /// Playing levels: when the slide was last in the hold's window.
+  int? _windowAt;
 
   /// Playing levels: when the pitch was last in tune in the hold.
   int? _pitchOkAt;
@@ -606,6 +628,24 @@ class FlashCardRound {
             pinned = true;
           }
         }
+        // A slide dip in a hold that's going: in tune, the slide read just
+        // outside the hold's window (not in another answer), for a moment.
+        var dip = false;
+        if (zone == null &&
+            rules.needsPitch &&
+            _enteredPos != null &&
+            !_heldByPitch &&
+            semis != null &&
+            inRange == null &&
+            cents != null &&
+            cents.abs() <= rules.pitchGateCents! &&
+            _windowAt != null &&
+            now - _windowAt! <= slideDipMs &&
+            _outside(card!, _enteredPos!, semis) > 0 &&
+            _outside(card!, _enteredPos!, semis) <= slideDipSemis) {
+          zone = _enteredPos;
+          dip = true;
+        }
         // A pitch blip in a hold that's going: still held, for a moment.
         // That's with the slide still in the hold's window, or, for a hold
         // the pitch placed (far out, the sensor reading elsewhere or
@@ -627,16 +667,22 @@ class FlashCardRound {
             cents.abs() <= rules.pitchGateCents!) {
           hint = _wrongWay(semis) ?? hint;
         }
-        if (log != null) _logFrame(now, semis, mm, inRange, zone, cents, blip);
+        if (log != null) {
+          _logFrame(now, semis, mm, inRange, zone, cents, blip, dip);
+        }
         if (zone != null) {
           if (zone != _enteredPos) {
             _enteredAt = now;
             _enteredPos = zone;
             _holdCents.clear();
             _pitchOkAt = now;
+            _windowAt = now;
             _log(now, 'hold starts in $zone at ${_f(semis)} '
                 '(needs ${rules.holdMs}ms)');
           }
+          // Only a reading in the hold's window: a blind gap or a dip
+          // doesn't see the slide there.
+          if (semis != null && inRange == zone) _windowAt = now;
           if (!blip) {
             if (cents != null) _holdCents.add(cents);
             _pitchOkAt = now;
@@ -646,6 +692,7 @@ class FlashCardRound {
           // the pitch alone placing it), in tune.
           if (now - _enteredAt! >= rules.holdMs &&
               !blip &&
+              !dip &&
               (semis != null || pinned)) {
             if (pinned) _at = Spot(zone).nearest;
             _log(now, 'HIT $zone: held ${now - _enteredAt!}ms, '
@@ -668,7 +715,7 @@ class FlashCardRound {
   /// Logging only: why the hold is (or isn't) going, on a change, and a
   /// reading line every [logEveryMs].
   void _logFrame(int now, double? semis, double? mm, int? inRange, int? zone,
-      double? cents, bool blip) {
+      double? cents, bool blip, bool dip) {
     if (semis == null) {
       if (!_gapLogged) {
         _gapLogged = true;
@@ -682,6 +729,10 @@ class FlashCardRound {
             '${now - (_seenAt ?? now)}ms (more than ${blindGapMs}ms)');
       }
       return;
+    }
+    if (dip && _enteredPos != null) {
+      _log(now, 'slide dip to ${_f(semis)} in $_enteredPos (pitch ${_f(cents)}¢): '
+          'carrying the hold for up to ${slideDipMs}ms');
     }
     if (blip && _enteredPos != null) {
       _log(now, 'pitch blip ${_f(cents)}¢ in $_enteredPos: carrying the hold '

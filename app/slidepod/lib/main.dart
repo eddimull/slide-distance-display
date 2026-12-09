@@ -410,10 +410,15 @@ class _HomePageState extends State<HomePage> {
     if (raw != null && _podHears && _micActive && !_recording) _toggleMic();
 
     final double position;
+    // The slide for Live, not capped at 7th: a calibrated horn can play
+    // 7th past 6 (B3 at 6.6 with a sharp 6th partial), and capped there it
+    // would never reach 7th's window.
+    final double liveSemis;
     double? pitchPos;
     (int, double)? lip;
     if (filt != null) {
       position = _cal.positionFromMm(filt);
+      liveSemis = _cal.semitonesFromMm(filt);
       // Pitch → where this horn's slide would be for that note, and how far
       // that is from where the slide actually is (lipping).
       if (freq != null && freq > 30) {
@@ -428,6 +433,7 @@ class _HomePageState extends State<HomePage> {
           ? _prevPosition
           : (s / SlideCalibration.maxSemitones).clamp(0.0, 1.0);
       if (s != null) pitchPos = position;
+      liveSemis = s ?? position * SlideCalibration.maxSemitones;
       // No lipping reading: it needs the ToF to compare against.
     }
     _blind = filt == null;
@@ -441,7 +447,9 @@ class _HomePageState extends State<HomePage> {
       hasPiezo: raw?.hasPiezo ?? _data.hasPiezo,
     );
     _livePos.horn = _cal.horn;
-    _slide = _livePos.update(d.position * 6,
+    _livePos.centre ??= (spot, midi) => _cal.expectedSemis(spot, midi: midi);
+    _slide = _livePos.update(
+        liveSemis.clamp(-1.0, Horn.slideEnd + 1),
         freq: freq,
         blind: filt == null,
         dtSec: now.difference(_prevTime).inMicroseconds / 1e6);

@@ -153,6 +153,28 @@ void main() {
     });
   });
 
+  test('a valve note moving to another valve\'s spot breaks the hold', () {
+    // B♭2 with the F trigger on a bass: T3, until the slide at 3.5 says
+    // G♭4. That's the trigger told apart, not a sensor dip: it breaks.
+    final deck = NoteDeck(
+        horn: Horn.bass, tubings: const [Tubing.f], lowMidi: 46, highMidi: 46,
+        maxPartial: 3);
+    const rules = FlashCardRules(pitchGateCents: 25, tolerance: 0.6);
+    final r = FlashCardRound(rules: rules, deck: deck, horn: Horn.bass)..start(0);
+    var t = 0;
+    void at(int ms, double semis) {
+      for (final end = t + ms; t < end;) {
+        t += 20;
+        r.update(t, semis, freq: hz(46));
+      }
+    }
+    at(3000, 0);
+    at(200, 3.3);
+    at(60, 3.5);
+    at(60, 3.3);
+    expect(r.results, isEmpty);
+  });
+
   testWidgets('Live: a trigger position doesn\'t move the layout',
       (tester) async {
     // Where the playing card starts, below the position and the rail.
@@ -287,6 +309,25 @@ void main() {
     // Low notes still are: C2 is T6.
     expect((LivePosition(horn: Horn.tenorF)..update(6.0, freq: hz(36), blind: true))
         .spot, const Spot(16));
+  });
+
+  test('C3 is T1 on the trigger, never T6 (its 4th partial)', () {
+    // The whole F side deals C3 for T1 only, even looking at 4th partials.
+    final deck = NoteDeck(
+        horn: Horn.bass, tubings: const [Tubing.f], lowMidi: 36, highMidi: 48,
+        maxPartial: 4);
+    expect(deck.cards.firstWhere((c) => c.label == 'C3').positions, {11});
+    // A C3 with the slide in a low 6th is open 6th, not T6.
+    for (final semis in [5.0, 5.4, 6.0, 6.4]) {
+      final live = LivePosition(horn: Horn.tenorF)..update(semis, freq: hz(48));
+      expect(live.spot?.tubing, isNot(Tubing.f), reason: 'at $semis');
+    }
+    final c3 = 440.0 * math.pow(2, (48 - 69) / 12);
+    expect(Horn.tenorF.resolve(c3, 6.0)?.tubing, Tubing.open);
+    expect(Horn.tenorF.spotFor(48, 6.4, 0.6)?.tubing, isNot(Tubing.f));
+    expect(Horn.tenorF.placeByPitch(48, near: 6.4), isNull);
+    // Nor TT3 on a bass.
+    expect(Horn.bass.plays(Spot.of(Tubing.both, 3), 48), isFalse);
   });
 
   group('review fixes', () {
