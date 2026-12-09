@@ -83,9 +83,10 @@
     return tof_is_l4cd ? tof_l4cd::tof_mode_name() : tof_l1x::tof_mode_name();
   }
   #ifdef SLIDEPOD_TOF_SWEEP
-  // The far-range settings sweep is VL53L1X-only.
+  // Test builds: each chip's settings sweep (far-range settings on the L1X,
+  // timing budgets on the L4CD).
   static void tof_sweep() {
-    if (!tof_is_l4cd) tof_l1x::tof_sweep();
+    if (tof_is_l4cd) tof_l4cd::tof_sweep(); else tof_l1x::tof_sweep();
   }
   #endif
 #endif
