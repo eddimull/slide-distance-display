@@ -121,7 +121,7 @@ Check live stock and the Basic/Extended label on jlcpcb.com/partdetail/<C#> befo
 | Ref | Part | LCSC | Status |
 |---|---|---|---|
 | U1 | ESP32-S3-MINI-1-N8 | C2913206 | Extended. Alternate: N4R2 C3013941 (PSRAM, not needed) |
-| U2 | VL53L1CXV0FY/1 | C190004 | Not yet confirmed on JLC |
+| U2 | VL53L1CXV0FY/1 | C190004 | Alternate: VL53L4CD C3178291 (same footprint; the firmware finds which at boot). Rev 0.2 boards were built with both |
 | U3 | MCP73831T-2ACI/OT | C424093 | Not yet confirmed |
 | U4 | ME6211C33M5G-N | C82942 | Extended. Alternate: AP2112K-3.3 C51118 |
 | U6 | USBLC6-2SC6 (ST) | C7519 | Extended |

@@ -1,4 +1,4 @@
-// VL53L4CD backend (build with -D SLIDEPOD_TOF_L4CD, env slidepod-rev2-l4cd).
+// VL53L4CD backend (found at boot by the default build, or forced with -D SLIDEPOD_TOF_L4CD).
 //
 // The VL53L4CD is ST's short-range part (up to ~1.3 m), tuned for accuracy
 // under 1 m. 18 degree field of view, fixed: the ULD driver has no ROI and

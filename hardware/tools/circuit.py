@@ -131,6 +131,9 @@ R("R13", "33", "LED_GK", "LED_G", "mcu")
 R("R14", "33", "LED_BK", "LED_B", "mcu")
 
 # ---------------------------------------------------------------- ToF
+# Approved alternate for U2: VL53L4CD (LCSC C3178291), same LGA-12 land pattern, pinout and CPL
+# rotation. Rev 0.2 boards were built with both; the firmware finds which at boot. JLC's BOM takes
+# one part per row, so the alternate is swapped in by hand when ordering (fab/JLCPCB_ORDER.md).
 P("U2", "Sensor_Distance:VL53L1CXV0FY1", "VL53L1CX", "Sensor_Distance:ST_VL53L1x",
   {"11": "+3V3", "1": "+3V3", "2": "GND", "3": "GND", "4": "GND", "6": "GND", "12": "GND",
    "9": "TOF_SDA", "10": "TOF_SCL", "5": "TOF_XSHUT", "7": "TOF_INT"}, "tof", lcsc="C190004")

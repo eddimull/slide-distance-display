@@ -68,7 +68,7 @@ JLCPCB will show a parts table. Check each row:
 | LCSC | Part | Ref | Side | Expected status |
 |---|---|---|---|---|
 | C2913206 | ESP32-S3-MINI-1-N8 | U1 | Top | Extended |
-| C190004 | VL53L1CXV0FY/1 | U2 | Top | Confirm available |
+| C190004 | VL53L1CXV0FY/1 | U2 | Top | Confirm available. Alternate: C3178291 (VL53L4CD), see below |
 | C967633 | LSM6DS3TR-C (IMU, new in rev 0.2) | U7 | Top | Confirm available |
 | C424093 | MCP73831T-2ACI/OT | U3 | Bottom | Confirm available |
 | C82942 | ME6211C33M5G-N | U4 | Bottom | Extended |
@@ -152,6 +152,11 @@ of this file.
 - **Firmware for rev 0.2:** `pio run -e slidepod-rev2 -t upload` (rev 0.2 pin map).
 - **JST-SH battery polarity** is not standardised across vendors. When the battery arrives,
   verify the `+` lead against the `+` marking on the board before connecting.
+- **U2 alternate:** the VL53L4CD (C3178291) fits U2 as well: same land pattern, pinout and
+  rotation (+180). If the L1CX is out of stock, swap the part in JLC's parts table. Rev 0.2 boards
+  were built with both. The `slidepod-rev2` firmware finds which one is fitted at boot. The BOM
+  CSV lists only C190004, because JLC takes one part per row. Recalibrate a pod in the app after
+  it changes sensor.
 - **VL53L1X aperture:** the enclosure must have an open window or IR-transparent
   cover in front of U2. See ST AN4907 for cover-window spacing rules.
 - **Known DRC leftovers (not blockers):** two of the NPTH tooling holes sit inside the U1 antenna
