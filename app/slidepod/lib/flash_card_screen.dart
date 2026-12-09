@@ -350,10 +350,10 @@ NoteDeck _triggerLow() => NoteDeck(
     horn: Horn.bass, tubings: const [Tubing.f], lowMidi: 36, highMidi: 41,
     maxPartial: 2);
 // The notes the F trigger is used for (Horn.valveNote): C2–F2, and
-// B♭2–C3 (not G♭2–A2, played open).
+// B♭2–C3 (not G♭2–A2, played open). C3 is T1 only, not T6 (4th partial).
 NoteDeck _triggerAllF() => NoteDeck(
     horn: Horn.bass, tubings: const [Tubing.f], lowMidi: 36, highMidi: 48,
-    maxPartial: 4);
+    maxPartial: 3);
 NoteDeck _triggerGb() => NoteDeck(
     horn: Horn.bass, tubings: const [Tubing.gb], lowMidi: 37, highMidi: 48,
     maxPartial: 3);
@@ -393,7 +393,8 @@ final triggerZoneLevels = [
       showNames: true,
       deck: deck,
       rules: _played,
-      rulesVersion: 2,
+      // 3 for the whole F side: C3 counts in T1 only, no longer T6.
+      rulesVersion: id == '_f' ? 3 : 2,
       valves: valves,
     ),
 ];

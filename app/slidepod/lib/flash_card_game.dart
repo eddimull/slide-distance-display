@@ -232,6 +232,7 @@ class NoteDeck extends FlashDeck {
                 when d >= 0 &&
                     d <= (t == Tubing.open ? 6 : math.min(t.positions, maxValvePosition) - 1) &&
                     Horn.valveNote(t, midi) &&
+                    Horn.valvePartial(t, n) &&
                     horn.tellable(Spot.of(t, d + 1), midi))
               Spot.of(t, d + 1).code,
       };

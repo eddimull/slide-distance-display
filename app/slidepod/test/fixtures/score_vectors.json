@@ -8124,7 +8124,7 @@
     {
       "name": "trigger_zone_f seed 1",
       "game": "trigger_zone_f",
-      "rules_version": 2,
+      "rules_version": 3,
       "cards": [
         {
           "card": "n36",
@@ -8148,29 +8148,29 @@
           "cents": 0.5
         },
         {
-          "card": "n38",
+          "card": "n47",
           "from": 7,
-          "position": 14,
+          "position": 12,
           "ms": 320,
           "cents": -2.87
         },
         {
-          "card": "n46",
-          "from": 5,
-          "position": 13,
+          "card": "n37",
+          "from": 2,
+          "position": 15,
           "ms": 480,
           "cents": 8.0
         },
         {
-          "card": "n41",
-          "from": 4,
-          "position": 11,
+          "card": "n46",
+          "from": 6,
+          "position": 13,
           "ms": 1480,
           "cents": -14.51
         },
         {
           "card": "n38",
-          "from": 1,
+          "from": 4,
           "position": 14,
           "ms": 1060,
           "cents": 5.98
@@ -8192,62 +8192,62 @@
         {
           "card": "n48",
           "from": 2,
-          "position": 16,
+          "position": 11,
           "ms": 2140,
           "cents": 17.0
-        },
-        {
-          "card": "n41",
-          "from": 7,
-          "position": 11,
-          "ms": 360,
-          "cents": 7.03
-        },
-        {
-          "card": "n47",
-          "from": 1,
-          "position": null,
-          "ms": null,
-          "cents": null
         },
         {
           "card": "n46",
           "from": 1,
           "position": 13,
+          "ms": 360,
+          "cents": 7.03
+        },
+        {
+          "card": "n48",
+          "from": 4,
+          "position": null,
+          "ms": null,
+          "cents": null
+        },
+        {
+          "card": "n47",
+          "from": 4,
+          "position": 12,
           "ms": 460,
           "cents": -4.86
         },
         {
           "card": "n48",
-          "from": 4,
-          "position": 16,
+          "from": 2,
+          "position": 11,
           "ms": 980,
           "cents": 2.44
         },
         {
-          "card": "n40",
-          "from": 7,
-          "position": 12,
+          "card": "n38",
+          "from": 1,
+          "position": 14,
           "ms": 540,
           "cents": 8.48
         },
         {
-          "card": "n38",
-          "from": 2,
-          "position": 14,
+          "card": "n39",
+          "from": 5,
+          "position": 13,
           "ms": 320,
           "cents": 2.39
         },
         {
-          "card": "n36",
-          "from": 5,
-          "position": 16,
+          "card": "n41",
+          "from": 4,
+          "position": 11,
           "ms": 420,
           "cents": 8.74
         }
       ],
       "expected": {
-        "score": 34832,
+        "score": 34210,
         "found": 16,
         "answered": 17,
         "best_combo": 5,
@@ -8257,39 +8257,39 @@
     {
       "name": "trigger_zone_f seed 2",
       "game": "trigger_zone_f",
-      "rules_version": 2,
+      "rules_version": 3,
       "cards": [
         {
-          "card": "n41",
+          "card": "n38",
           "from": 7,
-          "position": 11,
+          "position": 14,
           "ms": 1340,
           "cents": 2.34
         },
         {
-          "card": "n36",
-          "from": 1,
-          "position": 16,
+          "card": "n40",
+          "from": 5,
+          "position": 12,
           "ms": 640,
           "cents": 3.98
         },
         {
-          "card": "n40",
-          "from": 7,
-          "position": 12,
+          "card": "n39",
+          "from": 2,
+          "position": 13,
           "ms": 500,
           "cents": 7.08
         },
         {
-          "card": "n46",
-          "from": 2,
-          "position": 13,
+          "card": "n47",
+          "from": 4,
+          "position": 12,
           "ms": 1160,
           "cents": 3.97
         },
         {
           "card": "n37",
-          "from": 4,
+          "from": 2,
           "position": 15,
           "ms": 460,
           "cents": -3.5
@@ -8302,15 +8302,15 @@
           "cents": 7.68
         },
         {
-          "card": "n47",
+          "card": "n41",
           "from": 7,
-          "position": 12,
+          "position": 11,
           "ms": 2140,
           "cents": 19.37
         },
         {
           "card": "n37",
-          "from": 2,
+          "from": 1,
           "position": 15,
           "ms": 1840,
           "cents": 21.46
@@ -8332,27 +8332,27 @@
         {
           "card": "n48",
           "from": 5,
-          "position": 16,
+          "position": 11,
           "ms": 380,
           "cents": 1.15
         },
         {
-          "card": "n38",
-          "from": 7,
-          "position": 14,
+          "card": "n46",
+          "from": 1,
+          "position": 13,
           "ms": 280,
           "cents": -2.35
         },
         {
-          "card": "n46",
-          "from": 5,
-          "position": 13,
+          "card": "n41",
+          "from": 4,
+          "position": 11,
           "ms": 1820,
           "cents": 2.05
         },
         {
           "card": "n38",
-          "from": 4,
+          "from": 1,
           "position": 14,
           "ms": 1300,
           "cents": -7.54
@@ -8374,16 +8374,16 @@
         {
           "card": "n48",
           "from": 4,
-          "position": 16,
+          "position": 11,
           "ms": 420,
           "cents": -2.58
         }
       ],
       "expected": {
-        "score": 31492,
+        "score": 32212,
         "found": 17,
         "answered": 17,
-        "best_combo": 5,
+        "best_combo": 4,
         "in_tune": 15
       }
     },

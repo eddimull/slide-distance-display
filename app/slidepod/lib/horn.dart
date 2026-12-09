@@ -201,9 +201,10 @@ enum Horn {
             Spot.of(t, k),
       ];
 
-  /// Whether [s] plays [midi] (partials 2–10).
+  /// Whether [s] plays [midi] (partials 2–10; a valve's, 2–[valveTopPartial]).
   bool plays(Spot s, int midi) {
     for (var n = 2; n <= 10; n++) {
+      if (!valvePartial(s.tubing, n)) continue;
       if (midiAtSpot(n, s) == midi) return true;
     }
     return false;
@@ -221,6 +222,16 @@ enum Horn {
   static bool valveNote(Tubing t, int midi) =>
       t == Tubing.open ||
       (midi <= triggerTop && !(t == Tubing.f && midi >= 42 && midi <= 45));
+
+  /// The highest partial a valve is looked for on: the 3rd. Above it the
+  /// valve's notes in range are ones nobody plays that way (C3 in T6,
+  /// played in open 6th or T1; C3 in TT3 on a bass).
+  static const int valveTopPartial = 3;
+
+  /// Whether partial [n] on [t] is one players use: any open, only
+  /// 2–[valveTopPartial] on a valve.
+  static bool valvePartial(Tubing t, int n) =>
+      t == Tubing.open || n <= valveTopPartial;
 
   /// Slides closer than this (semitones) are one place to the sensor.
   static const double sameSlide = 0.25;
@@ -273,7 +284,7 @@ enum Horn {
       for (final s in spots)
         if (valveNote(s.tubing, midi))
           for (var n = 2; n <= 4; n++)
-            if (midiAtSpot(n, s) == midi) s,
+            if (valvePartial(s.tubing, n) && midiAtSpot(n, s) == midi) s,
     ];
     if (fresh != null &&
         c.any((s) =>
@@ -315,6 +326,7 @@ enum Horn {
       final open = t == Tubing.open;
       final end = open ? 6.0 : t.slideSemis(t.positions);
       for (var n = minPartial; n <= maxPartial; n++) {
+        if (!valvePartial(t, n)) continue;
         final s = t.slideForPitch(freq, n, f0);
         if (s == null || s < -0.5 || s > end + 0.5) continue;
         // A valve's note played further out than the ideal tubing has it

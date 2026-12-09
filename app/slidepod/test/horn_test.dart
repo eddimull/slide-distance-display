@@ -289,6 +289,25 @@ void main() {
         .spot, const Spot(16));
   });
 
+  test('C3 is T1 on the trigger, never T6 (its 4th partial)', () {
+    // The whole F side deals C3 for T1 only, even looking at 4th partials.
+    final deck = NoteDeck(
+        horn: Horn.bass, tubings: const [Tubing.f], lowMidi: 36, highMidi: 48,
+        maxPartial: 4);
+    expect(deck.cards.firstWhere((c) => c.label == 'C3').positions, {11});
+    // A C3 with the slide in a low 6th is open 6th, not T6.
+    for (final semis in [5.0, 5.4, 6.0, 6.4]) {
+      final live = LivePosition(horn: Horn.tenorF)..update(semis, freq: hz(48));
+      expect(live.spot?.tubing, isNot(Tubing.f), reason: 'at $semis');
+    }
+    final c3 = 440.0 * math.pow(2, (48 - 69) / 12);
+    expect(Horn.tenorF.resolve(c3, 6.0)?.tubing, Tubing.open);
+    expect(Horn.tenorF.spotFor(48, 6.4, 0.6)?.tubing, isNot(Tubing.f));
+    expect(Horn.tenorF.placeByPitch(48, near: 6.4), isNull);
+    // Nor TT3 on a bass.
+    expect(Horn.bass.plays(Spot.of(Tubing.both, 3), 48), isFalse);
+  });
+
   group('review fixes', () {
     const rules = FlashCardRules(pitchGateCents: 25, tolerance: 0.6);
     FlashCardRound round(NoteDeck deck, Horn horn) =>
