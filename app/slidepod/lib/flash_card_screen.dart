@@ -544,11 +544,8 @@ class _FlashCardScreenState extends State<FlashCardScreen>
           deck: widget.spec.deck(),
           rng: widget.rng,
           horn: widget.cal.horn,
-          // Windows centred where this horn plays each note in tune. The
-          // calibration knows partials 2–8; higher ones (alto clef's C5,
-          // D♭5) take the 8th's.
-          partialOffset: (n) =>
-              widget.cal.partialOffsetCents(n.clamp(2, 8)) / 100,
+          // Windows centred where this horn plays each note in tune.
+          centre: (spot, midi) => widget.cal.expectedSemis(spot, midi: midi),
           log: debugPrint);
 
   /// Note levels: every card's staff is drawn to the level's whole range

@@ -19,7 +19,20 @@ class OnlyDeck extends FlashDeck {
   List<FlashCard> get cards =>
       [NoteDeck().cards.firstWhere((c) => c.label == label)];
   @override
-  FlashCard deal(int from, FlashCard? last, math.Random rng) => cards.single;
+  FlashCard deal(int from, FlashCard? last, math.Random rng,
+          {bool Function(FlashCard)? answered}) =>
+      cards.single;
+}
+
+/// Two notes, dealt by the base deck's rules.
+class _TwoCards extends FlashDeck {
+  final String a, b;
+  _TwoCards(this.a, this.b);
+  @override
+  List<FlashCard> get cards => [
+        for (final c in NoteDeck(maxPartial: 8, highMidi: 70).cards)
+          if (c.label == a || c.label == b) c
+      ];
 }
 
 double hz(FlashCard c, double cents) => c.freq * math.pow(2, cents / 1200);
@@ -183,15 +196,16 @@ void main() {
   });
 
   group('windows centred on the calibrated horn', () {
-    // A horn that plays sharp with the slide closed: in tune, the 3rd
-    // partial sits 0.3 further out than the chart, the 6th 0.6.
-    double offset(int n) => n == 6 ? 0.6 : 0.3;
+    // A horn that plays sharp with the slide closed: in tune, E♭4 (6th
+    // partial in 3rd) sits 0.6 further out than the chart, the rest 0.3.
+    double centre(Spot spot, int? midi) =>
+        spot.semis + (midi == 63 ? 0.6 : 0.3);
 
     FlashCardRound roundFor(String label, {bool calibrated = true}) {
       final r = FlashCardRound(
           rules: rules,
           deck: OnlyDeck(label),
-          partialOffset: calibrated ? offset : null)
+          centre: calibrated ? centre : null)
         ..start(0);
       r.update(rules.countdownMs + 20, 0, freq: null);
       expect(r.phase, FlashPhase.card);
@@ -230,7 +244,7 @@ void main() {
           rules: const FlashCardRules(tolerance: 0.6),
           deck: PositionDeck(maxPosition: 4),
           rng: math.Random(1),
-          partialOffset: offset)
+          centre: centre)
         ..start(0);
       r.update(3020, 0);
       final p = r.card!.positions.single;
@@ -245,6 +259,21 @@ void main() {
         r.update(t, p - 1 + 0.3);
       }
       expect(r.phase, FlashPhase.feedback);
+    });
+
+    test('a card whose window the slide is already in isn\'t dealt', () {
+      // At 2.65, E♭4's window here (3rd, 2.0–3.2) already has the slide,
+      // though the chart's 3rd (1.4–2.6) doesn't: it would count without
+      // moving. Of E♭4 and B♭3 (1st), only B♭3 may come up.
+      final deck = _TwoCards('E♭4', 'B♭3');
+      for (var seed = 0; seed < 40; seed++) {
+        final r = FlashCardRound(
+            rules: rules, deck: deck, rng: math.Random(seed), centre: centre)
+          ..start(0);
+        r.update(1000, 2.65);
+        r.update(rules.countdownMs + 20, 2.65);
+        expect(r.card!.label, 'B♭3', reason: 'seed $seed');
+      }
     });
   });
 }

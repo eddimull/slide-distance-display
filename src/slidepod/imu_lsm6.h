@@ -82,15 +82,16 @@ static bool init(int sda, int scl) {
   bus.begin(sda, scl, 400000);
   uint8_t id = 0;
   if (!read(WHO_AM_I, &id, 1) || id != 0x6A) return false;
-  write(CTRL3_C, 0x01);                  // SW_RESET
+  // Every write has to land: a part left half set up would still be
+  // reported as a pitch pickup, and the app would turn the mic off for it.
+  if (!write(CTRL3_C, 0x01)) return false;   // SW_RESET
   delay(2);
-  write(CTRL3_C, 0x44);                  // BDU, IF_INC (address auto-increment)
-  write(CTRL2_G, 0x00);                  // gyro off
-  write(CTRL1_XL, 0x98);                 // ODR 3.33 kHz, ±4 g, 1.5 kHz analog AA
-  write(FIFO_CTRL5, 0x00);               // bypass: clears the FIFO
-  write(FIFO_CTRL3, 0x01);               // accel into the FIFO, no decimation
-  write(FIFO_CTRL5, (0x9 << 3) | 0x6);   // FIFO ODR 3.33 kHz, continuous mode
-  return true;
+  return write(CTRL3_C, 0x44) &&                  // BDU, IF_INC (address auto-increment)
+         write(CTRL2_G, 0x00) &&                  // gyro off
+         write(CTRL1_XL, 0x98) &&                 // ODR 3.33 kHz, ±4 g, 1.5 kHz analog AA
+         write(FIFO_CTRL5, 0x00) &&               // bypass: clears the FIFO
+         write(FIFO_CTRL3, 0x01) &&               // accel into the FIFO, no decimation
+         write(FIFO_CTRL5, (0x9 << 3) | 0x6);     // FIFO ODR 3.33 kHz, continuous mode
 }
 
 // Accelerometer and FIFO off (power-down, a few µA).

@@ -252,11 +252,13 @@ static void imu_pitch_task(void*) {
   bool rateLogged = false;
   float sinceHop = 0;
   uint32_t busErrors = 0;
+  int64_t lastSample = 0;
   for (;;) {
     vTaskDelay(pdMS_TO_TICKS(5));
     int n;
     while ((n = imu::read_samples(xyz, 64)) > 0) {
-      if (t0 == 0) t0 = esp_timer_get_time();
+      lastSample = esp_timer_get_time();
+      if (t0 == 0) t0 = lastSample;
       else counted += n;
       for (int i = 0; i < n; i++) {
         g_imuPitch.push(xyz[3 * i] * imu::kMgPerLsb, xyz[3 * i + 1] * imu::kMgPerLsb,
@@ -269,8 +271,14 @@ static void imu_pitch_task(void*) {
       }
       if (n < 64) break;
     }
-    if (n < 0 && (busErrors++ % 1000) == 0) {
-      Serial.printf("# imu: I2C read failed (%lu)\n", (unsigned long)busErrors);
+    // No samples (a bus error, or none for 100 ms): no pitch. The last one
+    // must not stay up: the app would hear a note held, and a game hold
+    // could finish on it. Only the log is throttled.
+    if (n < 0) {
+      g_pitchHz = 0;
+      if ((busErrors++ % 1000) == 0)
+        Serial.printf("# imu: I2C read failed (%lu)\n", (unsigned long)busErrors);
+    } else if (esp_timer_get_time() - lastSample > 100000) {
       g_pitchHz = 0;
     }
     const int64_t us = esp_timer_get_time() - t0;

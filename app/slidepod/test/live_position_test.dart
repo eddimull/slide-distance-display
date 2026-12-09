@@ -72,5 +72,7 @@ class _Seventh extends FlashDeck {
   List<FlashCard> get cards =>
       [const FlashCard(id: 'p7', label: '7', positions: {7})];
   @override
-  FlashCard deal(int from, FlashCard? last, math.Random rng) => cards.single;
+  FlashCard deal(int from, FlashCard? last, math.Random rng,
+          {bool Function(FlashCard)? answered}) =>
+      cards.single;
 }
