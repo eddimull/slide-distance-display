@@ -452,6 +452,10 @@ class FlashCardRound {
 
   /// Playing levels: when the pitch was last in tune in the hold.
   int? _pitchOkAt;
+
+  /// Playing levels: the hold's last in-tune reading placed it by the
+  /// pitch alone (the sensor elsewhere or blind: see `placeByPitch`).
+  bool _heldByPitch = false;
   final _holdCents = <double>[];
 
   /// Playing levels: the pitch heard last, against the card's note
@@ -588,17 +592,6 @@ class FlashCardRound {
           // The right note, sounding, or it isn't there yet.
           if (cents == null || cents.abs() > rules.pitchGateCents!) zone = null;
         }
-        // A pitch blip in a hold that's going: still held, for a moment.
-        var blip = false;
-        if (zone == null &&
-            rules.needsPitch &&
-            inRange != null &&
-            inRange == _enteredPos &&
-            _pitchOkAt != null &&
-            now - _pitchOkAt! <= pitchGapMs) {
-          zone = inRange;
-          blip = true;
-        }
         // In tune on a note the horn only gives in one place (C2: T6 on a
         // tenor with F): the slide is there, whatever the sensor says far
         // out, where it jumps about or reads nothing.
@@ -612,6 +605,20 @@ class FlashCardRound {
             zone = s.code;
             pinned = true;
           }
+        }
+        // A pitch blip in a hold that's going: still held, for a moment.
+        // That's with the slide still in the hold's window, or, for a hold
+        // the pitch placed (far out, the sensor reading elsewhere or
+        // nothing), with the sensor still not in another answer.
+        var blip = false;
+        if (zone == null &&
+            rules.needsPitch &&
+            _enteredPos != null &&
+            (inRange == _enteredPos || (inRange == null && _heldByPitch)) &&
+            _pitchOkAt != null &&
+            now - _pitchOkAt! <= pitchGapMs) {
+          zone = _enteredPos;
+          blip = true;
         }
         if (zone != null) {
           hint = null;
@@ -633,6 +640,7 @@ class FlashCardRound {
           if (!blip) {
             if (cents != null) _holdCents.add(cents);
             _pitchOkAt = now;
+            _heldByPitch = pinned;
           }
           // A gap can carry a hold, but it finishes on a real reading (or
           // the pitch alone placing it), in tune.

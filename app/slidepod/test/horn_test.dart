@@ -222,6 +222,31 @@ void main() {
     expect(plain.hint, isNull);
   });
 
+  test('a hold the pitch placed rides out a pitch blip too', () {
+    // C2 at T6 with the sensor stuck at 4.5 (outside T6's window): the
+    // pitch alone places the hold. One reading with no pitch mustn't
+    // restart it.
+    const rules = FlashCardRules(pitchGateCents: 25, tolerance: 0.6);
+    final deck = NoteDeck(
+        horn: Horn.bass, tubings: const [Tubing.f], lowMidi: 36, highMidi: 36,
+        maxPartial: 2);
+    final r = FlashCardRound(rules: rules, deck: deck, horn: Horn.tenorF)..start(0);
+    var start = -1, doneAt = -1;
+    for (var t = 0; t <= 4000 && r.results.isEmpty; t += 20) {
+      final playing = t > 3000;
+      if (playing && start < 0) start = t;
+      final blip = t == start + 100;
+      r.update(t, playing ? 4.5 : 3.0, freq: playing && !blip ? hz(36) : null);
+      if (r.results.isNotEmpty) doneAt = t;
+    }
+    final hit = r.results.single;
+    expect(hit.position, 16);
+    // Held straight through: done 300 ms after the note started, not 300
+    // ms after the blip.
+    expect(doneAt - start, lessThanOrEqualTo(320));
+    expect(hit.ms, start - 3000);
+  });
+
   test('C2 in tune with the trigger counts at T6, however the sensor jumps', () {
     const rules = FlashCardRules(pitchGateCents: 25, tolerance: 0.6);
     final deck = NoteDeck(

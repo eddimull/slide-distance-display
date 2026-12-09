@@ -334,6 +334,10 @@ class _HomePageState extends State<HomePage> {
               ? (_source.isMock ? 'Mock connected' : 'Connected')
               : (_source.isMock ? 'Mock mode' : 'Disconnected');
           if (!c) {
+            // The games keep the last frame until another comes: without
+            // this one a hold could finish on the reading from before the
+            // link dropped (the quiet watchdog stops with the link).
+            _frames.add((t: DateTime.now(), mm: null, freq: null));
             _velocity = 0;
             _posHistory.clear();
             _timeHistory.clear();
@@ -905,6 +909,7 @@ class _HomePageState extends State<HomePage> {
     _data = const SlideData(rawMm: 0, filtMm: 0, position: 0);
     _connected = false;
     _connection.value = false;
+    _frames.add((t: DateTime.now(), mm: null, freq: null)); // see the listener
     _velocity = 0;
     _posHistory.clear();
     _timeHistory.clear();
