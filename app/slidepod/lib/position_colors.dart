@@ -18,4 +18,10 @@ class PositionColors {
     (0, 0, 255),
     (150, 0, 255),
   ];
+
+  /// [a] faded [t] (0–1) of the way to [b].
+  static (int, int, int) mix((int, int, int) a, (int, int, int) b, double t) {
+    int m(int x, int y) => (x + (y - x) * t).round();
+    return (m(a.$1, b.$1), m(a.$2, b.$2), m(a.$3, b.$3));
+  }
 }

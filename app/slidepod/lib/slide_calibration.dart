@@ -193,6 +193,27 @@ class SlideCalibration {
     );
   }
 
+  /// Where this horn plays [midi] in tune at [spot] (open-horn semitones):
+  /// the slide for that partial's ideal harmonic, plus the partial's offset,
+  /// as [pitchHit] places a note heard. The ideal harmonic isn't the
+  /// equal-tempered chart (the 7th partial is ~31¢ flat of it), so this is
+  /// not the chart position plus the offset. [midi] null (a position, no
+  /// note): the position plus the horn's overall tuning, partials 2–4.
+  /// Uncalibrated, or a note the spot doesn't give: the chart position.
+  /// Partials past [maxPartial] (alto clef's C5, D♭5) take its offset.
+  double expectedSemis(Spot spot, {int? midi}) {
+    if (!calibrated) return spot.semis;
+    double off(int n) => _offset[n.clamp(minPartial, maxPartial) - minPartial];
+    if (midi == null) return spot.semis + (off(2) + off(3) + off(4)) / 3;
+    final freq = 440.0 * math.pow(2, (midi - 69) / 12);
+    for (var n = minPartial; n <= 12; n++) {
+      if (horn.midiAtSpot(n, spot) != midi) continue;
+      final s = spot.tubing.slideForPitch(freq, n, f0);
+      if (s != null) return s + off(n);
+    }
+    return spot.semis;
+  }
+
   /// [pitchHit] as `(partial, semitones)`.
   (int, double)? pitchSlide(double freq, double sensedSemis,
       {double maxDistance = 1.0}) {

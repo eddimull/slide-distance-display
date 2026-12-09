@@ -44,12 +44,12 @@ void main() {
   });
 
   test('Note Flash: within ±0.6 too', () {
-    expect(noteFlash.rulesVersion, 3);
+    expect(noteFlash.rulesVersion, 4);
     expect(noteFlash.rules.tolerance, 0.6);
   });
 
   test('Position Flash: within ±0.6 counts (7th landed at 5.45)', () {
-    expect(positionFlash.rulesVersion, 3);
+    expect(positionFlash.rulesVersion, 4);
     expect(positionFlash.rules.tolerance, 0.6);
     final round = FlashCardRound(rules: positionFlash.rules, deck: _Seventh());
     var now = 0;
@@ -72,5 +72,7 @@ class _Seventh extends FlashDeck {
   List<FlashCard> get cards =>
       [const FlashCard(id: 'p7', label: '7', positions: {7})];
   @override
-  FlashCard deal(int from, FlashCard? last, math.Random rng) => cards.single;
+  FlashCard deal(int from, FlashCard? last, math.Random rng,
+          {bool Function(FlashCard)? answered}) =>
+      cards.single;
 }

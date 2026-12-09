@@ -221,6 +221,148 @@ static void piezo_init() {
 static void piezo_init() {}  // disabled or Wokwi: pitch stays 0
 #endif
 
+// ── Accelerometer (rev 0.2+: LSM6DS3TR-C on Wire1) ──────────────────────
+// The pitch pickup: the slide tube vibrates at the note being played (see
+// imu_pitch.h). A task on core 1 drains the FIFO every 5 ms, feeds
+// ImuPitch, and runs a detection every 20 ms into g_pitchHz, which goes out
+// in every BLE packet (the field rev 0.1's piezo used). g_piezoRms gets the
+// vibration level in mg, for the serial log.
+//
+// The capture build (-D SLIDEPOD_IMU_CAPTURE, env slidepod-rev2-imucap)
+// streams raw X/Y/Z over USB serial instead, for tools/imu_capture.py.
+#if !defined(WOKWI_SIM) && SLIDEPOD_REV >= 2
+#include "imu_lsm6.h"
+#include "imu_pitch.h"
+#include <esp_timer.h>
+static bool g_imuOk = false;
+static TaskHandle_t g_imuTask = nullptr;
+
+#ifndef SLIDEPOD_IMU_CAPTURE
+static ImuPitch g_imuPitch;   // ~6 KB of buffers: global, not on the task stack
+
+static void imu_pitch_task(void*) {
+  static int16_t xyz[3 * 64];
+  // The LSM6's clock is off by up to a few %: count its samples against the
+  // ESP32's crystal and give ImuPitch the real rate. Counting starts after
+  // the first read (what was waiting in the FIFO then isn't timed); after
+  // 2 s the estimate is within ~0.5% (5 ms of FIFO backlog / 2 s), and it
+  // keeps tightening.
+  int64_t t0 = 0;
+  uint32_t counted = 0;
+  bool rateLogged = false;
+  float sinceHop = 0;
+  uint32_t busErrors = 0;
+  int64_t lastSample = 0;
+  for (;;) {
+    vTaskDelay(pdMS_TO_TICKS(5));
+    int n;
+    while ((n = imu::read_samples(xyz, 64)) > 0) {
+      lastSample = esp_timer_get_time();
+      if (t0 == 0) t0 = lastSample;
+      else counted += n;
+      for (int i = 0; i < n; i++) {
+        g_imuPitch.push(xyz[3 * i] * imu::kMgPerLsb, xyz[3 * i + 1] * imu::kMgPerLsb,
+                        xyz[3 * i + 2] * imu::kMgPerLsb);
+        if (++sinceHop >= g_imuPitch.rateHz / 50) {   // every 20 ms
+          sinceHop -= g_imuPitch.rateHz / 50;
+          g_pitchHz = g_imuPitch.detect();
+          g_piezoRms = g_imuPitch.rms();
+        }
+      }
+      if (n < 64) break;
+    }
+    // No samples (a bus error, or none for 100 ms): no pitch. The last one
+    // must not stay up: the app would hear a note held, and a game hold
+    // could finish on it. Only the log is throttled.
+    if (n < 0) {
+      g_pitchHz = 0;
+      if ((busErrors++ % 1000) == 0)
+        Serial.printf("# imu: I2C read failed (%lu)\n", (unsigned long)busErrors);
+    } else if (esp_timer_get_time() - lastSample > 100000) {
+      g_pitchHz = 0;
+    }
+    const int64_t us = esp_timer_get_time() - t0;
+    if (t0 && us > 2000000) {
+      const float rate = counted * 1e6f / us;
+      // Ignore a figure that can't be right (a stall, a bus fault).
+      if (fabsf(rate / ImuPitch::kNominalRate - 1) < 0.05f) g_imuPitch.rateHz = rate;
+      if (!rateLogged && us > 10000000) {
+        rateLogged = true;
+        Serial.printf("# imu rate %.1f Hz (nominal %.0f), %lu overruns\n", rate,
+                      ImuPitch::kNominalRate, (unsigned long)imu::overruns);
+      }
+    }
+  }
+}
+#endif
+
+#ifdef SLIDEPOD_IMU_CAPTURE
+// One block per poll: "b<first sample index>,<count>,<overruns>" then one
+// line per sample, X/Y/Z as 4 hex digits each (raw int16, imu::kMgPerLsb).
+// ~43 KB/s at 3.33 kHz, well within USB-Serial/JTAG. The sample index
+// lets the recorder spot gaps.
+static void imu_capture_task(void*) {
+  static int16_t xyz[3 * 64];
+  static char out[16 + 64 * 13];
+  uint32_t index = 0;
+  for (;;) {
+    vTaskDelay(pdMS_TO_TICKS(10));
+    int n;
+    while ((n = imu::read_samples(xyz, 64)) > 0) {
+      int len = snprintf(out, sizeof out, "b%lu,%d,%lu\n", (unsigned long)index, n,
+                         (unsigned long)imu::overruns);
+      for (int i = 0; i < n; i++)
+        len += snprintf(out + len, sizeof out - len, "%04x%04x%04x\n",
+                        (uint16_t)xyz[3 * i], (uint16_t)xyz[3 * i + 1],
+                        (uint16_t)xyz[3 * i + 2]);
+      Serial.write((const uint8_t*)out, len);
+      index += n;
+      if (n < 64) break;
+    }
+  }
+}
+#endif
+
+static void imu_init() {
+  g_imuOk = imu::init(PIN_IMU_SDA, PIN_IMU_SCL);
+  if (!g_imuOk) {
+    Serial.println("# ERROR: LSM6DS3TR-C accelerometer not found");
+    return;
+  }
+  Serial.printf("# imu LSM6DS3TR-C: %.0f Hz, +-4 g\n", imu::kSampleRate);
+#ifdef SLIDEPOD_IMU_CAPTURE
+  Serial.println("# imu capture: b<index>,<count>,<overruns> then xxxxyyyyzzzz per sample");
+  xTaskCreatePinnedToCore(imu_capture_task, "imucap", 4096, nullptr, 2, &g_imuTask, 1);
+#else
+  // Core 1 alongside loop(), as the piezo task was; a detect() is ~2 ms per
+  // 20 ms hop. NimBLE's host runs on core 0.
+  xTaskCreatePinnedToCore(imu_pitch_task, "imupitch", 4096, nullptr, 2, &g_imuTask, 1);
+#endif
+}
+
+// Before deep sleep: stop the task, then power the accelerometer down
+// (running, it draws ~0.5 mA from the battery while the pod is "off").
+static void imu_off() {
+  if (g_imuTask) vTaskDelete(g_imuTask);
+  g_imuTask = nullptr;
+  if (g_imuOk) imu::power_down();
+}
+#else
+static void imu_init() {}
+static void imu_off() {}
+#endif
+
+// Does this pod hear the notes (and fill the BLE pitch field)?
+static bool pitch_pickup() {
+#if !defined(WOKWI_SIM) && SLIDEPOD_REV >= 2 && !defined(SLIDEPOD_IMU_CAPTURE)
+  return g_imuOk;
+#elif !defined(WOKWI_SIM) && defined(SLIDEPOD_PIEZO)
+  return true;
+#else
+  return false;
+#endif
+}
+
 // ── BLE (real hardware only — Wokwi has no BLE stack) ───────────────────
 // LED colour from the app (see LedWrite). Written from the BLE task.
 static volatile bool g_ledFromApp = false;
@@ -252,7 +394,7 @@ static volatile uint8_t g_ledLevel = LED_LEVEL_MAX;
 #define SLIDEPOD_KEYS_UUID "d5e4000b-7537-4463-a441-27f2d3140fab"
 
 // Firmware version, reported in the info characteristic.
-#define SLIDEPOD_FW "0.5.6"
+#define SLIDEPOD_FW "0.6.2"
 
 // Longest name, in UTF-8 bytes: fits the scan response (31 bytes) with room
 // to spare, and the app's lists.
@@ -922,10 +1064,12 @@ static void ble_init() {
   // Who this pod is, as JSON. A custom characteristic rather than Device
   // Information's serial number, which Web Bluetooth blocks.
   // "btn": how many buttons the app can give actions to.
-  char info[112];
+  // "pitch": 1 when the pod hears the notes itself (the accelerometer is up),
+  // so the app takes pitch from here and leaves the phone's mic off.
+  char info[128];
   snprintf(info, sizeof info,
-           "{\"serial\":\"%s\",\"fw\":\"%s\",\"hw\":%d,\"ota\":1,\"btn\":%d}",
-           g_serial, SLIDEPOD_FW, SLIDEPOD_REV, SLIDEPOD_BUTTONS);
+           "{\"serial\":\"%s\",\"fw\":\"%s\",\"hw\":%d,\"ota\":1,\"btn\":%d,\"pitch\":%d}",
+           g_serial, SLIDEPOD_FW, SLIDEPOD_REV, SLIDEPOD_BUTTONS, pitch_pickup() ? 1 : 0);
   svc->createCharacteristic(SLIDEPOD_INFO_UUID, NIMBLE_PROPERTY::READ)
      ->setValue(std::string(info));
   // Battery: see battery_update().
@@ -1171,6 +1315,7 @@ static bool button_down();
 // Turns the pod off: deep sleep until the switch (rev 0.3: the button).
 static void power_off() {
   tof_stop();
+  imu_off();
   // Three blue blinks, so it's clear the pod turned itself off.
   for (int i = 0; i < 3; i++) {
     setRgb(false, false, true);
@@ -1303,6 +1448,11 @@ static void auto_off_tick(int mm) {
 }
 
 void setup() {
+#ifdef SLIDEPOD_IMU_CAPTURE
+  // The capture stream (~43 KB/s) overflows the default 256-byte buffer,
+  // and the USB CDC drops what doesn't fit.
+  Serial.setTxBufferSize(16384);
+#endif
   Serial.begin(115200);
 #if ARDUINO_USB_CDC_ON_BOOT && ARDUINO_USB_MODE
   // USB-Serial-JTAG: once a host has enumerated us, the core waits up to
@@ -1350,6 +1500,7 @@ void setup() {
   tof_start();
 
   piezo_init();
+  imu_init();
   ble_init();
 #ifdef SLIDEPOD_CRASH_TEST
   // Tests rollback: a firmware that dies once BLE is up.
@@ -1432,6 +1583,7 @@ void loop() {
   ble_notify(raw, raw, (uint16_t)(pos * 10000.0f),
              (uint16_t)(pitch * 10.0f + 0.5f));
 
+#ifndef SLIDEPOD_IMU_CAPTURE   // the capture stream has the port to itself
   Serial.print(raw);
   Serial.print(",");
   Serial.print(pos, 3);
@@ -1439,6 +1591,7 @@ void loop() {
   Serial.print(pitch, 1);
   Serial.print(",");
   Serial.println(g_piezoRms, 1);
+#endif
 
 #ifdef WOKWI_SIM
   delay(18);  // mock sensor returns instantly; pace it like the real one

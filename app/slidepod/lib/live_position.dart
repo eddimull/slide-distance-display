@@ -17,7 +17,7 @@ import 'trombone_chart.dart';
 ///   that note is in tune for wins (so coming in from 4th, a 3rd played
 ///   in tune at 2.55 shows as 3rd too).
 class LivePosition {
-  static const tolerance = 0.6;
+  static const tolerance = positionHold;
 
   /// The horn: on one with valves, a note the open horn doesn't give
   /// where the slide is, but a valve does, shows that valve's position
@@ -50,10 +50,7 @@ class LivePosition {
   /// happens far out. [dtSec]: time since the last update.
   int update(double semis, {double? freq, bool blind = false, double dtSec = 0.02}) {
     final far = _far.update(blind ? null : semis, dtSec);
-    final held = _held;
-    if (held == null || (semis - (held - 1)).abs() > tolerance) {
-      _held = (1 + semis.round()).clamp(1, 7);
-    }
+    _held = holdPosition(_held, semis);
     _valve = null;
     if (freq != null && freq > 30) {
       // A note only one place gives, in tune: it's there (far out the

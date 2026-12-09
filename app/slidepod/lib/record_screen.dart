@@ -57,6 +57,7 @@ class _RecordScreenState extends State<RecordScreen> {
   (Take, Uint8List?)? _finished;
 
   double? _semis; // last seen
+  int? _shownPos; // the position shown, held at a boundary (holdPosition)
   double? _freq;
   bool _audio = false;
 
@@ -87,7 +88,10 @@ class _RecordScreenState extends State<RecordScreen> {
   void _onFrame(CalFrame f) {
     final semis = f.mm == null ? null : widget.cal.semitonesFromMm(f.mm!);
     _rec.addFrame(f.t, mm: f.mm, semis: semis, freq: f.freq);
-    if (semis != null) _semis = semis;
+    if (semis != null) {
+      _semis = semis;
+      _shownPos = holdPosition(_shownPos, semis);
+    }
     _freq = f.freq != null && f.freq! > 30 ? f.freq : null;
     final ms = _rec.elapsedMs;
     _trail.add((ms, semis, _freq == null ? null : nearestNote(_freq!).$2));
@@ -157,7 +161,7 @@ class _RecordScreenState extends State<RecordScreen> {
   @override
   Widget build(BuildContext context) {
     final semis = _semis;
-    final pos = semis == null ? null : (1 + semis.round()).clamp(1, 7);
+    final pos = semis == null ? null : _shownPos;
     final note = _freq == null ? null : nearestNote(_freq!);
 
     return PopScope(
@@ -244,16 +248,21 @@ class _RecordScreenState extends State<RecordScreen> {
                         children: [
                           Column(
                             children: [
-                              Text(
-                                pos == null ? '–' : '$pos',
-                                style: Seventh.mono.copyWith(
-                                  fontSize: 96,
-                                  fontWeight: FontWeight.w600,
-                                  height: 1,
-                                  letterSpacing: -3,
-                                  color: pos == null
-                                      ? TakeStyle.muted
-                                      : TakeStyle.position(pos),
+                              // A new position fades in over the old one.
+                              AnimatedSwitcher(
+                                duration: Seventh.positionFade,
+                                child: Text(
+                                  pos == null ? '–' : '$pos',
+                                  key: ValueKey(pos),
+                                  style: Seventh.mono.copyWith(
+                                    fontSize: 96,
+                                    fontWeight: FontWeight.w600,
+                                    height: 1,
+                                    letterSpacing: -3,
+                                    color: pos == null
+                                        ? TakeStyle.muted
+                                        : TakeStyle.position(pos),
+                                  ),
                                 ),
                               ),
                               const SizedBox(height: 6),

@@ -151,12 +151,20 @@ abstract class FlashDeck {
   List<FlashCard> get cards;
 
   /// The next card: never one the slide already answers, nor the same card
-  /// twice running.
-  FlashCard deal(int from, FlashCard? last, math.Random rng) {
-    final choices = [
-      for (final c in cards)
-        if (!c.answeredFrom(from) && c.id != last?.id) c,
-    ];
+  /// twice running. [answered]: the round's own test of where the slide is
+  /// (its windows centred on the calibrated horn), on top of [from]'s.
+  FlashCard deal(int from, FlashCard? last, math.Random rng,
+      {bool Function(FlashCard)? answered}) {
+    List<FlashCard> pick(bool Function(FlashCard)? answered) => [
+          for (final c in cards)
+            if (!c.answeredFrom(from) &&
+                !(answered?.call(c) ?? false) &&
+                c.id != last?.id)
+              c,
+        ];
+    // A small deck the slide answers all of: as without [answered].
+    var choices = pick(answered);
+    if (choices.isEmpty) choices = pick(null);
     return choices[rng.nextInt(choices.length)];
   }
 }
@@ -256,21 +264,25 @@ class NoteDeck extends FlashDeck {
   }
 
   @override
-  FlashCard deal(int from, FlashCard? last, math.Random rng) {
+  FlashCard deal(int from, FlashCard? last, math.Random rng,
+      {bool Function(FlashCard)? answered}) {
     if (clefRanges.isEmpty) {
-      final c = super.deal(from, last, rng);
+      final c = super.deal(from, last, rng, answered: answered);
       return clefs.length == 1 ? c : c.inClef(clefs[rng.nextInt(clefs.length)]);
     }
     final clef = clefs.length == 1 ? clefs.first : clefs[rng.nextInt(clefs.length)];
     final notes = midisIn(clef);
-    final choices = [
-      for (final c in cards)
-        if (c.midi! >= notes.first &&
-            c.midi! <= notes.last &&
-            !c.positions.contains(from) &&
-            c.id != last?.id)
-          c,
-    ];
+    List<FlashCard> pick(bool Function(FlashCard)? answered) => [
+          for (final c in cards)
+            if (c.midi! >= notes.first &&
+                c.midi! <= notes.last &&
+                !c.positions.contains(from) &&
+                !(answered?.call(c) ?? false) &&
+                c.id != last?.id)
+              c,
+        ];
+    var choices = pick(answered);
+    if (choices.isEmpty) choices = pick(null);
     return choices[rng.nextInt(choices.length)].inClef(clef);
   }
 }
@@ -349,11 +361,22 @@ class FlashCardRound {
   /// The player's horn, for [hint] (which of its positions give the note).
   final Horn horn;
 
+  /// Where the calibrated horn plays a card's note in tune at [spot]
+  /// (open-horn semitones; [SlideCalibration.expectedSemis]): each card's
+  /// window is centred there. A horn that plays sharp with the slide closed
+  /// (tuning slide in, or a different length) plays every note further
+  /// out, the upper partials most (one horn, 2026-12-09: +0.3 on partials
+  /// 2–4, +0.6 on the 6th, so an in-tune E♭4 in 3rd read 2.65, outside the
+  /// chart window). [midi] is null for a position card. Null: the chart.
+  /// Rules version 4 of Position Flash and so on (see the specs).
+  final double Function(Spot spot, int? midi)? centre;
+
   FlashCardRound(
       {this.rules = const FlashCardRules(),
       FlashDeck? deck,
       math.Random? rng,
       this.horn = Horn.tenor,
+      this.centre,
       this.log})
       : deck = deck ?? PositionDeck(),
         _rng = rng ?? math.Random();
@@ -371,12 +394,27 @@ class FlashCardRound {
 
   static String _f(double? x) => x == null ? '—' : x.toStringAsFixed(2);
 
+  /// How far from the chart's [p] this horn plays card [c] ([centre]).
+  double _shift(FlashCard c, int p) {
+    final f = centre;
+    return f == null ? 0 : f(Spot(p), c.midi) - Spot(p).semis;
+  }
+
+  /// Whether the slide at [semis] is in [p]'s window for card [c], within
+  /// [tolerance] (the window moves; its size and a valve's slack don't).
+  bool _inWindow(FlashCard c, int p, double semis, double tolerance) =>
+      Spot(p).contains(semis - _shift(c, p), tolerance);
+
   /// Where the slide has to be for each of the card's positions.
   String _windows() => [
         for (final p in card!.positions)
-          '${Spot(p).label}: ${_f(Spot(p).semis - rules.tolerance)}–'
-              '${_f(Spot(p).semis + rules.tolerance + Spot(p).slack)}'
+          '${Spot(p).label}: '
+              '${_f(Spot(p).semis + _shift(card!, p) - rules.tolerance)}–'
+              '${_f(Spot(p).semis + _shift(card!, p) + rules.tolerance + Spot(p).slack)}'
       ].join(', ');
+
+  /// The slide's last reading (semitones), for dealing.
+  double? _lastSemis;
 
   FlashPhase phase = FlashPhase.idle;
   final results = <CardResult>[];
@@ -489,6 +527,7 @@ class FlashCardRound {
     _lastUpdate = now;
     if (semis != null) {
       _at = (1 + semis.round()).clamp(1, 7);
+      _lastSemis = semis;
       _seenAt = now;
     }
     switch (phase) {
@@ -512,12 +551,15 @@ class FlashCardRound {
         int? zone;
         if (semis != null) {
           for (final p in card!.positions) {
-            if (Spot(p).contains(semis, rules.tolerance)) zone = p;
+            if (_inWindow(card!, p, semis, rules.tolerance)) zone = p;
           }
           // Where a valve and the open horn give the note with the slide
           // close (E3: open 2nd, T2), the nearer is where it's played.
+          // (Against the chart, so the slide is taken back by the window's
+          // shift first.)
           if (zone != null && horn.hasValves && card!.midi != null) {
-            final at = horn.spotFor(card!.midi!, semis, rules.tolerance);
+            final at = horn.spotFor(
+                card!.midi!, semis - _shift(card!, zone), rules.tolerance);
             if (at != null && !card!.positions.contains(at.code)) zone = null;
           }
         } else if (_enteredPos != null &&
@@ -643,7 +685,14 @@ class FlashCardRound {
   void _deal(int now) {
     hint = null;
     _from = _at ?? 1;
-    card = deck.deal(_from, card, _rng);
+    // Never a card whose (horn-centred) window the slide is already in: it
+    // would count without moving.
+    final s = _lastSemis;
+    card = deck.deal(_from, card, _rng,
+        answered: s == null || centre == null
+            ? null
+            : (c) => c.positions.any(
+                (p) => _inWindow(c, p, s, FlashCard.dealTolerance)));
     _shownAt = now;
     _loggedAt = -1 << 31;
     _gapLogged = false;

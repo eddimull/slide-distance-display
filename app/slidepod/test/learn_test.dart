@@ -168,7 +168,7 @@ void main() {
           expect(deck.midisIn(last.clef), contains(last.midi), reason: l.id);
         }
       }
-      expect([for (final l in noteFlashLevels) l.rulesVersion], [3, 1, 1, 2, 2, 2]);
+      expect([for (final l in noteFlashLevels) l.rulesVersion], [4, 2, 2, 3, 3, 3]);
     });
 
     testWidgets('the tab: rank, up next, and a row per game', (tester) async {

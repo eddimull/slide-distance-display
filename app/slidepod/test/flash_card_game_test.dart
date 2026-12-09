@@ -318,5 +318,7 @@ class _OnlyDeck extends FlashDeck {
   @override
   List<FlashCard> get cards => [NoteDeck().cards.firstWhere((c) => c.label == label)];
   @override
-  FlashCard deal(int from, FlashCard? last, math.Random rng) => cards.single;
+  FlashCard deal(int from, FlashCard? last, math.Random rng,
+          {bool Function(FlashCard)? answered}) =>
+      cards.single;
 }
