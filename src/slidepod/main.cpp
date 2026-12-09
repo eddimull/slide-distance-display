@@ -259,10 +259,11 @@ static ImuPitch g_imuPitch;   // ~6 KB of buffers: global, not on the task stack
 static void imu_pitch_task(void*) {
   static int16_t xyz[3 * 64];
   // The LSM6's clock is off by up to a few %: count its samples against the
-  // ESP32's crystal and give ImuPitch the real rate. Counting starts after
-  // the first read (what was waiting in the FIFO then isn't timed); after
-  // 2 s the estimate is within ~0.5% (5 ms of FIFO backlog / 2 s), and it
-  // keeps tightening.
+  // ESP32's crystal and give ImuPitch the real rate. The clock starts once
+  // the FIFO has been emptied (a read that came back short of a full batch):
+  // what was waiting in it was sampled before then, and counting it would
+  // read the rate high. After 2 s the estimate is within ~0.5% (5 ms of FIFO
+  // backlog / 2 s), and it keeps tightening.
   int64_t t0 = 0;
   uint32_t counted = 0;
   bool rateLogged = false;
@@ -287,8 +288,8 @@ static void imu_pitch_task(void*) {
         counted = 0;
       }
       lastSample = now;
-      if (t0 == 0) t0 = now;
-      else counted += n;
+      if (t0 != 0) counted += n;
+      else if (n < 64) t0 = now;   // FIFO empty: start the clock
       for (int i = 0; i < n; i++) {
         g_imuPitch.push(xyz[3 * i] * imu::kMgPerLsb, xyz[3 * i + 1] * imu::kMgPerLsb,
                         xyz[3 * i + 2] * imu::kMgPerLsb);
