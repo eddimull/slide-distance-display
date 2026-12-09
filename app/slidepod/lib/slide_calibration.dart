@@ -209,7 +209,8 @@ class SlideCalibration {
   /// not the chart position plus the offset. [midi] null (a position, no
   /// note): the position plus the horn's overall tuning, partials 2–4.
   /// Uncalibrated, or a note the spot doesn't give: the chart position.
-  /// Partials past [maxPartial] (alto clef's C5, D♭5) take its offset.
+  /// Partials past [maxPartial] (alto clef's C5, D♭5) take its offset; a
+  /// pedal, the horn's overall tuning.
   double expectedSemis(Spot spot, {int? midi}) {
     if (!calibrated) return spot.semis;
     double off(int n) => _offset[n.clamp(minPartial, maxPartial) - minPartial];
@@ -219,6 +220,11 @@ class SlideCalibration {
       if (horn.midiAtSpot(n, spot) != midi) continue;
       final s = spot.tubing.slideForPitch(freq, n, f0);
       if (s != null) return s + off(n);
+    }
+    // A pedal isn't a resonance of the horn (the lips make it out of the
+    // harmonics above): it's where the horn's tuned overall.
+    if (horn.midiAtSpot(1, spot) == midi) {
+      return expectedSemis(spot);
     }
     return spot.semis;
   }

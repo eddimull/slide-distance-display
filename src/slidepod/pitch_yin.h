@@ -15,12 +15,13 @@
 // RateHz: the rate samples are pushed at. Keep it around 13 kHz or more: at
 // 8 kHz an F5 period is only ~11 samples, and YIN's integer-lag difference
 // function misses it and lands an octave low.
-// Window: samples analysed per detect(); 48 ms covers 2.4 periods of 50 Hz.
+// Window: samples analysed per detect(); 60 ms is ~2 periods of pedal C
+// (C1, 33 Hz). At 48 ms it read C1 a minor third up now and then.
 template <int RateHz, int Window>
 class PitchYinT {
  public:
   static constexpr float kSampleRate = (float)RateHz;
-  static constexpr float kMinHz = 50.0f;    // just below the Bb1 pedal (58 Hz)
+  static constexpr float kMinHz = 30.0f;    // below pedal C (C1, 33 Hz: T6 with F)
   static constexpr float kMaxHz = 1000.0f;  // well above a high Bb5 (932 Hz)
   static constexpr int kWindow = Window;
   static constexpr int kTauMin = (int)(kSampleRate / kMaxHz);
@@ -38,12 +39,14 @@ class PitchYinT {
   // well enough: the note reads an octave up. Then the full period fits far
   // better. So when the period found fits only moderately (d' above
   // octaveMinD) and twice it fits octaveRatio times better or more, and that
-  // is still a playable note (octaveMinHz and up), the longer one is taken.
+  // is still a playable note (octaveMinHz and up: the pedals, down to C1
+  // with the trigger, ring mostly at their harmonics), the longer one is
+  // taken.
   // A real octave up fits the short period about as well as the long one.
   bool octaveCheck = false;
   float octaveMinD = 0.02f;
   float octaveRatio = 0.25f;
-  float octaveMinHz = 70.0f;
+  float octaveMinHz = 30.0f;
 
   /// Add one sample (piezo: raw ADC, 0–4095, mid-rail ≈ 2048).
   void push(float raw) {
@@ -162,4 +165,4 @@ class PitchYinT {
 };
 
 // The piezo pickup's detector (rev 0.1): 16 kHz ADC, 48 ms window.
-using PitchYin = PitchYinT<16000, 768>;
+using PitchYin = PitchYinT<16000, 960>;

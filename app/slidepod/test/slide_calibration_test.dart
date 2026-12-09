@@ -95,6 +95,16 @@ void main() {
     }
   });
 
+  test('a pedal is centred by the horn\'s overall tuning', () {
+    // Not a resonance of the horn, so no partial's offset: B♭1 in 1st,
+    // F1 in 6th, where the horn's tuned overall.
+    final cal = glissCalibrated();
+    final overall = cal.expectedSemis(const Spot(1));
+    expect(cal.expectedSemis(const Spot(1), midi: 34), overall);
+    expect(cal.expectedSemis(const Spot(6), midi: 29),
+        cal.expectedSemis(const Spot(6)));
+  });
+
   test('learns the gliss partials\' tuning', () {
     final cal = glissCalibrated();
     for (final n in [2, 3, 4]) {

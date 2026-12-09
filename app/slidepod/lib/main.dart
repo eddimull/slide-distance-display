@@ -1197,7 +1197,7 @@ class _HomePageState extends State<HomePage> {
       final (note, c) = TromboneChart.closestAtSpot(
           spot ?? Spot(slideNum ?? 1), freq,
           horn: _cal.horn);
-      if (c.abs() < 100 && note.partial >= 2) {
+      if (c.abs() < 100) {
         activeNote = note;
         activeCents = c;
       }
