@@ -49,6 +49,17 @@ static bool tof_far = false;
 static constexpr uint16_t TOF_FAR_ABOVE_MM = 500;
 static constexpr uint16_t TOF_NEAR_BELOW_MM = 450;
 
+// Readings alternate. Held still between 4th and 5th (~415 mm) on a rev 0.2
+// pod, they went 440, 385, 440, 385, ... every other reading, at both a 10
+// and a 20 ms budget (2026-12-08): ~55 mm apart, sd 29 mm. The sensor sees
+// two surfaces there (its 18 degree view can't be narrowed) and its
+// alternating ranging phases weigh them differently. At 1st and 4th it
+// didn't (sd 2-6 mm). Each reading reported is the mean of it and the one
+// before, which cancels the alternation (sd 29 -> 8 mm on that hold) for
+// ~half a reading of lag (5 ms near).
+static uint16_t tof_prev_mm = 0;
+static bool tof_prev_ok = false;
+
 static bool tof_init() {
   tof.setTimeout(500);
   return tof.init();
@@ -58,6 +69,7 @@ static void tof_set_far(bool far) {
   tof.setRangeTiming(far ? TOF_L4CD_FAR_MS : TOF_L4CD_NEAR_MS, 0);
   tof.startContinuous();
   tof_far = far;
+  tof_prev_ok = false;   // don't average across the budget change
   Serial.printf("# tof %s: %u ms budget\n", far ? "far" : "near",
                 (unsigned)(far ? TOF_L4CD_FAR_MS : TOF_L4CD_NEAR_MS));
 }
@@ -70,9 +82,12 @@ static void tof_stop() {
   tof.stopContinuous();
 }
 static uint16_t tof_read() {
-  const uint16_t mm = tof.read();
+  const uint16_t raw = tof.read();
   tof_status = tof.timeoutOccurred() ? 255 : tof.ranging_data.range_status;
   tof_valid = tof_status <= 2;
+  const uint16_t mm = tof_valid && tof_prev_ok ? (raw + tof_prev_mm + 1) / 2 : raw;
+  tof_prev_mm = raw;
+  tof_prev_ok = tof_valid;
   // Switch on readings; this one is still reported as is.
   if (tof_valid) {
     if (!tof_far && mm > TOF_FAR_ABOVE_MM) tof_set_far(true);
