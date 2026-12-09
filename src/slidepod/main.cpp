@@ -237,6 +237,22 @@ static void piezo_init() {}  // disabled or Wokwi: pitch stays 0
 static bool g_imuOk = false;
 static TaskHandle_t g_imuTask = nullptr;
 
+// Stopping the IMU task (before deep sleep). It's asked, not deleted from
+// outside: deleted in the middle of a Wire1 transfer, it would die holding
+// the bus mutex (FreeRTOS doesn't release it), and imu::power_down() would
+// then wait for it forever and the pod never sleep. So the task checks
+// between transfers, powers the accelerometer down itself, tells the one
+// waiting, and deletes itself.
+static volatile bool g_imuStop = false;
+static TaskHandle_t g_imuStopWaiter = nullptr;
+
+static void imu_task_stop_if_asked() {
+  if (!g_imuStop) return;
+  imu::power_down();
+  if (g_imuStopWaiter) xTaskNotifyGive(g_imuStopWaiter);
+  vTaskDelete(nullptr);
+}
+
 #ifndef SLIDEPOD_IMU_CAPTURE
 static ImuPitch g_imuPitch;   // ~6 KB of buffers: global, not on the task stack
 
@@ -253,12 +269,25 @@ static void imu_pitch_task(void*) {
   float sinceHop = 0;
   uint32_t busErrors = 0;
   int64_t lastSample = 0;
+  uint32_t overrunsSeen = imu::overruns;
   for (;;) {
     vTaskDelay(pdMS_TO_TICKS(5));
+    imu_task_stop_if_asked();
     int n;
     while ((n = imu::read_samples(xyz, 64)) > 0) {
-      lastSample = esp_timer_get_time();
-      if (t0 == 0) t0 = lastSample;
+      const int64_t now = esp_timer_get_time();
+      // Samples lost (the FIFO overran, or a gap: a bus fault or a stall)
+      // aren't counted but their time is, and the rate would come out low
+      // (a 500 ms outage after 10 s: 3235 Hz, ~-50 cents, within the 5%
+      // guard). So the measurement starts again, and the rate in use stays
+      // the last one measured clean.
+      if (imu::overruns != overrunsSeen || (lastSample && now - lastSample > 50000)) {
+        overrunsSeen = imu::overruns;
+        t0 = 0;
+        counted = 0;
+      }
+      lastSample = now;
+      if (t0 == 0) t0 = now;
       else counted += n;
       for (int i = 0; i < n; i++) {
         g_imuPitch.push(xyz[3 * i] * imu::kMgPerLsb, xyz[3 * i + 1] * imu::kMgPerLsb,
@@ -276,6 +305,8 @@ static void imu_pitch_task(void*) {
     // could finish on it. Only the log is throttled.
     if (n < 0) {
       g_pitchHz = 0;
+      t0 = 0;   // the measurement starts again (see above)
+      counted = 0;
       if ((busErrors++ % 1000) == 0)
         Serial.printf("# imu: I2C read failed (%lu)\n", (unsigned long)busErrors);
     } else if (esp_timer_get_time() - lastSample > 100000) {
@@ -307,6 +338,7 @@ static void imu_capture_task(void*) {
   uint32_t index = 0;
   for (;;) {
     vTaskDelay(pdMS_TO_TICKS(10));
+    imu_task_stop_if_asked();
     int n;
     while ((n = imu::read_samples(xyz, 64)) > 0) {
       int len = snprintf(out, sizeof out, "b%lu,%d,%lu\n", (unsigned long)index, n,
@@ -340,12 +372,21 @@ static void imu_init() {
 #endif
 }
 
-// Before deep sleep: stop the task, then power the accelerometer down
-// (running, it draws ~0.5 mA from the battery while the pod is "off").
+// Before deep sleep: stop the task and power the accelerometer down
+// (running, it draws ~0.5 mA from the battery while the pod is "off"). The
+// task does both (imu_task_stop_if_asked); it checks every 5-10 ms. If it
+// doesn't answer in 500 ms (stuck in a transfer), sleep anyway rather than
+// touch the bus: the pod still sleeps, only the accelerometer stays on.
 static void imu_off() {
-  if (g_imuTask) vTaskDelete(g_imuTask);
+  if (!g_imuTask) {
+    if (g_imuOk) imu::power_down();
+    return;
+  }
+  g_imuStopWaiter = xTaskGetCurrentTaskHandle();
+  g_imuStop = true;
+  if (!ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(500)))
+    Serial.println("# imu: task didn't stop; sleeping with the accelerometer on");
   g_imuTask = nullptr;
-  if (g_imuOk) imu::power_down();
 }
 #else
 static void imu_init() {}
@@ -394,7 +435,7 @@ static volatile uint8_t g_ledLevel = LED_LEVEL_MAX;
 #define SLIDEPOD_KEYS_UUID "d5e4000b-7537-4463-a441-27f2d3140fab"
 
 // Firmware version, reported in the info characteristic.
-#define SLIDEPOD_FW "0.6.2"
+#define SLIDEPOD_FW "0.6.3"
 
 // Longest name, in UTF-8 bytes: fits the scan response (31 bytes) with room
 // to spare, and the app's lists.
