@@ -108,6 +108,15 @@ class SlideCalibration {
   List<(double, double)> _anchors = const [];
   List<double> _tangents = const [];
 
+  /// Slopes (semitones per mm) for the straight line past each end.
+  double _headSlope = 0, _tailSlope = 0;
+
+  /// The line past an end follows the curve over this many semitones, not
+  /// just its last segment: two neighbouring anchors a few mm apart (the far
+  /// end of a gliss, where the ToF is noisiest) make that segment nearly
+  /// vertical, and 7th read 9-13 semitones (2026-12-09).
+  static const endSpan = 1.5;
+
   /// True once the slide is mapped (two anchors, two semitones apart).
   bool get calibrated => _anchors.length >= 2;
 
@@ -416,6 +425,23 @@ class SlideCalibration {
     if (!rising) mono.sort((x, y) => x.$1.compareTo(y.$1));
     _anchors = mono;
     _tangents = _fritschCarlson(mono);
+    _headSlope = _secant(mono, fromEnd: false);
+    _tailSlope = _secant(mono, fromEnd: true);
+  }
+
+  /// Slope from the end anchor to the first one [endSpan] semitones or more
+  /// in from it (or the far end, on a short curve).
+  static double _secant(List<(double, double)> p, {required bool fromEnd}) {
+    final pts = fromEnd ? p.reversed.toList() : p;
+    final a = pts.first;
+    var b = pts.last;
+    for (final q in pts.skip(1)) {
+      if ((q.$2 - a.$2).abs() >= endSpan) {
+        b = q;
+        break;
+      }
+    }
+    return (b.$2 - a.$2) / (b.$1 - a.$1);
   }
 
   /// Monotone cubic tangents (Fritsch–Carlson) for points sorted by x.
@@ -450,8 +476,8 @@ class SlideCalibration {
   /// Curve through the anchors; straight-line extension past the ends.
   double _interp(double mm) {
     final p = _anchors, m = _tangents;
-    if (mm <= p.first.$1) return p.first.$2 + (mm - p.first.$1) * m.first;
-    if (mm >= p.last.$1) return p.last.$2 + (mm - p.last.$1) * m.last;
+    if (mm <= p.first.$1) return p.first.$2 + (mm - p.first.$1) * _headSlope;
+    if (mm >= p.last.$1) return p.last.$2 + (mm - p.last.$1) * _tailSlope;
     var i = 0;
     while (mm > p[i + 1].$1) {
       i++;
@@ -548,6 +574,7 @@ class SlideCalibration {
     _offset.fillRange(0, _nPartials, 0);
     _anchors = const [];
     _tangents = const [];
+    _headSlope = _tailSlope = 0;
   }
 }
 
