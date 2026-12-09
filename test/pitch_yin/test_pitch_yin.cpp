@@ -116,6 +116,40 @@ int main() {
     }
   }
 
+  // At the accelerometer's rate (13.32 kHz after 4x upsampling) a high
+  // note's period is ~20 lags and falls between them; the octave check
+  // must not take that for a poor fit and halve it (C5, E♭5 and 683 Hz did
+  // before it compared the dips' interpolated bottoms). Every pitch from
+  // E2 to B♭5 in ~9¢ steps, with the check on.
+  {
+    using ImuYin = PitchYinT<13320, 640>;
+    int wrongPitches = 0, pitches = 0;
+    for (float f = 82.41f; f <= 932.33f; f *= 1.005f) {
+      pitches++;
+      ImuYin y;
+      y.minRms = 15;
+      y.octaveCheck = true;
+      y.octaveMinD = 0.01f;
+      int wrong = 0;
+      for (int m = 0, frame = 0; frame < 15; frame++) {
+        for (int i = 0; i < 13320 / 50; i++, m++) {
+          const float w = 2 * (float)M_PI * f * m / 13320.0f;
+          y.push(300 * (sinf(w) + 0.5f * sinf(2 * w + 1) + 0.3f * sinf(3 * w + 2)));
+        }
+        const float got = y.detect();
+        if (frame < 4) continue;
+        if (!(got > 0 && fabsf(centsOff(got, f)) < 20)) wrong++;
+      }
+      if (wrong) {
+        wrongPitches++;
+        printf("  imu rate, octave check: %.1f Hz wrong in %d frames\n", f, wrong);
+      }
+    }
+    printf("imu rate, octave check, E2-Bb5: %d of %d pitches wrong  %s\n", wrongPitches,
+           pitches, wrongPitches ? "FAIL" : "ok");
+    if (wrongPitches) failures++;
+  }
+
   printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);
   return failures ? 1 : 0;
 }

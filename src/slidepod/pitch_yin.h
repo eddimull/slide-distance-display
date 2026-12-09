@@ -96,12 +96,17 @@ class PitchYinT {
     }
     if (tau < 0) return 0;
 
-    if (octaveCheck && d_[tau] > octaveMinD) {
+    // The dips' bottoms are compared where they really are, between lags:
+    // a high note's period is only ~20 lags (683 Hz: 19.5), and its d' at
+    // the nearest whole lag reads several times its true depth, against a
+    // double period that happens to land on a whole lag (C5, E♭5 halved).
+    const float d1 = dipFloor(tau);
+    if (octaveCheck && d1 > octaveMinD) {
       const int lo = (int)(tau * 1.9f), hi = (int)(tau * 2.1f) + 1;
       int t2 = -1;
       for (int t = lo; t <= hi && t < kTauMax; t++)
         if (t2 < 0 || d_[t] < d_[t2]) t2 = t;
-      if (t2 > 0 && d_[t2] < octaveRatio * d_[tau] && kSampleRate / t2 >= octaveMinHz)
+      if (t2 > 0 && dipFloor(t2) < octaveRatio * d1 && kSampleRate / t2 >= octaveMinHz)
         tau = t2;
     }
 
@@ -116,6 +121,17 @@ class PitchYinT {
   }
 
   float rms() const { return rms_; }
+
+  /// The bottom of the dip at lag [t], interpolated between lags (the
+  /// parabola through t-1, t, t+1): d' at a whole lag overstates the depth
+  /// when the period falls between lags.
+  float dipFloor(int t) const {
+    if (t <= kTauMin || t >= kTauMax) return d_[t];
+    const float s0 = d_[t - 1], s1 = d_[t], s2 = d_[t + 1];
+    const float denom = s0 - 2 * s1 + s2;
+    if (denom <= 1e-9f) return s1;   // not a dip's bottom
+    return fmaxf(0.0f, s1 - (s0 - s2) * (s0 - s2) / (8 * denom));
+  }
 
   /// How well the last window fits a period of [hz] (YIN's d', the best
   /// within ±5% of it; lower is better, under [threshold] counts as a

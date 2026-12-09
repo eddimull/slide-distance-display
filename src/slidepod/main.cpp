@@ -337,7 +337,11 @@ static void imu_pitch_task(void*) {
     } else if (esp_timer_get_time() - lastSample > 100000) {
       g_pitchHz = 0;
     }
-    const int64_t us = esp_timer_get_time() - t0;
+    // Measured up to the last block that came, not to now: during an outage
+    // (polls that find the FIFO empty) the count stands still while now
+    // moves on, and the rate would sag (500 ms after 10 s: 3171 Hz, ~-84
+    // cents) until samples came back and the gap reset it.
+    const int64_t us = lastSample - t0;
     if (t0 && us > 2000000) {
       const float rate = counted * 1e6f / us;
       // Ignore a figure that can't be right (a stall, a bus fault).
