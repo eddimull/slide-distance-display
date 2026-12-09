@@ -181,4 +181,70 @@ void main() {
     expect(scores.best(playTheNote.id), isNotNull);
     await frames.close();
   });
+
+  group('windows centred on the calibrated horn', () {
+    // A horn that plays sharp with the slide closed: in tune, the 3rd
+    // partial sits 0.3 further out than the chart, the 6th 0.6.
+    double offset(int n) => n == 6 ? 0.6 : 0.3;
+
+    FlashCardRound roundFor(String label, {bool calibrated = true}) {
+      final r = FlashCardRound(
+          rules: rules,
+          deck: OnlyDeck(label),
+          partialOffset: calibrated ? offset : null)
+        ..start(0);
+      r.update(rules.countdownMs + 20, 0, freq: null);
+      expect(r.phase, FlashPhase.card);
+      return r;
+    }
+
+    void hold(FlashCardRound r, double semis, {int from = 4000}) {
+      for (var t = from; t <= from + 400; t += 20) {
+        r.update(t, semis, freq: hz(r.card!, 0));
+      }
+    }
+
+    test('E♭4 (3rd, 6th partial) played in tune at 2.65 counts', () {
+      final r = roundFor('E♭4');
+      hold(r, 2.65);
+      expect(r.phase, FlashPhase.feedback);
+      expect(r.results.single.position, 3);
+    });
+
+    test('uncalibrated, the chart window still turns 2.65 away', () {
+      final r = roundFor('E♭4', calibrated: false);
+      hold(r, 2.65);
+      expect(r.phase, FlashPhase.card);
+    });
+
+    test('the window moves, it doesn\'t widen: at the chart\'s 2.0 minus 0.6 it\'s out', () {
+      // E♭4's window here is 2.6 ± 0.6: 1.9 is outside it (inside the
+      // chart's 1.4–2.6).
+      final r = roundFor('E♭4');
+      hold(r, 1.9);
+      expect(r.phase, FlashPhase.card);
+    });
+
+    test('position cards (no note) use the horn\'s overall tuning', () {
+      final r = FlashCardRound(
+          rules: const FlashCardRules(tolerance: 0.6),
+          deck: PositionDeck(maxPosition: 4),
+          rng: math.Random(1),
+          partialOffset: offset)
+        ..start(0);
+      r.update(3020, 0);
+      final p = r.card!.positions.single;
+      // The window is 0.3 out (partials 2–4 all +0.3) ± 0.6: 0.4 in from
+      // the chart's position is outside it (though inside the chart's);
+      // 0.3 out is in.
+      for (var t = 3040; t <= 3500; t += 20) {
+        r.update(t, p - 1 - 0.4);
+      }
+      expect(r.phase, FlashPhase.card);
+      for (var t = 3520; t <= 4000; t += 20) {
+        r.update(t, p - 1 + 0.3);
+      }
+      expect(r.phase, FlashPhase.feedback);
+    });
+  });
 }

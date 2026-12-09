@@ -95,6 +95,8 @@ PositionDeck _allSeven() => PositionDeck();
 
 /// Position Flash Level 1: positions 1–4. Rules version 3: its deck went
 /// from seven positions to four (version 2 was all seven at ±0.6).
+/// Version 4, as every game's next version: windows centred where the
+/// calibrated horn plays each position ([FlashCardRound.partialOffset]).
 const positionFlash = FlashGameSpec(
   id: 'position_flash',
   title: 'Position Flash',
@@ -106,7 +108,7 @@ const positionFlash = FlashGameSpec(
   notes: false,
   deck: _firstFour,
   rules: _silent,
-  rulesVersion: 3,
+  rulesVersion: 4,
 );
 
 /// Position Flash Level 2: all seven.
@@ -121,6 +123,7 @@ const positionFlashAll = FlashGameSpec(
   notes: false,
   deck: _allSeven,
   rules: _silent,
+  rulesVersion: 2,
 );
 
 const positionFlashLevels = [positionFlash, positionFlashAll];
@@ -160,23 +163,24 @@ typedef _Step = ({
   FlashDeck Function() deck,
 
   /// Rules version (the server's config/games.php): the clef levels went to
-  /// 2 when their ranges moved to each clef's staff.
+  /// 2 when their ranges moved to each clef's staff; every level went up
+  /// one when windows were centred on the calibrated horn.
   int version,
 });
 
 const List<_Step> _steps = [
   (id: '', name: 'One octave', summary: 'B♭2–B♭3 · bass clef · named',
-      range: 'B♭2 to B♭3', names: true, deck: _octave, version: 3),
+      range: 'B♭2 to B♭3', names: true, deck: _octave, version: 4),
   (id: '_unnamed', name: 'No names', summary: 'The name shows once you\'re there',
-      range: 'B♭2 to B♭3, unnamed', names: false, deck: _octave, version: 1),
+      range: 'B♭2 to B♭3, unnamed', names: false, deck: _octave, version: 2),
   (id: '_wide', name: 'Full range', summary: 'E2–B♭4 · bass clef',
-      range: 'E2 to B♭4', names: false, deck: _wide, version: 1),
+      range: 'E2 to B♭4', names: false, deck: _wide, version: 2),
   (id: '_tenor', name: 'Tenor clef', summary: 'D3–B♭4 on the tenor clef',
-      range: 'D3 to B♭4 on the tenor clef', names: false, deck: _tenor, version: 2),
+      range: 'D3 to B♭4 on the tenor clef', names: false, deck: _tenor, version: 3),
   (id: '_alto', name: 'Alto clef', summary: 'F3–D♭5 on the alto clef',
-      range: 'F3 to D♭5 on the alto clef', names: false, deck: _alto, version: 2),
+      range: 'F3 to D♭5 on the alto clef', names: false, deck: _alto, version: 3),
   (id: '_mixed', name: 'All clefs', summary: 'Bass, tenor and alto, mixed',
-      range: 'E2 to D♭5, each on its own clef\'s staff', names: false, deck: _allClefs, version: 2),
+      range: 'E2 to D♭5, each on its own clef\'s staff', names: false, deck: _allClefs, version: 3),
 ];
 
 /// Note Flash Levels 1–6: find the note on the slide. Level 1 keeps the
@@ -246,6 +250,7 @@ const altoPositionFlashLevels = [
     notes: false,
     deck: _altoFirstFour,
     rules: _silent,
+    rulesVersion: 2,
   ),
   FlashGameSpec(
     id: 'alto_position_flash_all',
@@ -258,6 +263,7 @@ const altoPositionFlashLevels = [
     notes: false,
     deck: _altoAllSeven,
     rules: _silent,
+    rulesVersion: 2,
   ),
 ];
 
@@ -282,15 +288,15 @@ NoteDeck _altoMixed() => NoteDeck(
 
 const List<_Step> _altoSteps = [
   (id: '', name: 'One octave', summary: 'E♭3–E♭4 · alto clef · named',
-      range: 'E♭3 to E♭4', names: true, deck: _altoOctave, version: 1),
+      range: 'E♭3 to E♭4', names: true, deck: _altoOctave, version: 2),
   (id: '_unnamed', name: 'No names', summary: 'The name shows once you\'re there',
-      range: 'E♭3 to E♭4, unnamed', names: false, deck: _altoOctave, version: 1),
+      range: 'E♭3 to E♭4, unnamed', names: false, deck: _altoOctave, version: 2),
   (id: '_wide', name: 'Full range', summary: 'A2–E♭5 · alto clef',
-      range: 'A2 to E♭5', names: false, deck: _altoWide, version: 1),
+      range: 'A2 to E♭5', names: false, deck: _altoWide, version: 2),
   (id: '_tenor', name: 'Tenor clef', summary: 'D3–B♭4 on the tenor clef',
-      range: 'D3 to B♭4 on the tenor clef', names: false, deck: _altoTenor, version: 1),
+      range: 'D3 to B♭4 on the tenor clef', names: false, deck: _altoTenor, version: 2),
   (id: '_mixed', name: 'Both clefs', summary: 'Alto and tenor, mixed',
-      range: 'A2 to E♭5, alto and tenor clefs', names: false, deck: _altoMixed, version: 1),
+      range: 'A2 to E♭5, alto and tenor clefs', names: false, deck: _altoMixed, version: 2),
 ];
 
 final altoNoteFlashLevels = [
@@ -387,6 +393,7 @@ final triggerZoneLevels = [
       showNames: true,
       deck: deck,
       rules: _played,
+      rulesVersion: 2,
       valves: valves,
     ),
 ];
@@ -537,6 +544,11 @@ class _FlashCardScreenState extends State<FlashCardScreen>
           deck: widget.spec.deck(),
           rng: widget.rng,
           horn: widget.cal.horn,
+          // Windows centred where this horn plays each note in tune. The
+          // calibration knows partials 2–8; higher ones (alto clef's C5,
+          // D♭5) take the 8th's.
+          partialOffset: (n) =>
+              widget.cal.partialOffsetCents(n.clamp(2, 8)) / 100,
           log: debugPrint);
 
   /// Note levels: every card's staff is drawn to the level's whole range
@@ -555,6 +567,7 @@ class _FlashCardScreenState extends State<FlashCardScreen>
   final _clock = Stopwatch()..start();
   StreamSubscription<CalFrame>? _sub;
   double? _semis, _mm;
+  int? _shownAt; // the position outlined, held at a boundary (holdPosition)
   bool _seen = false; // any reading yet
   int? _rank; // place on the table after a round
   int? _bestBefore;
@@ -586,6 +599,7 @@ class _FlashCardScreenState extends State<FlashCardScreen>
     _sub = widget.frames.listen((f) {
       _mm = f.mm;
       _semis = f.mm == null ? null : widget.cal.semitonesFromMm(f.mm!);
+      if (_semis != null) _shownAt = holdPosition(_shownAt, _semis!);
       _freq = f.freq;
       _seen = _seen || f.mm != null;
       _tick();
@@ -999,7 +1013,7 @@ class _FlashCardScreenState extends State<FlashCardScreen>
     final feedback = _round.phase == FlashPhase.feedback;
     final ring = widget.spec.notes ? 270.0 : 240.0;
     final last = feedback ? _round.results.last : null;
-    final at = _semis == null ? null : (1 + _semis!.round()).clamp(1, 7);
+    final at = _semis == null ? null : _shownAt;
     // Position Flash: the card is one position, shown in its colour.
     final int? target =
         widget.spec.notes || card.positions.length != 1 ? null : card.positions.first;
@@ -1196,14 +1210,16 @@ class _FlashCardScreenState extends State<FlashCardScreen>
             child: Text('Any position that plays it counts.',
                 style: TextStyle(fontSize: 13, color: TakeStyle.muted)),
           ),
-        // Where the slide is: the seven positions, the nearest lit.
+        // Where the slide is: the seven positions, the one it's at
+        // outlined (held at a boundary; a change fades across).
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
           child: Row(
             children: [
               for (var p = 1; p <= 7; p++)
                 Expanded(
-                  child: Container(
+                  child: AnimatedContainer(
+                    duration: Seventh.positionFade,
                     height: 40,
                     margin: const EdgeInsets.symmetric(horizontal: 3),
                     alignment: Alignment.center,
@@ -1224,7 +1240,8 @@ class _FlashCardScreenState extends State<FlashCardScreen>
                                 bottom: BorderSide(
                                     color: Seventh.position(p).withValues(alpha: 0.4),
                                     width: 3))),
-                    child: Text('$p',
+                    child: AnimatedDefaultTextStyle(
+                        duration: Seventh.positionFade,
                         style: TakeStyle.mono.copyWith(
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
@@ -1232,7 +1249,8 @@ class _FlashCardScreenState extends State<FlashCardScreen>
                                 ? Seventh.ground
                                 : at == p
                                     ? TakeStyle.text
-                                    : TakeStyle.muted)),
+                                    : TakeStyle.muted),
+                        child: Text('$p')),
                   ),
                 ),
             ],

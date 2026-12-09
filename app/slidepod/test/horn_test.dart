@@ -176,6 +176,7 @@ void main() {
         onCalibrate: () {},
         positionHistory: const [],
         pitchHistory: const [],
+        timeHistory: const [],
       ))));
       return tester.getTopLeft(find.text('PLAYING')).dy;
     }

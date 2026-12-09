@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import 'horn.dart';
 import 'note_diagnosis.dart' show ordinal;
@@ -95,9 +96,11 @@ class LiveView extends StatelessWidget {
   final String? instrument;
 
   /// Positions (0–1) and pitch positions (0–1, null where silent), oldest
-  /// first, at ~50 Hz.
+  /// first, with each sample's time. The pod's rate isn't fixed (~31-103
+  /// readings/s), so the trace is drawn against [timeHistory].
   final List<double> positionHistory;
   final List<double?> pitchHistory;
+  final List<DateTime> timeHistory;
 
   const LiveView({
     super.key,
@@ -118,6 +121,7 @@ class LiveView extends StatelessWidget {
     this.instrument,
     required this.positionHistory,
     required this.pitchHistory,
+    required this.timeHistory,
   });
 
   @override
@@ -147,6 +151,7 @@ class LiveView extends StatelessWidget {
                   _TraceCard(
                       positions: positionHistory,
                       pitches: pitchHistory,
+                      times: timeHistory,
                       speed: r.speed),
                   const SizedBox(height: 10),
                   _CalibrationLine(
@@ -233,13 +238,20 @@ class _PositionBlock extends StatelessWidget {
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
-                child: Text(v?.label ?? '${r.slide}',
-                    style: Seventh.mono.copyWith(
-                        fontSize: 120,
-                        height: 0.9,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: -4,
-                        color: Seventh.position(r.slide))),
+                // A new position fades in over the old one.
+                child: AnimatedSwitcher(
+                  duration: Seventh.positionFade,
+                  layoutBuilder: (cur, prev) => Stack(
+                      alignment: Alignment.centerLeft, children: [...prev, ?cur]),
+                  child: Text(v?.label ?? '${r.slide}',
+                      key: ValueKey(v?.label ?? r.slide),
+                      style: Seventh.mono.copyWith(
+                          fontSize: 120,
+                          height: 0.9,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: -4,
+                          color: Seventh.position(r.slide))),
+                ),
               ),
             ),
             const SizedBox(width: 18),
@@ -267,7 +279,7 @@ class _PositionBlock extends StatelessWidget {
   }
 }
 
-/// The seven positions, the current one lit.
+/// The seven positions, the current one lit; a change fades across.
 class _Rail extends StatelessWidget {
   final int slide;
   const _Rail(this.slide);
@@ -285,7 +297,8 @@ class _Rail extends StatelessWidget {
                       height: 14,
                       child: Center(
                         child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 120),
+                          duration: Seventh.positionFade,
+                          curve: Curves.easeInOut,
                           height: p == slide ? 14 : 8,
                           decoration: BoxDecoration(
                             color: Seventh.position(p)
@@ -296,11 +309,13 @@ class _Rail extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 6),
-                    Text('$p',
+                    AnimatedDefaultTextStyle(
+                        duration: Seventh.positionFade,
                         style: Seventh.mono.copyWith(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
-                            color: p == slide ? Seventh.text : Seventh.muted)),
+                            color: p == slide ? Seventh.text : Seventh.muted),
+                        child: Text('$p')),
                   ],
                 ),
               ),
@@ -549,19 +564,47 @@ class _PartialChip extends StatelessWidget {
 
 /// The last 4 seconds: the slide (solid) and where the pitch puts it
 /// (dashed).
-class _TraceCard extends StatelessWidget {
+/// Scrolls with the display's frames, not the pod's packets: the pod sends
+/// ~103 readings/s near and ~31/s far out (VL53L4CD), and a trace that only
+/// moved on a packet stepped along visibly slower out at 6th-7th.
+class _TraceCard extends StatefulWidget {
   final List<double> positions;
   final List<double?> pitches;
+  final List<DateTime> times;
   final double speed;
   const _TraceCard(
-      {required this.positions, required this.pitches, required this.speed});
+      {required this.positions,
+      required this.pitches,
+      required this.times,
+      required this.speed});
 
-  /// ~4 s at 50 Hz.
-  static const _span = 200;
+  static const _span = Duration(seconds: 4);
+
+  @override
+  State<_TraceCard> createState() => _TraceCardState();
+}
+
+class _TraceCardState extends State<_TraceCard>
+    with SingleTickerProviderStateMixin {
+  final _frame = ValueNotifier<int>(0);
+  late final Ticker _ticker;
+
+  @override
+  void initState() {
+    super.initState();
+    _ticker = createTicker((_) => _frame.value++)..start();
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    _frame.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final from = math.max(0, positions.length - _span);
+    final speed = widget.speed;
     return _Card(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
       child: Column(
@@ -579,9 +622,8 @@ class _TraceCard extends StatelessWidget {
             height: 70,
             child: CustomPaint(
               painter: _TracePainter(
-                positions.sublist(from),
-                pitches.sublist(math.min(from, pitches.length)),
-              ),
+                  widget.positions, widget.pitches, widget.times,
+                  repaint: _frame),
             ),
           ),
         ],
@@ -593,7 +635,12 @@ class _TraceCard extends StatelessWidget {
 class _TracePainter extends CustomPainter {
   final List<double> positions;
   final List<double?> pitches;
-  _TracePainter(this.positions, this.pitches);
+  final List<DateTime> times;
+  _TracePainter(this.positions, this.pitches, this.times,
+      {super.repaint});
+
+  /// Pitch dashes: on for this long, off for as long.
+  static const _dashMs = 40;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -605,13 +652,27 @@ class _TracePainter extends CustomPainter {
       final y = size.height * (p / 6);
       canvas.drawLine(Offset(0, y), Offset(size.width, y), guide);
     }
-    if (positions.length < 2) return;
-    final n = _TraceCard._span;
-    double x(int i) => size.width * (i + n - positions.length) / (n - 1);
+    final n = math.min(positions.length, times.length);
+    if (n < 2) return;
+    // The right edge is now; x is time before it. (Between packets the
+    // newest sample drifts left from the edge, by up to a packet's gap.)
+    final end = DateTime.now();
+    final spanUs = _TraceCard._span.inMicroseconds;
+    double ageUs(int i) => end.difference(times[i]).inMicroseconds.toDouble();
+    double x(int i) => size.width * (1 - ageUs(i) / spanUs);
     double y(double v) => size.height * v.clamp(0.0, 1.0);
+    if (ageUs(n - 1) > spanUs) return;
+    var from = n - 1;
+    while (from > 0 && ageUs(from - 1) <= spanUs) {
+      from--;
+    }
+    // One sample older than the window, so the line runs off the left edge.
+    if (from > 0) from--;
 
-    final slide = Path()..moveTo(x(0), y(positions[0]));
-    for (var i = 1; i < positions.length; i++) {
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+    final slide = Path()..moveTo(x(from), y(positions[from]));
+    for (var i = from + 1; i < n; i++) {
       slide.lineTo(x(i), y(positions[i]));
     }
     canvas.drawPath(
@@ -622,16 +683,20 @@ class _TracePainter extends CustomPainter {
           ..strokeWidth = 2
           ..strokeJoin = StrokeJoin.round);
 
-    // Pitch as short dashes where there is one.
+    // Pitch as short dashes where there is one, the dashes fixed in time so
+    // they scroll with the trace whatever the sample rate.
     final dash = Paint()
       ..color = Seventh.close
       ..strokeWidth = 1.5
       ..strokeCap = StrokeCap.round;
-    for (var i = 1; i < pitches.length; i += 3) {
+    final m = math.min(n, pitches.length);
+    for (var i = from + 1; i < m; i++) {
       final a = pitches[i - 1], b = pitches[i];
       if (a == null || b == null) continue;
+      if ((times[i].millisecondsSinceEpoch ~/ _dashMs).isOdd) continue;
       canvas.drawLine(Offset(x(i - 1), y(a)), Offset(x(i), y(b)), dash);
     }
+    canvas.restore();
   }
 
   @override

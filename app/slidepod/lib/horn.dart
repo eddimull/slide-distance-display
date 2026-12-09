@@ -84,6 +84,21 @@ enum Tubing {
   }
 }
 
+/// How far (semitones) the slide can stray from a shown position before
+/// the display moves on to another. Rounding flips at the halfway point and
+/// flickers there with sensor noise; with this, a position shown stays
+/// until the slide is clearly at another. (Live also uses it to judge which
+/// position a note is played in: [LivePosition].)
+const double positionHold = 0.6;
+
+/// The open position (1–7) to show for the slide at [semis] (0 = 1st):
+/// [held], the one shown before, while the slide is within [tolerance] of
+/// it; otherwise the nearest.
+int holdPosition(int? held, double semis, {double tolerance = positionHold}) =>
+    held != null && (semis - (held - 1)).abs() <= tolerance
+        ? held
+        : (1 + semis.round()).clamp(1, 7);
+
 /// A place to play a note: a position on a tubing, as one number (the
 /// form the round logs use): open 1–7, F 11–16, G♭ 21–26, both 31–35.
 extension type const Spot(int code) {

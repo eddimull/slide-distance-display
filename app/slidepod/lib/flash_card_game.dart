@@ -349,11 +349,22 @@ class FlashCardRound {
   /// The player's horn, for [hint] (which of its positions give the note).
   final Horn horn;
 
+  /// How much further out (semitones) the calibrated horn plays partial n
+  /// in tune than the chart has it ([SlideCalibration.partialOffsetCents]).
+  /// Each card's window is centred there: a horn that plays sharp with the
+  /// slide closed (tuning slide in, or a different length) plays every note
+  /// further out, the upper partials most (one horn, 2026-12-09: +0.3 on
+  /// partials 2–4, +0.6 on the 6th, so an in-tune E♭4 in 3rd read 2.65,
+  /// outside the chart window). Null: the chart (uncalibrated). Rules
+  /// version 4 of Position Flash and so on (see the specs).
+  final double Function(int partial)? partialOffset;
+
   FlashCardRound(
       {this.rules = const FlashCardRules(),
       FlashDeck? deck,
       math.Random? rng,
       this.horn = Horn.tenor,
+      this.partialOffset,
       this.log})
       : deck = deck ?? PositionDeck(),
         _rng = rng ?? math.Random();
@@ -371,11 +382,29 @@ class FlashCardRound {
 
   static String _f(double? x) => x == null ? '—' : x.toStringAsFixed(2);
 
+  /// How far from the chart this horn plays [p] for the card showing: its
+  /// note's partial's offset, or for a position card (no note), the
+  /// horn's overall tuning (partials 2–4).
+  double _shift(int p) {
+    final off = partialOffset;
+    if (off == null) return 0;
+    final midi = card!.midi;
+    if (midi == null) return (off(2) + off(3) + off(4)) / 3;
+    for (var n = 1; n <= 16; n++) {
+      if (horn.midiAtSpot(n, Spot(p)) == midi) return off(n);
+    }
+    return 0;
+  }
+
+  /// Whether the slide at [semis] is in [p]'s window for this card.
+  bool _inWindow(int p, double semis) =>
+      Spot(p).contains(semis - _shift(p), rules.tolerance);
+
   /// Where the slide has to be for each of the card's positions.
   String _windows() => [
         for (final p in card!.positions)
-          '${Spot(p).label}: ${_f(Spot(p).semis - rules.tolerance)}–'
-              '${_f(Spot(p).semis + rules.tolerance + Spot(p).slack)}'
+          '${Spot(p).label}: ${_f(Spot(p).semis + _shift(p) - rules.tolerance)}–'
+              '${_f(Spot(p).semis + _shift(p) + rules.tolerance + Spot(p).slack)}'
       ].join(', ');
 
   FlashPhase phase = FlashPhase.idle;
@@ -512,7 +541,7 @@ class FlashCardRound {
         int? zone;
         if (semis != null) {
           for (final p in card!.positions) {
-            if (Spot(p).contains(semis, rules.tolerance)) zone = p;
+            if (_inWindow(p, semis)) zone = p;
           }
           // Where a valve and the open horn give the note with the slide
           // close (E3: open 2nd, T2), the nearer is where it's played.
