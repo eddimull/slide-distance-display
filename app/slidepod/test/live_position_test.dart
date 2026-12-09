@@ -10,6 +10,8 @@ import 'package:slidepod/trombone_chart.dart';
 double inTune(int position) =>
     TromboneChart.notesAt(position).firstWhere((n) => n.partial == 4).freq;
 
+double hz(int m) => 440.0 * math.pow(2, (m - 69) / 12);
+
 void main() {
   group('live position', () {
     test('silent: stays put within ±0.6, then moves', () {
@@ -64,6 +66,26 @@ void main() {
       // Silent, by the horn's overall tuning: 2.63 is still 3rd.
       expect((live()..update(2.0)).update(2.63), 3);
       expect(live().update(2.8), 3);
+    });
+
+    test('a fresh calibrated open reading beats the far history', () {
+      // Back in from T3 to 1st on a horn that plays 0.63 sharp: B♭2 at
+      // 0.63 is open 1st, though the chart's own 1st window misses it.
+      final live = LivePosition(horn: Horn.tenorF, centre: (s, m) => s.semis + 0.63);
+      live.update(2.6);
+      live.update(0.63, freq: hz(46));
+      expect(live.spot, const Spot(1));
+    });
+
+    test('open and valve spots are each judged by their own centre', () {
+      // A2 on a bass: open 2nd (2nd partial, +0.35 here, so at 1.35) or
+      // TT1 (3rd partial, +0.2). At 0.68 it's TT1: open 2nd's calibrated
+      // window doesn't reach.
+      final live = LivePosition(
+          horn: Horn.bass,
+          centre: (s, m) => s.semis + (s.tubing == Tubing.open ? 0.35 : 0.2));
+      live.update(0.68, freq: hz(45));
+      expect(live.spot, const Spot(31));
     });
 
     test('reset forgets the held position', () {

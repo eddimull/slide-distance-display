@@ -183,6 +183,18 @@ void main() {
       expect(round.phase, FlashPhase.feedback);
     });
 
+    test('blind gaps between dips don\'t stretch slideDipMs', () {
+      // Neither a blind reading nor a dip sees the slide in the window,
+      // so they can't carry the hold past slideDipMs between them.
+      play(100, 4, 0);
+      for (var i = 0; i < 3; i++) {
+        play(60, null, 0);
+        play(40, 3.25, 0);
+      }
+      play(20, 4, 0);
+      expect(round.phase, FlashPhase.card);
+    });
+
     test('par allows time to start the note', () {
       expect(rules.parMs(3), 1300);
       expect(rules.parMs(0), 1000);

@@ -641,6 +641,7 @@ class FlashCardRound {
             cents.abs() <= rules.pitchGateCents! &&
             _windowAt != null &&
             now - _windowAt! <= slideDipMs &&
+            _outside(card!, _enteredPos!, semis) > 0 &&
             _outside(card!, _enteredPos!, semis) <= slideDipSemis) {
           zone = _enteredPos;
           dip = true;
@@ -679,7 +680,9 @@ class FlashCardRound {
             _log(now, 'hold starts in $zone at ${_f(semis)} '
                 '(needs ${rules.holdMs}ms)');
           }
-          if (!blip && !dip) _windowAt = now;
+          // Only a reading in the hold's window: a blind gap or a dip
+          // doesn't see the slide there.
+          if (semis != null && inRange == zone) _windowAt = now;
           if (!blip) {
             if (cents != null) _holdCents.add(cents);
             _pitchOkAt = now;

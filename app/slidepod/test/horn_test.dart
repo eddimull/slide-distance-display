@@ -153,6 +153,28 @@ void main() {
     });
   });
 
+  test('a valve note moving to another valve\'s spot breaks the hold', () {
+    // B♭2 with the F trigger on a bass: T3, until the slide at 3.5 says
+    // G♭4. That's the trigger told apart, not a sensor dip: it breaks.
+    final deck = NoteDeck(
+        horn: Horn.bass, tubings: const [Tubing.f], lowMidi: 46, highMidi: 46,
+        maxPartial: 3);
+    const rules = FlashCardRules(pitchGateCents: 25, tolerance: 0.6);
+    final r = FlashCardRound(rules: rules, deck: deck, horn: Horn.bass)..start(0);
+    var t = 0;
+    void at(int ms, double semis) {
+      for (final end = t + ms; t < end;) {
+        t += 20;
+        r.update(t, semis, freq: hz(46));
+      }
+    }
+    at(3000, 0);
+    at(200, 3.3);
+    at(60, 3.5);
+    at(60, 3.3);
+    expect(r.results, isEmpty);
+  });
+
   testWidgets('Live: a trigger position doesn\'t move the layout',
       (tester) async {
     // Where the playing card starts, below the position and the rail.

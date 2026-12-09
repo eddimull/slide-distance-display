@@ -252,13 +252,19 @@ enum Horn {
   /// [tolerance]), the nearest, the open horn's winning unless a valve's
   /// is [openBias] nearer. Null if none. E3 is open 2nd and T2, only a
   /// third of a semitone apart: this is how they're told.
-  Spot? spotFor(int midi, double semis, double tolerance) {
+  ///
+  /// [shift]: how far from the chart the calibrated horn plays [midi] at
+  /// each spot; the slide is taken back by each spot's own before it's
+  /// judged there. Null: the chart.
+  Spot? spotFor(int midi, double semis, double tolerance,
+      {double Function(Spot s)? shift}) {
     Spot? best;
     var bestD = double.infinity;
     for (final s in spots) {
       if (!valveNote(s.tubing, midi)) continue;
-      if (!s.contains(semis, tolerance) || !plays(s, midi)) continue;
-      final d = s.distanceTo(semis) + (s.tubing == Tubing.open ? 0 : openBias);
+      final at = semis - (shift?.call(s) ?? 0);
+      if (!s.contains(at, tolerance) || !plays(s, midi)) continue;
+      final d = s.distanceTo(at) + (s.tubing == Tubing.open ? 0 : openBias);
       if (d < bestD) {
         bestD = d;
         best = s;

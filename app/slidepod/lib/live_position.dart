@@ -72,7 +72,15 @@ class LivePosition {
       // reading jumps, and C2 with the trigger is T6 whatever it says).
       final midi = (69 + 12 * math.log(freq / 440) / math.ln2).round();
       final cents = 1200 * math.log(freq / TromboneChart.frequency(midi)) / math.ln2;
-      if (cents.abs() <= pinnedCents) {
+      // A fresh reading in an open spot's calibrated window for the note
+      // says it's there, before the pitch can pin a valve: back in from
+      // T3 to a sharp horn's 1st for B♭2, the history still says far out.
+      final freshOpen = !blind &&
+          horn.spots.any((s) =>
+              s.tubing == Tubing.open &&
+              horn.plays(s, midi) &&
+              s.contains(semis - _shift(s, midi), tolerance));
+      if (cents.abs() <= pinnedCents && !freshOpen) {
         if (horn.placeByPitch(midi, near: far, fresh: blind ? null : semis)
             case final s?) {
           _valve = s;
@@ -82,7 +90,6 @@ class LivePosition {
       }
       Spot? best;
       int? bestMidi;
-      double? bestShift;
       double? bestScore;
       for (final s in horn.spots) {
         final (note, c) = TromboneChart.closestAtSpot(s, freq, horn: horn);
@@ -95,15 +102,15 @@ class LivePosition {
         if (bestScore == null || score < bestScore) {
           best = s;
           bestMidi = note.midi;
-          bestShift = shift;
           bestScore = score;
         }
       }
       // The same note open and on a valve (E3: open 2nd and T2) sounds
-      // the same: the slide says which (against the chart, so taken back
-      // by the shift first).
+      // the same: the slide says which (each spot judged by its own
+      // calibrated centre for the note).
       if (best != null && horn.hasValves) {
-        best = horn.spotFor(bestMidi!, semis - bestShift!, tolerance) ?? best;
+        final m = bestMidi!;
+        best = horn.spotFor(m, semis, tolerance, shift: (s) => _shift(s, m)) ?? best;
       }
       if (best != null) {
         if (best.tubing == Tubing.open) {
