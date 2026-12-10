@@ -201,9 +201,11 @@ enum Horn {
             Spot.of(t, k),
       ];
 
-  /// Whether [s] plays [midi] (partials 2–10; a valve's, 2–[valveTopPartial]).
+  /// Whether [s] plays [midi] (partials 1–10, the pedal too: B♭1 in 1st
+  /// to E1 in 7th, and with a valve down to C1 in T6 on F; a valve's up to
+  /// [valveTopPartial]).
   bool plays(Spot s, int midi) {
-    for (var n = 2; n <= 10; n++) {
+    for (var n = 1; n <= 10; n++) {
       if (!valvePartial(s.tubing, n)) continue;
       if (midiAtSpot(n, s) == midi) return true;
     }
@@ -274,7 +276,8 @@ enum Horn {
   }
 
   /// Where [midi] has to be played with a valve, from the pitch alone: the
-  /// only spot that gives it on the 2nd–4th partials, or the one nearest
+  /// only spot that gives it on the 1st–4th partials (a pedal too: B♭1 is
+  /// open 1st or, on a bass, TT5; C1 is T6), or the one nearest
   /// [near] (the slide's last reading) when every other is at least
   /// [apart] semitones further; null when the pitch can't say, or it's an
   /// open position (the open horn goes by the sensor, which reads well
@@ -289,7 +292,7 @@ enum Horn {
     final c = [
       for (final s in spots)
         if (valveNote(s.tubing, midi))
-          for (var n = 2; n <= 4; n++)
+          for (var n = 1; n <= 4; n++)
             if (valvePartial(s.tubing, n) && midiAtSpot(n, s) == midi) s,
     ];
     if (fresh != null &&

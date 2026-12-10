@@ -56,7 +56,16 @@ static void checkNote(const char* name, float f, float amp, float noise) {
 int main() {
   srand(1);
   // Range of a tenor trombone's normal playing: E2 (2nd partial, 7th pos)
-  // up to F5; plus the Bb1 pedal.
+  // up to F5; plus the pedals, B♭1 in 1st to E1 in 7th, and with the
+  // trigger down to C1.
+  checkNote("C1", 32.70f, 400, 20);
+  checkNote("Db1", 34.65f, 400, 20);
+  checkNote("D1", 36.71f, 400, 20);
+  checkNote("Eb1", 38.89f, 400, 20);
+  checkNote("E1", 41.20f, 400, 20);
+  checkNote("F1", 43.65f, 400, 20);
+  checkNote("G1", 49.00f, 400, 20);
+  checkNote("Ab1", 51.91f, 400, 20);
   checkNote("Bb1", 58.27f, 400, 20);
   checkNote("E2", 82.41f, 400, 20);
   checkNote("Bb2", 116.54f, 400, 20);
@@ -93,6 +102,10 @@ int main() {
         {"F3, 2nd harmonic dominant, octave check", 174.61f, 0.12f, 0.03f, 174.61f, true},
         {"F4 (a real octave), octave check", 349.23f, 1.0f, 0.3f, 349.23f, true},
         {"Bb2, octave check", 116.54f, 1.0f, 0.3f, 116.54f, true},
+        // A pedal ringing at its harmonics reads an octave up without it.
+        {"Bb1 pedal, 2nd harmonic dominant, octave check", 58.27f, 0.12f, 0.03f, 58.27f, true},
+        {"E1 pedal, 2nd harmonic dominant, octave check", 41.20f, 0.12f, 0.03f, 41.20f, true},
+        {"C1 pedal, 2nd harmonic dominant, octave check", 32.70f, 0.12f, 0.03f, 32.70f, true},
     };
     for (const Case& c : cases) {
       PitchYin y;
@@ -120,11 +133,11 @@ int main() {
   // note's period is ~20 lags and falls between them; the octave check
   // must not take that for a poor fit and halve it (C5, E♭5 and 683 Hz did
   // before it compared the dips' interpolated bottoms). Every pitch from
-  // E2 to B♭5 in ~9¢ steps, with the check on.
+  // C1 (pedal C) to B♭5 in ~9¢ steps, with the check on.
   {
-    using ImuYin = PitchYinT<13320, 640>;
+    using ImuYin = PitchYinT<13320, 832>;  // ImuPitch::Yin
     int wrongPitches = 0, pitches = 0;
-    for (float f = 82.41f; f <= 932.33f; f *= 1.005f) {
+    for (float f = 32.70f; f <= 932.33f; f *= 1.005f) {
       pitches++;
       ImuYin y;
       y.minRms = 15;
@@ -145,7 +158,7 @@ int main() {
         printf("  imu rate, octave check: %.1f Hz wrong in %d frames\n", f, wrong);
       }
     }
-    printf("imu rate, octave check, E2-Bb5: %d of %d pitches wrong  %s\n", wrongPitches,
+    printf("imu rate, octave check, C1-Bb5: %d of %d pitches wrong  %s\n", wrongPitches,
            pitches, wrongPitches ? "FAIL" : "ok");
     if (wrongPitches) failures++;
   }

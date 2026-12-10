@@ -29,8 +29,8 @@ class ImuPitch {
  public:
   static constexpr float kNominalRate = 3330.0f;   // LSM6 ODR setting
   static constexpr int kUp = 4;
-  // 13.3 kHz after upsampling, 48 ms window (as the piezo's).
-  using Yin = PitchYinT<(int)kNominalRate * kUp, 640>;
+  // 13.3 kHz after upsampling, 62 ms window (~2 periods of pedal C, C1).
+  using Yin = PitchYinT<(int)kNominalRate * kUp, 832>;
 
   // The real sample rate, measured by the caller.
   float rateHz = kNominalRate;

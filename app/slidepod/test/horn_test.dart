@@ -82,6 +82,50 @@ void main() {
       expect(old.horn, Horn.bass);
     });
 
+    test('live: the pedals read their open positions', () {
+      // B♭1 in 1st down to E1 in 7th, the slide where the chart has them.
+      for (var pos = 1; pos <= 7; pos++) {
+        final live = LivePosition(horn: Horn.bass);
+        live.update(pos - 1.0, freq: hz(34 - (pos - 1)));
+        expect(live.spot, Spot(pos), reason: 'pedal in $pos');
+      }
+      // A tenor's too.
+      expect((LivePosition()..update(5.0, freq: hz(29))).spot, const Spot(6)); // F1
+    });
+
+    test('live: trigger pedals down to pedal C', () {
+      // F trigger: F1 in T1 down to C1 in T6. C1 is only T6, so the pitch
+      // places it wherever the sensor reads (far out, it reads short).
+      for (final (midi, code) in [(28, 12), (27, 13), (26, 14), (24, 16)]) {
+        final s = Spot(code);
+        final live = LivePosition(horn: Horn.tenorF)..update(s.semis, freq: hz(midi));
+        expect(live.spot, s, reason: 'midi $midi');
+      }
+      expect((LivePosition(horn: Horn.tenorF)..update(4.0, freq: hz(24))).spot,
+          const Spot(16));
+      // F1 is the open 6th's pedal and T1's: the slide says which.
+      expect((LivePosition(horn: Horn.tenorF)..update(0.1, freq: hz(29))).spot,
+          const Spot(11));
+      expect((LivePosition(horn: Horn.tenorF)..update(5.0, freq: hz(29))).spot,
+          const Spot(6));
+      // E1 likewise: open 7th or T2.
+      expect((LivePosition(horn: Horn.tenorF)..update(6.0, freq: hz(28))).spot,
+          const Spot(7));
+    });
+
+    test('live: B♭1 on a bass is the pedal in 1st or TT5, by the slide', () {
+      // It used to read TT5 wherever the slide was: the pedal wasn't a note.
+      final tt5 = const Spot(35);
+      expect((LivePosition(horn: Horn.bass)..update(0.1, freq: hz(34))).spot,
+          const Spot(1));
+      expect((LivePosition(horn: Horn.bass)..update(tt5.semis, freq: hz(34))).spot,
+          tt5);
+      // Back in from TT5 to 1st, the far history doesn't keep it at TT5.
+      final live = LivePosition(horn: Horn.bass)..update(tt5.semis, freq: hz(34));
+      live.update(0.1, freq: hz(34));
+      expect(live.spot, const Spot(1));
+    });
+
     test('live: a trigger note shows its T position', () {
       final live = LivePosition(horn: Horn.tenorF);
       expect(live.update(1.35, freq: hz(47)), 2); // B2 at T2

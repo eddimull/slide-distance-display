@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:slidepod/live_position.dart';
 import 'package:slidepod/slide_calibration.dart';
 import 'package:slidepod/upper_partials.dart';
 
@@ -93,6 +94,30 @@ void main() {
         reason: 'position $p',
       );
     }
+  });
+
+  test('a pedal is centred by the horn\'s overall tuning', () {
+    // Not a resonance of the horn, so no partial's offset: B♭1 in 1st,
+    // F1 in 6th, where the horn's tuned overall.
+    final cal = glissCalibrated();
+    final overall = cal.expectedSemis(const Spot(1));
+    expect(cal.expectedSemis(const Spot(1), midi: 34), overall);
+    expect(cal.expectedSemis(const Spot(6), midi: 29),
+        cal.expectedSemis(const Spot(6)));
+  });
+
+  test('blind, the pitch places a pedal: F1 in 6th to E1 in 7th', () {
+    // The sensor reads nothing far out, so the slide comes from the pitch:
+    // a pedal has to place it too, or Live stays in 6th.
+    final cal = glissCalibrated();
+    double hz(int m) => 440.0 * math.pow(2, (m - 69) / 12);
+    final f1 = cal.semitonesFromPitchNear(hz(29), 5.0)!;
+    expect(f1, closeTo(cal.expectedSemis(const Spot(6), midi: 29), 0.02));
+    final e1 = cal.semitonesFromPitchNear(hz(28), f1)!;
+    expect(e1, closeTo(cal.expectedSemis(const Spot(7), midi: 28), 0.02));
+    final live = LivePosition(centre: (s, m) => cal.expectedSemis(s, midi: m));
+    expect(live.update(f1, freq: hz(29), blind: true), 6);
+    expect(live.update(e1, freq: hz(28), blind: true), 7);
   });
 
   test('learns the gliss partials\' tuning', () {
