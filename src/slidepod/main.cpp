@@ -464,7 +464,7 @@ static volatile uint8_t g_ledLevel = LED_LEVEL_MAX;
 #define SLIDEPOD_KEYS_UUID "d5e4000b-7537-4463-a441-27f2d3140fab"
 
 // Firmware version, reported in the info characteristic.
-#define SLIDEPOD_FW "0.6.4"
+#define SLIDEPOD_FW "0.6.6"
 
 // Longest name, in UTF-8 bytes: fits the scan response (31 bytes) with room
 // to spare, and the app's lists.
@@ -1136,10 +1136,14 @@ static void ble_init() {
   // "btn": how many buttons the app can give actions to.
   // "pitch": 1 when the pod hears the notes itself (the accelerometer is up),
   // so the app takes pitch from here and leaves the phone's mic off.
-  char info[128];
+  // "tof": the distance sensor found at boot (VL53L1X or VL53L4CD on rev
+  // 0.2), so the app can record what each round was played with.
+  char info[160];
   snprintf(info, sizeof info,
-           "{\"serial\":\"%s\",\"fw\":\"%s\",\"hw\":%d,\"ota\":1,\"btn\":%d,\"pitch\":%d}",
-           g_serial, SLIDEPOD_FW, SLIDEPOD_REV, SLIDEPOD_BUTTONS, pitch_pickup() ? 1 : 0);
+           "{\"serial\":\"%s\",\"fw\":\"%s\",\"hw\":%d,\"ota\":1,\"btn\":%d,\"pitch\":%d,"
+           "\"tof\":\"%s\"}",
+           g_serial, SLIDEPOD_FW, SLIDEPOD_REV, SLIDEPOD_BUTTONS, pitch_pickup() ? 1 : 0,
+           TOF_NAME);
   svc->createCharacteristic(SLIDEPOD_INFO_UUID, NIMBLE_PROPERTY::READ)
      ->setValue(std::string(info));
   // Battery: see battery_update().

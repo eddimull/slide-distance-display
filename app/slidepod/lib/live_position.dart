@@ -93,7 +93,7 @@ class LivePosition {
       double? bestScore;
       for (final s in horn.spots) {
         final (note, c) = TromboneChart.closestAtSpot(s, freq, horn: horn);
-        if (note.partial < 2 || c.abs() >= 100) continue;
+        if (c.abs() >= 100) continue;
         if (!Horn.valveNote(s.tubing, note.midi)) continue;
         if (!Horn.valvePartial(s.tubing, note.partial)) continue;
         final shift = _shift(s, note.midi);

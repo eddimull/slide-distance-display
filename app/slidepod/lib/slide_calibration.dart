@@ -191,16 +191,23 @@ class SlideCalibration {
   /// Where this horn's slide would be to sound [freq], corrected for the
   /// horn's partial tuning, with the tubing it's on; null if nothing
   /// plausible. (A valve's partials are taken to tune as the open horn's.)
+  /// A pedal counts too, centred by the horn's overall tuning as in
+  /// [expectedSemis]: blind far out, F1 in 6th to E1 in 7th moves it.
   PitchHit? pitchHit(double freq, double sensedSemis,
       {double maxDistance = 1.0}) {
-    final h = resolve(freq, sensedSemis, maxDistance: maxDistance);
+    final h = horn.resolve(freq, sensedSemis,
+        maxDistance: maxDistance, minPartial: 1, maxPartial: maxPartial);
     if (h == null) return null;
     return (
       tubing: h.tubing,
       partial: h.partial,
-      semis: h.semis + _offset[h.partial - minPartial],
+      semis: h.semis +
+          (h.partial < minPartial ? _overallOffset : _offset[h.partial - minPartial]),
     );
   }
+
+  /// The horn's overall tuning (semitones): partials 2–4's offsets averaged.
+  double get _overallOffset => (_offset[0] + _offset[1] + _offset[2]) / 3;
 
   /// Where this horn plays [midi] in tune at [spot] (open-horn semitones):
   /// the slide for that partial's ideal harmonic, plus the partial's offset,
@@ -209,16 +216,22 @@ class SlideCalibration {
   /// not the chart position plus the offset. [midi] null (a position, no
   /// note): the position plus the horn's overall tuning, partials 2–4.
   /// Uncalibrated, or a note the spot doesn't give: the chart position.
-  /// Partials past [maxPartial] (alto clef's C5, D♭5) take its offset.
+  /// Partials past [maxPartial] (alto clef's C5, D♭5) take its offset; a
+  /// pedal, the horn's overall tuning.
   double expectedSemis(Spot spot, {int? midi}) {
     if (!calibrated) return spot.semis;
     double off(int n) => _offset[n.clamp(minPartial, maxPartial) - minPartial];
-    if (midi == null) return spot.semis + (off(2) + off(3) + off(4)) / 3;
+    if (midi == null) return spot.semis + _overallOffset;
     final freq = 440.0 * math.pow(2, (midi - 69) / 12);
     for (var n = minPartial; n <= 12; n++) {
       if (horn.midiAtSpot(n, spot) != midi) continue;
       final s = spot.tubing.slideForPitch(freq, n, f0);
       if (s != null) return s + off(n);
+    }
+    // A pedal isn't a resonance of the horn (the lips make it out of the
+    // harmonics above): it's where the horn's tuned overall.
+    if (horn.midiAtSpot(1, spot) == midi) {
+      return expectedSemis(spot);
     }
     return spot.semis;
   }

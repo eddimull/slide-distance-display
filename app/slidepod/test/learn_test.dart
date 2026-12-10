@@ -11,9 +11,12 @@ import 'package:slidepod/gliss_take.dart';
 import 'package:slidepod/high_scores.dart';
 import 'package:slidepod/high_scores_screen.dart';
 import 'package:slidepod/learn_screen.dart';
+import 'package:slidepod/pod_info.dart';
 import 'package:slidepod/rank.dart';
 import 'package:slidepod/note_diagnosis.dart';
 import 'package:slidepod/slide_calibration.dart';
+
+import 'account_test.dart' show account, signedIn;
 
 Future<HighScores> freshScores([Map<String, Object> init = const {}]) async {
   SharedPreferences.setMockInitialValues(init);
@@ -386,6 +389,60 @@ void main() {
     await tester.ensureVisible(find.text('Play Level 2'));
     await tester.tap(find.text('Play Level 2'));
     expect(played, positionFlashAll);
+    await frames.close();
+  });
+
+  testWidgets('a round posts the pod it started with, though it drops out',
+      (tester) async {
+    tall(tester);
+    final scores = await freshScores();
+    final (a, server) = await account();
+    server.routes['POST /api/auth/google'] = (200, signedIn);
+    await tester.runAsync(() => a.signInWithGoogle('t'));
+    server.routes['POST /api/rounds'] = (201, {'score': 0, 'all': null, 'week': null});
+    const pod = PodInfo(
+        serial: '90DA725F6B10', name: 'P', firmware: '0.6.6', hardware: 2, sensor: 'VL53L4CD');
+    PodInfo? connected = pod;
+    a.podInUse = () => connected;
+    final cal = SlideCalibration();
+    final frames = StreamController<CalFrame>.broadcast();
+    var now = 0;
+    await tester.pumpWidget(MaterialApp(
+      home: FlashCardScreen(
+          frames: frames.stream, cal: cal, scores: scores, clock: () => now, account: a),
+    ));
+    Future<void> slideTo(double semis) async {
+      frames.add((t: DateTime.now(), mm: mmAtSemis(cal, semis), freq: null));
+      await tester.pump();
+    }
+
+    int target() => int.parse(tester
+        .widgetList<Text>(find.byType(Text))
+        .firstWhere((t) => t.style?.fontSize == 140)
+        .data!);
+    await slideTo(0);
+    await tester.tap(find.text('Start'));
+    await tester.pump();
+    connected = null; // Bluetooth drops mid-round; the round goes on
+    now += 3100;
+    await slideTo(0);
+    bool done() => find.text('Play again').evaluate().isNotEmpty ||
+        find.textContaining('Play Level').evaluate().isNotEmpty;
+    var cards = 0;
+    while (!done() && cards++ < 60) {
+      final t = target();
+      now += 250;
+      await slideTo(t - 1.0);
+      now += 320;
+      await slideTo(t - 1.0);
+      now += 520;
+      await slideTo(t - 1.0);
+    }
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pump();
+    expect(server.bodyOf('POST', '/rounds')['pod'], {
+      'serial': '90DA725F6B10', 'firmware': '0.6.6', 'hardware': 2, 'sensor': 'VL53L4CD',
+    });
     await frames.close();
   });
 

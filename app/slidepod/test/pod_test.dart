@@ -135,6 +135,18 @@ void main() {
       )!;
       expect(hears.pitch, isTrue);
       expect(hears.withName('Q').pitch, isTrue);
+      expect(hears.sensor, isNull); // before 0.6.6
+      // 0.6.6: the distance sensor it found.
+      final l4cd = PodInfo.fromInfo(
+        utf8.encode('{"serial":"90DA725F6B10","fw":"0.6.6","hw":2,"btn":0,"pitch":1,"tof":"VL53L4CD"}'),
+        'P',
+      )!;
+      expect(l4cd.sensor, 'VL53L4CD');
+      expect(l4cd.withName('Q').sensor, 'VL53L4CD');
+      expect(l4cd.toApi(), {
+        'serial': '90DA725F6B10', 'firmware': '0.6.6', 'hardware': 2, 'sensor': 'VL53L4CD',
+      });
+      expect(info.toApi(), {'serial': '7CDFA1E23F2A', 'firmware': '0.3.0', 'hardware': 2});
       expect(PodInfo.fromInfo(utf8.encode('nope'), 'x'), isNull);
       expect(PodInfo.fromInfo(utf8.encode('{"serial":"12"}'), 'x'), isNull);
     });

@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'account.dart';
@@ -222,6 +223,11 @@ class _HomePageState extends State<HomePage> {
   Future<Account> _openAccount() => _account ??= (() async {
         final a = Account(SeventhApi(), await SharedPreferences.getInstance(),
             platform: seventhPlatform());
+        // Each round says what it was played with: this build, and the pod.
+        a.podInUse = () => _source.isMock ? null : _source.pod;
+        unawaited(PackageInfo.fromPlatform()
+            .then((p) => a.appBuild = '${p.version}+${p.buildNumber}')
+            .then<void>((_) {}, onError: (Object _) {}));
         unawaited(a.refresh());
         return a;
       })();
@@ -1214,7 +1220,7 @@ class _HomePageState extends State<HomePage> {
       final (note, c) = TromboneChart.closestAtSpot(
           spot ?? Spot(slideNum ?? 1), freq,
           horn: _cal.horn);
-      if (c.abs() < 100 && note.partial >= 2) {
+      if (c.abs() < 100) {
         activeNote = note;
         activeCents = c;
       }

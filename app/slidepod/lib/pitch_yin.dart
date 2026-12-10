@@ -6,9 +6,9 @@ import 'dart:typed_data';
 /// same algorithm. Samples are floats in −1…1.
 class PitchYin {
   static const double sampleRate = 16000;
-  static const double minHz = 50; // just below the Bb1 pedal (58 Hz)
+  static const double minHz = 30; // below pedal C (C1, 33 Hz: T6 with F)
   static const double maxHz = 1000; // above a high Bb5 (932 Hz)
-  static const int window = 768; // 48 ms: 2.4 periods of 50 Hz
+  static const int window = 960; // 60 ms: ~2 periods of C1
   static final int tauMin = (sampleRate / maxHz).floor();
   static final int tauMax = (sampleRate / minHz).floor();
   static final int integrate = window - tauMax;

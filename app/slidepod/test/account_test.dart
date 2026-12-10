@@ -12,6 +12,7 @@ import 'package:slidepod/flash_card_screen.dart' show ordinal, positionFlash;
 import 'package:slidepod/high_scores.dart';
 import 'package:slidepod/high_scores_screen.dart';
 import 'package:slidepod/learn_screen.dart';
+import 'package:slidepod/pod_info.dart';
 import 'package:slidepod/slide_calibration.dart';
 import 'package:slidepod/seventh_api.dart';
 
@@ -134,6 +135,48 @@ void main() {
     });
     expect(posted!.week!.rank, 3);
     expect(posted.all!.rank, 41);
+  });
+
+  test('a round says the pod and build it was played with', () async {
+    final (a, server) = await account();
+    server.routes['POST /api/auth/google'] = (200, signedIn);
+    await a.signInWithGoogle('t');
+    server.routes['POST /api/rounds'] = (201, {'score': 0, 'all': null, 'week': null});
+    const pod = PodInfo(
+        serial: '90DA725F6B10', name: 'P', firmware: '0.6.6', hardware: 2, sensor: 'VL53L4CD');
+    a.appBuild = '1.0.0+42';
+    final round = FlashCardRound()
+      ..results.add(CardResult(
+          card: PositionDeck().cards[3], from: 1, position: 4, ms: 840,
+          base: 100, multiplier: 1, parMs: 900, comboAfter: 1));
+    await a.postRound('position_flash', 1, round, pod: pod);
+    final body = server.bodyOf('POST', '/rounds');
+    expect(body['app_build'], '1.0.0+42');
+    expect(body['pod'], {
+      'serial': '90DA725F6B10', 'firmware': '0.6.6', 'hardware': 2, 'sensor': 'VL53L4CD',
+    });
+    // Started without a pod: the phone alone.
+    await a.postRound('position_flash', 1, round);
+    expect(server.bodyOf('POST', '/rounds').containsKey('pod'), isFalse);
+  });
+
+  test('a connected pod is registered, linked or not', () async {
+    final (a, server) = await account();
+    const pod = PodInfo(
+        serial: '90DA725F6B10', name: 'P', firmware: '0.6.6', hardware: 2, sensor: 'VL53L4CD');
+    // Signed out: nothing sent.
+    await a.podSeen(pod);
+    expect(server.requests, isEmpty);
+    server.routes['POST /api/auth/google'] = (200, signedIn);
+    await a.signInWithGoogle('t');
+    server.routes['POST /api/pods/seen'] = (200, {'pod': {}});
+    await a.podSeen(pod);
+    expect(server.bodyOf('POST', '/pods/seen'), {
+      'serial': '90DA725F6B10', 'firmware': '0.6.6', 'hardware': 2, 'sensor': 'VL53L4CD',
+    });
+    // A server hiccup is only bookkeeping.
+    server.routes['POST /api/pods/seen'] = (500, {'message': 'oops'});
+    await a.podSeen(pod);
   });
 
   test('a token the server no longer knows signs out', () async {

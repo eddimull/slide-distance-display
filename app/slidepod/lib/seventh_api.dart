@@ -206,13 +206,17 @@ class SeventhApi {
     required String platform,
     required int clientScore,
     required List<Map<String, Object?>> cards,
+    String? appBuild,
+    Map<String, Object?>? pod,
   }) async {
     final m = await _send('POST', '/rounds', token: token, body: {
       'game': game,
       'rules_version': rulesVersion,
       'platform': platform,
+      'app_build': ?appBuild,
       'client_score': clientScore,
       'cards': cards,
+      'pod': ?pod,
     });
     return PostedRound((m['score'] as num).toInt(), Standing.fromJson(m['all']),
         Standing.fromJson(m['week']));
@@ -247,13 +251,20 @@ class SeventhApi {
           {required String serial,
           String? name,
           String? firmware,
-          int? hardware}) async =>
+          int? hardware,
+          String? sensor}) async =>
       LinkedPod.fromJson((await _send('POST', '/pods', token: token, body: {
         'serial': serial,
         'name': ?name,
         'firmware': ?firmware,
         'hardware': ?hardware,
+        'sensor': ?sensor,
       }))['pod'] as Map<String, dynamic>);
+
+  /// The app connected to [pod] ([PodInfoApi.toApi]): the server registers
+  /// it, whoever's it is, and marks it seen if it's this player's.
+  Future<void> podSeen(String token, Map<String, Object?> pod) =>
+      _send('POST', '/pods/seen', token: token, body: pod);
 
   Future<LinkedPod> renamePod(String token, int id, String name) async =>
       LinkedPod.fromJson((await _send('PATCH', '/pods/$id',
