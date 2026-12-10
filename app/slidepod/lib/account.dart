@@ -21,8 +21,9 @@ class Account extends ChangeNotifier {
   /// The app's version and build ("1.0.0+42"), posted with each round.
   String? appBuild;
 
-  /// The pod connected now (null: none, or mock), posted with each round
-  /// so it can be traced back to the hardware it was played with.
+  /// The pod connected now (null: none, or mock). A game takes it when a
+  /// round starts and posts it with the round ([postRound]), so the round
+  /// traces back to the hardware it was played with.
   PodInfo? Function()? podInUse;
 
   Account(this.api, this.prefs, {required this.platform, this.appBuild}) {
@@ -305,8 +306,10 @@ class Account extends ChangeNotifier {
   Future<Board> leaderboard(String game, {bool week = false}) =>
       api.leaderboard(game, week: week, token: _token);
 
+  /// [pod]: the pod the round was started with, null for the phone alone.
   Future<PostedRound?> postRound(
-      String game, int rulesVersion, FlashCardRound round) async {
+      String game, int rulesVersion, FlashCardRound round,
+      {PodInfo? pod}) async {
     final t = _token;
     if (t == null || platform == null) return null;
     try {
@@ -317,7 +320,7 @@ class Account extends ChangeNotifier {
           clientScore: round.score,
           cards: [for (final r in round.results) r.toLog()],
           appBuild: appBuild,
-          pod: podInUse?.call()?.toApi());
+          pod: pod?.toApi());
     } on ApiException catch (e) {
       if (e.signedOut) await _forget();
       rethrow;

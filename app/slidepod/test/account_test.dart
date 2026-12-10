@@ -144,22 +144,18 @@ void main() {
     server.routes['POST /api/rounds'] = (201, {'score': 0, 'all': null, 'week': null});
     const pod = PodInfo(
         serial: '90DA725F6B10', name: 'P', firmware: '0.6.6', hardware: 2, sensor: 'VL53L4CD');
-    PodInfo? connected = pod;
-    a
-      ..appBuild = '1.0.0+42'
-      ..podInUse = () => connected;
+    a.appBuild = '1.0.0+42';
     final round = FlashCardRound()
       ..results.add(CardResult(
           card: PositionDeck().cards[3], from: 1, position: 4, ms: 840,
           base: 100, multiplier: 1, parMs: 900, comboAfter: 1));
-    await a.postRound('position_flash', 1, round);
+    await a.postRound('position_flash', 1, round, pod: pod);
     final body = server.bodyOf('POST', '/rounds');
     expect(body['app_build'], '1.0.0+42');
     expect(body['pod'], {
       'serial': '90DA725F6B10', 'firmware': '0.6.6', 'hardware': 2, 'sensor': 'VL53L4CD',
     });
-    // Disconnected: the phone alone.
-    connected = null;
+    // Started without a pod: the phone alone.
     await a.postRound('position_flash', 1, round);
     expect(server.bodyOf('POST', '/rounds').containsKey('pod'), isFalse);
   });

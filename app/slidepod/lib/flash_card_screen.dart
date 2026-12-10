@@ -10,6 +10,7 @@ import 'gliss_take.dart';
 import 'high_scores.dart';
 import 'high_scores_screen.dart';
 import 'learn_screen.dart' show levelUpScore;
+import 'pod_info.dart';
 import 'rank.dart';
 import 'seventh_api.dart';
 import 'slide_calibration.dart';
@@ -568,6 +569,9 @@ class _FlashCardScreenState extends State<FlashCardScreen>
   int? _shownAt; // the position outlined, held at a boundary (holdPosition)
   bool _seen = false; // any reading yet
   int? _rank; // place on the table after a round
+  // The pod this round was started with (null: the phone alone), posted
+  // with it even if the pod drops out before the round ends.
+  PodInfo? _pod;
   int? _bestBefore;
   SeatStanding? _standingBefore, _standingAfter;
   bool _submitted = false;
@@ -624,6 +628,7 @@ class _FlashCardScreenState extends State<FlashCardScreen>
     _bestBefore = widget.scores.best(widget.spec.id)?.score;
     _standingBefore = widget.standing?.call();
     _standingAfter = null;
+    _pod = widget.account?.podInUse?.call();
     _round.start(_now);
     if (!_ticker.isActive) _ticker.start();
     setState(() {});
@@ -658,7 +663,8 @@ class _FlashCardScreenState extends State<FlashCardScreen>
     setState(() => _posting = true);
     try {
       final p =
-          await a.postRound(widget.spec.id, widget.spec.rulesVersion, _round);
+          await a.postRound(widget.spec.id, widget.spec.rulesVersion, _round,
+              pod: _pod);
       if (mounted) setState(() => _posted = p);
     } on ApiException catch (e) {
       if (mounted) setState(() => _postError = e.message);
