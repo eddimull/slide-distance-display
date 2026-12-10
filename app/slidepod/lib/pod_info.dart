@@ -19,6 +19,10 @@ class PodInfo {
   /// accelerometer on the slide tube). Then pitch comes from the pod and
   /// the phone's mic isn't needed for it.
   final bool pitch;
+
+  /// The distance sensor it found at boot ("VL53L1X", "VL53L4CD"; 0.6.6
+  /// and up), for tracing a round back to the hardware.
+  final String? sensor;
   const PodInfo({
     required this.serial,
     required this.name,
@@ -27,6 +31,7 @@ class PodInfo {
     this.ota = false,
     this.buttons = 0,
     this.pitch = false,
+    this.sensor,
   });
 
   /// The last 4 digits of the serial: what a new pod's name ends in, and
@@ -41,10 +46,12 @@ class PodInfo {
     ota: ota,
     buttons: buttons,
     pitch: pitch,
+    sensor: sensor,
   );
 
   /// From the pod's info characteristic, e.g.
-  /// `{"serial":"7CDFA1E23F2A","fw":"0.3.0","hw":2}`, and its name.
+  /// `{"serial":"7CDFA1E23F2A","fw":"0.3.0","hw":2,"tof":"VL53L4CD"}`, and
+  /// its name.
   static PodInfo? fromInfo(List<int> info, String name) {
     try {
       final m = jsonDecode(utf8.decode(info)) as Map<String, dynamic>;
@@ -58,6 +65,7 @@ class PodInfo {
         ota: m['ota'] == 1,
         buttons: (m['btn'] as num?)?.toInt() ?? 0,
         pitch: m['pitch'] == 1,
+        sensor: m['tof'] as String?,
       );
     } catch (_) {
       return null;
@@ -68,6 +76,17 @@ class PodInfo {
 /// The company ID the pod's manufacturer data is sent under (0xFFFF, the
 /// Bluetooth SIG's "no company" ID for testing).
 const podCompanyId = 0xFFFF;
+
+extension PodInfoApi on PodInfo {
+  /// What the server records of the pod: in the registry, and with each
+  /// round played with it.
+  Map<String, Object?> toApi() => {
+        'serial': serial,
+        'firmware': ?firmware,
+        'hardware': ?hardware,
+        'sensor': ?sensor,
+      };
+}
 
 /// Longest pod name, in UTF-8 bytes (the firmware's limit).
 const podNameMaxBytes = 20;

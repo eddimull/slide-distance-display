@@ -18,7 +18,14 @@ class Account extends ChangeNotifier {
   /// the leaderboards aren't offered (desktop).
   final String? platform;
 
-  Account(this.api, this.prefs, {required this.platform}) {
+  /// The app's version and build ("1.0.0+42"), posted with each round.
+  String? appBuild;
+
+  /// The pod connected now (null: none, or mock), posted with each round
+  /// so it can be traced back to the hardware it was played with.
+  PodInfo? Function()? podInUse;
+
+  Account(this.api, this.prefs, {required this.platform, this.appBuild}) {
     _token = prefs.getString(_tokenKey);
     final id = prefs.getInt(_idKey);
     if (_token != null && id != null) {
@@ -119,20 +126,27 @@ class Account extends ChangeNotifier {
         serial: pod.serial,
         name: pod.name,
         firmware: pod.firmware,
-        hardware: pod.hardware));
+        hardware: pod.hardware,
+        sensor: pod.sensor));
     _pods = [for (final p in _pods) if (p.id != linked.id) p, linked];
     notifyListeners();
     return linked;
   }
 
-  /// A linked pod just connected: tell the server its name and firmware
-  /// (and that it was seen). Quietly does nothing otherwise.
+  /// A pod just connected: the server registers it (whoever's it is) with
+  /// its revision, sensor and firmware, and a linked one gets its name
+  /// too. Quietly does nothing signed out.
   Future<void> podSeen(PodInfo pod) async {
-    if (!signedIn || linkedPod(pod.serial) == null) return;
+    if (!signedIn) return;
     try {
-      await linkPod(pod);
-    } on ApiException {
+      if (linkedPod(pod.serial) != null) {
+        await linkPod(pod); // registers it too
+      } else {
+        await api.podSeen(_token!, pod.toApi());
+      }
+    } on ApiException catch (e) {
       // Only bookkeeping.
+      if (e.signedOut) await _forget();
     }
   }
 
@@ -301,7 +315,9 @@ class Account extends ChangeNotifier {
           rulesVersion: rulesVersion,
           platform: platform!,
           clientScore: round.score,
-          cards: [for (final r in round.results) r.toLog()]);
+          cards: [for (final r in round.results) r.toLog()],
+          appBuild: appBuild,
+          pod: podInUse?.call()?.toApi());
     } on ApiException catch (e) {
       if (e.signedOut) await _forget();
       rethrow;
