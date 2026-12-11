@@ -236,6 +236,9 @@ static void piezo_init() {}  // disabled or Wokwi: pitch stays 0
 #include <esp_timer.h>
 static bool g_imuOk = false;
 static TaskHandle_t g_imuTask = nullptr;
+// The accelerometer's temperature (0.01 °C), read by the task that owns the
+// bus every few seconds; INT16_MIN until then. See imu::temp_centi().
+static volatile int16_t g_imuTempCenti = INT16_MIN;
 
 // Stopping the IMU task (before deep sleep). It's asked, not deleted from
 // outside: deleted in the middle of a Wire1 transfer, it would die holding
@@ -279,9 +282,14 @@ static void imu_pitch_task(void*) {
   static char tap[16 + 64 * 13 + 4 * 24];
   uint32_t tapIndex = 0;
 #endif
+  int64_t lastTemp = 0;
   for (;;) {
     vTaskDelay(pdMS_TO_TICKS(5));
     imu_task_stop_if_asked();
+    if (esp_timer_get_time() - lastTemp > 2000000) {
+      lastTemp = esp_timer_get_time();
+      g_imuTempCenti = imu::temp_centi();
+    }
     int n;
     while ((n = imu::read_samples(xyz, 64)) > 0) {
 #ifdef SLIDEPOD_IMU_TAP
@@ -422,6 +430,16 @@ static void imu_init() {}
 static void imu_off() {}
 #endif
 
+// The board's temperature (0.01 °C) from the accelerometer, or INT16_MIN
+// (no accelerometer, or not read yet).
+static int16_t pod_temp_centi() {
+#if !defined(WOKWI_SIM) && SLIDEPOD_REV >= 2 && !defined(SLIDEPOD_IMU_CAPTURE)
+  return g_imuOk ? g_imuTempCenti : INT16_MIN;
+#else
+  return INT16_MIN;
+#endif
+}
+
 // Does this pod hear the notes (and fill the BLE pitch field)?
 static bool pitch_pickup() {
 #if !defined(WOKWI_SIM) && SLIDEPOD_REV >= 2 && !defined(SLIDEPOD_IMU_CAPTURE)
@@ -464,7 +482,7 @@ static volatile uint8_t g_ledLevel = LED_LEVEL_MAX;
 #define SLIDEPOD_KEYS_UUID "d5e4000b-7537-4463-a441-27f2d3140fab"
 
 // Firmware version, reported in the info characteristic.
-#define SLIDEPOD_FW "0.6.6"
+#define SLIDEPOD_FW "0.6.7"
 
 // Longest name, in UTF-8 bytes: fits the scan response (31 bytes) with room
 // to spare, and the app's lists.
@@ -1348,19 +1366,31 @@ static bool battery_update() { return false; }
 #endif
 
 #if !defined(WOKWI_SIM) && !defined(SLIDEPOD_NO_BLE)
-// 4 bytes: percent (0–100, 0xFF = unknown; on USB, an estimate), flags
-// (bit 0: on USB power, bit 1: charged), battery mV (u16 LE).
+// 6 bytes: percent (0–100, 0xFF = unknown; on USB, an estimate), flags
+// (bit 0: on USB power, bit 1: charged), battery mV (u16 LE), and from
+// 0.6.7 the board's temperature in 0.01 °C (i16 LE, INT16_MIN = unknown).
+static int16_t g_tempSent = INT16_MIN;
 static void ble_power(bool notify) {
   if (!powerChr) return;
   if (g_hid && g_batteryPct != BATTERY_UNKNOWN) g_hid->setBatteryLevel(g_batteryPct);
-  const uint8_t v[4] = {g_batteryPct,
+  g_tempSent = pod_temp_centi();
+  const uint16_t t = (uint16_t)g_tempSent;
+  const uint8_t v[6] = {g_batteryPct,
                         (uint8_t)((g_usbPower ? 1 : 0) | (g_charged ? 2 : 0)),
-                        (uint8_t)g_batteryMv, (uint8_t)(g_batteryMv >> 8)};
+                        (uint8_t)g_batteryMv, (uint8_t)(g_batteryMv >> 8),
+                        (uint8_t)t, (uint8_t)(t >> 8)};
   powerChr->setValue(v, sizeof v);
   if (notify && powerChr->getSubscribedCount()) powerChr->notify();
 }
+// The temperature moved enough (0.2 °C) to tell the app.
+static bool temp_changed() {
+  const int16_t t = pod_temp_centi();
+  if (t == g_tempSent) return false;
+  return t == INT16_MIN || g_tempSent == INT16_MIN || abs(t - g_tempSent) >= 20;
+}
 #else
 static void ble_power(bool) {}
+static bool temp_changed() { return false; }
 #endif
 
 // ── Auto-off ─────────────────────────────────────────────────────────────
@@ -1617,6 +1647,9 @@ void loop() {
   if (battery_update()) {
     ble_power(true);
     Serial.printf("# battery %u mV, %u%%, usb=%d\n", g_batteryMv, g_batteryPct, g_usbPower);
+  }
+  else if (temp_changed()) {
+    ble_power(true);
   }
 
   uint16_t raw = tof_read();

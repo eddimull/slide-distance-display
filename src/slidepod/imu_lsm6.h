@@ -28,6 +28,7 @@ static constexpr float kMgPerLsb = 0.122f;       // ±4 g
 enum : uint8_t {
   FIFO_CTRL1 = 0x06, FIFO_CTRL2 = 0x07, FIFO_CTRL3 = 0x08, FIFO_CTRL5 = 0x0A,
   WHO_AM_I = 0x0F, CTRL1_XL = 0x10, CTRL2_G = 0x11, CTRL3_C = 0x12,
+  OUT_TEMP_L = 0x20,
   FIFO_STATUS1 = 0x3A, FIFO_STATUS3 = 0x3C, FIFO_DATA_OUT_L = 0x3E,
 };
 
@@ -98,6 +99,17 @@ static bool init(int sda, int scl) {
 static void power_down() {
   write(FIFO_CTRL5, 0x00);
   write(CTRL1_XL, 0x00);
+}
+
+// The part's own temperature, in hundredths of a degree C (256 LSB/°C,
+// 0 = 25 °C; it runs while the accelerometer does). It's the board's
+// temperature, inside the pod's case, not the horn's: logged next to the
+// app's pitch drift to see how they go together. INT16_MIN on a bus error.
+static int16_t temp_centi() {
+  uint8_t b[2];
+  if (!read(OUT_TEMP_L, b, 2)) return INT16_MIN;
+  const int16_t raw = (int16_t)(b[0] | (b[1] << 8));
+  return (int16_t)(2500 + (int32_t)raw * 100 / 256);
 }
 
 // Unread FIFO words (16-bit each) and the overrun flag.

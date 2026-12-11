@@ -26,6 +26,12 @@ class Account extends ChangeNotifier {
   /// traces back to the hardware it was played with.
   PodInfo? Function()? podInUse;
 
+  /// What the horn and the player were like as a round ends: the pitch
+  /// drift since calibrating, the pod's temperature, how much was played in
+  /// the last few minutes. Posted with the round ([postRound]) to see how
+  /// the drift goes with the rest.
+  PlayingConditions? Function()? conditions;
+
   Account(this.api, this.prefs, {required this.platform, this.appBuild}) {
     _token = prefs.getString(_tokenKey);
     final id = prefs.getInt(_idKey);
@@ -320,7 +326,8 @@ class Account extends ChangeNotifier {
           clientScore: round.score,
           cards: [for (final r in round.results) r.toLog()],
           appBuild: appBuild,
-          pod: pod?.toApi());
+          pod: pod?.toApi(),
+          conditions: conditions?.call()?.toApi());
     } on ApiException catch (e) {
       if (e.signedOut) await _forget();
       rethrow;
@@ -367,4 +374,33 @@ String? seventhPlatform() {
     TargetPlatform.iOS => 'ios',
     _ => null,
   };
+}
+
+/// See [Account.conditions].
+class PlayingConditions {
+  /// The horn's drift since it was calibrated (cents, positive = sharp),
+  /// and how many notes that's been learned from this session.
+  final double driftCents;
+  final int driftNotes;
+
+  /// The pod's board temperature (°C), when it says.
+  final double? podTempC;
+
+  /// Seconds a note was sounding in the last five minutes.
+  final double playedSeconds;
+
+  const PlayingConditions(
+      {required this.driftCents,
+      required this.driftNotes,
+      this.podTempC,
+      required this.playedSeconds});
+
+  Map<String, Object?> toApi() => {
+        'drift_cents': double.parse(driftCents.toStringAsFixed(1)),
+        'drift_notes': driftNotes,
+        'pod_temp_c': ?(podTempC == null
+            ? null
+            : double.parse(podTempC!.toStringAsFixed(2))),
+        'played_s_5m': playedSeconds.round(),
+      };
 }

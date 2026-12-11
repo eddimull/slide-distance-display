@@ -92,6 +92,14 @@ class LiveView extends StatelessWidget {
   final int upperLearned;
   final VoidCallback onCalibrate;
 
+  /// The horn's pitch drift since calibrating (cents), once it's been
+  /// heard; null until then. [onResetDrift] puts it back to 0.
+  final double? driftCents;
+  final VoidCallback? onResetDrift;
+
+  /// The pod's temperature (°C), when it says.
+  final double? podTempC;
+
   /// The instrument whose calibration this is (signed in).
   final String? instrument;
 
@@ -118,6 +126,9 @@ class LiveView extends StatelessWidget {
     required this.calibrated,
     required this.upperLearned,
     required this.onCalibrate,
+    this.driftCents,
+    this.onResetDrift,
+    this.podTempC,
     this.instrument,
     required this.positionHistory,
     required this.pitchHistory,
@@ -157,6 +168,9 @@ class LiveView extends StatelessWidget {
                   _CalibrationLine(
                       calibrated: calibrated,
                       upperLearned: upperLearned,
+                      driftCents: driftCents,
+                      onResetDrift: onResetDrift,
+                      podTempC: podTempC,
                       instrument: instrument,
                       onCalibrate: onCalibrate),
                 ],
@@ -706,11 +720,17 @@ class _TracePainter extends CustomPainter {
 class _CalibrationLine extends StatelessWidget {
   final bool calibrated;
   final int upperLearned;
+  final double? driftCents;
+  final VoidCallback? onResetDrift;
+  final double? podTempC;
   final String? instrument;
   final VoidCallback onCalibrate;
   const _CalibrationLine(
       {required this.calibrated,
       required this.upperLearned,
+      this.driftCents,
+      this.onResetDrift,
+      this.podTempC,
       this.instrument,
       required this.onCalibrate});
 
@@ -721,11 +741,20 @@ class _CalibrationLine extends StatelessWidget {
             child: Text(
               [
                 calibrated ? 'Calibrated · upper $upperLearned/4' : 'Not calibrated',
+                if (calibrated && driftCents != null) driftLabel(driftCents!),
+                if (podTempC != null) '${podTempC!.toStringAsFixed(1)}\u00A0°C',
                 ?instrument,
               ].join(' · '),
               style: Seventh.small,
             ),
           ),
+          if (calibrated && driftCents != null && onResetDrift != null)
+            IconButton(
+              tooltip: 'Reset drift',
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(Icons.restart_alt, size: 18),
+              onPressed: onResetDrift,
+            ),
           TextButton(
             onPressed: onCalibrate,
             child: Text(calibrated ? 'Recalibrate' : 'Calibrate'),
@@ -800,4 +829,10 @@ class _Card extends StatelessWidget {
             color: Seventh.card, borderRadius: BorderRadius.circular(Seventh.cardRadius)),
         child: child,
       );
+}
+
+/// "+12¢ drift": how far the horn has moved since calibrating.
+String driftLabel(double cents) {
+  final c = cents.round();
+  return '${c > 0 ? '+' : c < 0 ? '\u2212' : '±'}${c.abs()}\u00A2 drift';
 }
