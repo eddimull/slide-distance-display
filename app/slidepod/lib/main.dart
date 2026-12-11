@@ -528,6 +528,18 @@ class _HomePageState extends State<HomePage> {
   /// different firmware asks for a fresh one.
   static const _calFirmwareKey = 'slide_cal_firmware';
 
+  /// Records the firmware a new calibration was made on. Unknown (no pod
+  /// info all through it), the last calibration's is cleared, so the next
+  /// connection takes this one as made on the pod's firmware then.
+  Future<void> _stampCalFirmware(String? fw) async {
+    _prefs ??= await SharedPreferences.getInstance();
+    if (fw == null) {
+      await _prefs!.remove(_calFirmwareKey);
+    } else {
+      await _prefs!.setString(_calFirmwareKey, fw);
+    }
+  }
+
   /// Offers calibration, once per connection, when the real pod is
   /// connected and there's no saved calibration, or it was made on other
   /// firmware (checked after it has finished loading).
@@ -729,6 +741,10 @@ class _HomePageState extends State<HomePage> {
     await _ensurePitch();
     if (!mounted) return;
     setState(() => _calibrating = true);
+    // The firmware it's made on, read now: by the end the pod may have
+    // dropped off (slept, rebooted), and an unstamped calibration would
+    // keep the last one's firmware.
+    final startFw = _source.pod?.firmware;
     final result = await Navigator.of(context).push<SlideCalibration>(
       MaterialPageRoute(
         fullscreenDialog: true,
@@ -761,8 +777,9 @@ class _HomePageState extends State<HomePage> {
       }
       _calDirty = true;
       _saveCal();
-      final fw = _source.pod?.firmware;
-      if (fw != null) await _prefs?.setString(_calFirmwareKey, fw);
+      if (!_source.isMock) {
+        await _stampCalFirmware(_source.pod?.firmware ?? startFw);
+      }
       await _syncCal();
     }
   }
