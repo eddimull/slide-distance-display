@@ -171,6 +171,14 @@ void main() {
       expect(PodPower.fromBytes([1, 2]), isNull);
     });
 
+    test('temperature, from 0.6.7', () {
+      expect(PodPower.fromBytes([72, 0, 0x78, 0x0F])!.tempC, isNull);
+      // 2734 = 27.34 °C; -150 = -1.5 °C; -32768: not read yet.
+      expect(PodPower.fromBytes([72, 0, 0x78, 0x0F, 0xAE, 0x0A])!.tempC, 27.34);
+      expect(PodPower.fromBytes([72, 0, 0, 0, 0x6A, 0xFF])!.tempC, -1.5);
+      expect(PodPower.fromBytes([72, 0, 0, 0, 0x00, 0x80])!.tempC, isNull);
+    });
+
     test('older firmware advertises only "SlidePod"', () {
       final r = scan('a');
       expect(SlidePodBle.advertisedName(r), 'SlidePod');

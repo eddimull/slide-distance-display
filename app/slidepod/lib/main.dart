@@ -33,7 +33,7 @@ import 'take.dart';
 import 'take_store.dart';
 import 'takes_screen.dart';
 import 'trombone_chart.dart';
-import 'upper_partials.dart';
+import 'calibration_keeper.dart';
 import 'ui/seventh.dart';
 import 'ui/top_bar.dart';
 
@@ -161,7 +161,11 @@ class _HomePageState extends State<HomePage> {
   // map comes from the guided gliss calibration; the upper partials are
   // refined from steady notes while playing.
   final SlideCalibration _cal = SlideCalibration();
-  late final UpperPartialListener _upper = UpperPartialListener(_cal);
+  // Keeps the calibration up to date from every reading, whatever screen is
+  // open: the upper partials' tuning, and the horn's drift (warming up,
+  // cooling, the tuning slide). Its own subscription to _frames, opened in
+  // initState and held until dispose.
+  late final CalibrationKeeper _keeper;
   // Calibration screen open: no background learning, and the readings go
   // to it through _frames.
   bool _calibrating = false;
@@ -225,6 +229,13 @@ class _HomePageState extends State<HomePage> {
             platform: seventhPlatform());
         // Each round says what it was played with: this build, and the pod.
         a.podInUse = () => _source.isMock ? null : _source.pod;
+        a.conditions = () => _source.isMock
+            ? null
+            : PlayingConditions(
+                driftCents: _cal.driftCents,
+                driftNotes: _keeper.drift.notes.length,
+                podTempC: _source.power?.tempC,
+                playedSeconds: _keeper.drift.playedSeconds(DateTime.now()));
         unawaited(PackageInfo.fromPlatform()
             .then((p) => a.appBuild = '${p.version}+${p.buildNumber}')
             .then<void>((_) {}, onError: (Object _) {}));
@@ -272,6 +283,17 @@ class _HomePageState extends State<HomePage> {
         });
       }
     });
+    _keeper = CalibrationKeeper(_cal,
+        frames: _frames.stream,
+        onLearned: () => _calDirty = true,
+        onDrift: (n) {
+          if (!kDebugMode) return;
+          debugPrint('DRIFT p${n.partial} '
+              'res=${n.residualCents.toStringAsFixed(1)} '
+              'drift=${n.driftCents.toStringAsFixed(1)} '
+              'temp=${_source.power?.tempC?.toStringAsFixed(2) ?? '-'} '
+              'played5m=${_keeper.drift.playedSeconds(n.t).round()}');
+        });
     // Samples arrive at 50 Hz; write at most every few seconds.
     _calSaveTimer =
         Timer.periodic(const Duration(seconds: 3), (_) => _saveCal());
@@ -470,14 +492,9 @@ class _HomePageState extends State<HomePage> {
     _prevTime = now;
 
     // Calibration and recording listen to these.
+    // The calibration keeper, the games, the recorder and the calibration
+    // screen all listen to these.
     _frames.add((t: now, mm: filt, freq: freq));
-    if (!_calibrating &&
-        _upper.feed(now, filt ?? 0, filt == null ? null : freq,
-                still: _velocity * 6.0 < 0.5) !=
-            null) {
-      // (No ToF: ends any note being listened to; can't learn from it.)
-      _calDirty = true;
-    }
 
     _posHistory.add(d.position);
     _pitchHistory.add(pitchPos);
@@ -590,6 +607,7 @@ class _HomePageState extends State<HomePage> {
         adoptLocal: adoptLocal);
     if (load == null || !mounted) return;
     setState(() => load.isEmpty ? _cal.reset() : _cal.loadJson(load));
+    _keeper.restart(); // a new calibration: drift is measured from it
     _applyHorn();
     _prefs?.setString(_calKey, _cal.toJson());
   }
@@ -711,7 +729,6 @@ class _HomePageState extends State<HomePage> {
     await _ensurePitch();
     if (!mounted) return;
     setState(() => _calibrating = true);
-    _upper.reset();
     final result = await Navigator.of(context).push<SlideCalibration>(
       MaterialPageRoute(
         fullscreenDialog: true,
@@ -731,6 +748,7 @@ class _HomePageState extends State<HomePage> {
       _mockCalHorn = null;
       if (result != null) {
         _cal.loadJson(result.toJson());
+        _keeper.restart(); // a new calibration: drift is measured from it
         _livePos.horn = _cal.horn;
       }
     });
@@ -935,7 +953,7 @@ class _HomePageState extends State<HomePage> {
     _lip = null;
     _blind = false;
     _ledFresh = false;
-    _upper.reset();
+    _keeper.restart(newSource: true);
     _hideCalPrompt();
     _calPrompted = false; // a different source: offer again if it needs it
     _status = useMock ? 'Mock mode' : 'Tap to connect';
@@ -972,6 +990,7 @@ class _HomePageState extends State<HomePage> {
     _calSyncTimer?.cancel();
     _acct?.removeListener(_applyHorn);
     _saveCal();
+    _keeper.dispose();
     _frames.close();
     _pitchSub?.cancel();
     _pitchDetector.dispose();
@@ -1285,6 +1304,10 @@ class _HomePageState extends State<HomePage> {
                 onHidePractice: () => _setPracticeHidden(true),
                 calibrated: _cal.calibrated,
                 upperLearned: _cal.learnedUpper.length,
+                driftCents:
+                    _keeper.drift.notes.isEmpty ? null : _cal.driftCents,
+                onResetDrift: () => setState(_keeper.drift.reset),
+                podTempC: _source.isMock ? null : _source.power?.tempC,
                 instrument: _acct?.currentInstrument?.name,
                 onCalibrate: _openCalibration,
                 positionHistory: _posHistory,

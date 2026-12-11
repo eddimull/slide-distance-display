@@ -129,21 +129,35 @@ class PodPower {
   final bool usb;
   final bool charged;
   final int millivolts;
+
+  /// The board's temperature (°C) from the pod's accelerometer, firmware
+  /// 0.6.7 and up; null when it doesn't say. It's inside the pod's case on
+  /// the slide, so it follows the room, the hand and the horn slowly: a
+  /// factor to log next to the pitch drift, not the horn's temperature.
+  final double? tempC;
   const PodPower(
       {required this.percent,
       required this.usb,
       this.charged = false,
-      required this.millivolts});
+      required this.millivolts,
+      this.tempC});
 
   /// From the power characteristic: percent (0xFF = unknown), flags (bit 0:
-  /// USB), mV (u16 LE).
+  /// USB), mV (u16 LE), then (0.6.7) temperature in 0.01 °C (i16 LE,
+  /// −32768 = unknown).
   static PodPower? fromBytes(List<int> b) {
     if (b.length < 4) return null;
+    double? temp;
+    if (b.length >= 6) {
+      final raw = (b[4] | (b[5] << 8)).toSigned(16);
+      if (raw != -32768) temp = raw / 100;
+    }
     return PodPower(
       percent: b[0] <= 100 ? b[0] : null,
       usb: b[1] & 1 == 1,
       charged: b[1] & 3 == 3,
       millivolts: b[2] | (b[3] << 8),
+      tempC: temp,
     );
   }
 

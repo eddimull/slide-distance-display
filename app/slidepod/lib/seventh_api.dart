@@ -208,6 +208,7 @@ class SeventhApi {
     required List<Map<String, Object?>> cards,
     String? appBuild,
     Map<String, Object?>? pod,
+    Map<String, Object?>? conditions,
   }) async {
     final m = await _send('POST', '/rounds', token: token, body: {
       'game': game,
@@ -217,6 +218,7 @@ class SeventhApi {
       'client_score': clientScore,
       'cards': cards,
       'pod': ?pod,
+      'conditions': ?conditions,
     });
     return PostedRound((m['score'] as num).toInt(), Standing.fromJson(m['all']),
         Standing.fromJson(m['week']));

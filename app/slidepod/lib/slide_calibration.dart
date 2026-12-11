@@ -104,6 +104,16 @@ class SlideCalibration {
   /// Positive = the horn plays sharp on that partial.
   final _offset = List.filled(_nPartials, 0.0);
 
+  /// How far the horn has moved since it was calibrated, in semitones,
+  /// shared by every partial (positive = sharp): the air in it warming up
+  /// or cooling (about 3¢ per °C), the tuning slide pulled or pushed. Kept
+  /// up from the notes played ([DriftTracker]); not saved, as a horn picked
+  /// up again starts from where it was calibrated.
+  double drift = 0;
+
+  /// [drift] in cents.
+  double get driftCents => 100 * drift;
+
   /// Anchors (mm, semitones), sorted by mm, once calibrated.
   List<(double, double)> _anchors = const [];
   List<double> _tangents = const [];
@@ -202,6 +212,7 @@ class SlideCalibration {
       tubing: h.tubing,
       partial: h.partial,
       semis: h.semis +
+          drift +
           (h.partial < minPartial ? _overallOffset : _offset[h.partial - minPartial]),
     );
   }
@@ -217,11 +228,13 @@ class SlideCalibration {
   /// note): the position plus the horn's overall tuning, partials 2–4.
   /// Uncalibrated, or a note the spot doesn't give: the chart position.
   /// Partials past [maxPartial] (alto clef's C5, D♭5) take its offset; a
-  /// pedal, the horn's overall tuning.
+  /// pedal, the horn's overall tuning. Calibrated, the [drift] since is
+  /// added to all of these.
   double expectedSemis(Spot spot, {int? midi}) {
     if (!calibrated) return spot.semis;
-    double off(int n) => _offset[n.clamp(minPartial, maxPartial) - minPartial];
-    if (midi == null) return spot.semis + _overallOffset;
+    double off(int n) =>
+        _offset[n.clamp(minPartial, maxPartial) - minPartial] + drift;
+    if (midi == null) return spot.semis + _overallOffset + drift;
     final freq = 440.0 * math.pow(2, (midi - 69) / 12);
     for (var n = minPartial; n <= 12; n++) {
       if (horn.midiAtSpot(n, spot) != midi) continue;
@@ -233,7 +246,7 @@ class SlideCalibration {
     if (horn.midiAtSpot(1, spot) == midi) {
       return expectedSemis(spot);
     }
-    return spot.semis;
+    return spot.semis + drift;
   }
 
   /// [pitchHit] as `(partial, semitones)`.
@@ -289,8 +302,11 @@ class SlideCalibration {
   /// Adds one steady upper-partial note heard while playing: how far, in
   /// cents, the ideal-horn slide for that pitch sat from where the ToF had
   /// the slide (`100·(sensed − pitch)`). Returns whether it was taken.
+  /// The [drift] at the time is taken off: that's the whole horn moving,
+  /// not this partial.
   bool addUpperNote(int n, double cents) {
     if (n < firstUpper || n > maxPartial || !calibrated) return false;
+    cents -= driftCents;
     if ((cents - partialOffsetCents(n)).abs() > maxNoteDeviation) return false;
     final notes = _notes[n - minPartial]..add(cents);
     if (notes.length > maxNotes) notes.removeAt(0);
@@ -584,6 +600,7 @@ class SlideCalibration {
     }
     _closedSum = 0;
     _closedCount = 0;
+    drift = 0;
     _offset.fillRange(0, _nPartials, 0);
     _anchors = const [];
     _tangents = const [];

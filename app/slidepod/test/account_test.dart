@@ -160,6 +160,34 @@ void main() {
     expect(server.bodyOf('POST', '/rounds').containsKey('pod'), isFalse);
   });
 
+  test('a round says how the horn had drifted, and what might explain it',
+      () async {
+    final (a, server) = await account();
+    server.routes['POST /api/auth/google'] = (200, signedIn);
+    await a.signInWithGoogle('t');
+    server.routes['POST /api/rounds'] = (201, {'score': 0, 'all': null, 'week': null});
+    final round = FlashCardRound()
+      ..results.add(CardResult(
+          card: PositionDeck().cards[3], from: 1, position: 4, ms: 840,
+          base: 100, multiplier: 1, parMs: 900, comboAfter: 1));
+    a.conditions = () => const PlayingConditions(
+        driftCents: 12.345, driftNotes: 9, podTempC: 27.3449, playedSeconds: 141.6);
+    await a.postRound('position_flash', 1, round);
+    expect(server.bodyOf('POST', '/rounds')['conditions'], {
+      'drift_cents': 12.3, 'drift_notes': 9, 'pod_temp_c': 27.34, 'played_s_5m': 142,
+    });
+    // No temperature (older firmware): left out.
+    a.conditions = () => const PlayingConditions(
+        driftCents: 0, driftNotes: 0, playedSeconds: 0);
+    await a.postRound('position_flash', 1, round);
+    expect(server.bodyOf('POST', '/rounds')['conditions'],
+        {'drift_cents': 0.0, 'drift_notes': 0, 'played_s_5m': 0});
+    // Mock or no pod: none at all.
+    a.conditions = () => null;
+    await a.postRound('position_flash', 1, round);
+    expect(server.bodyOf('POST', '/rounds').containsKey('conditions'), isFalse);
+  });
+
   test('a connected pod is registered, linked or not', () async {
     final (a, server) = await account();
     const pod = PodInfo(
