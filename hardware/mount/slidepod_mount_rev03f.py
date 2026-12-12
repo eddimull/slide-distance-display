@@ -57,6 +57,8 @@ P.update(
     SCREW_CLEAR=2.4, SCREW_PILOT=1.6, SCREW_DEPTH=8.0,
     HEAD_D=4.0, HEAD_SINK=1.6,                      # counterbore for the head
     SADDLE_FRONT_SETBACK=10.0,
+    TUBE_STRAP_W=26.0,  # tube strap tunnel: 1" elastic hook-and-loop (13 for 1/2" straps);
+                        # STRAP_T (2.5) still sets its height, the most the pod top allows
     # second fin (rev03/fin): sensor level with J3 on the board's centre line (board y 10),
     # turned so its long side runs along y; stiffened area x -4.4..2.4, y SENSOR_Y -3.0..+5.5
     SENSOR_Y=-26.5, SENSOR_X=-1.0, SENSOR_W=2.4, SENSOR_HT=4.4,
@@ -268,9 +270,11 @@ def build(p):
     # --- straps -------------------------------------------------------------------------------
     st, sw, eb = p['STRAP_T'], p['STRAP_W'], p['EAR_BAR']
     t1 = tube_flat - p['TUNNEL_ROOF']
-    zc = sz1 - eb - sw / 2
+    tw = p['TUBE_STRAP_W']
+    zc = sz1 - eb - tw / 2
+    assert zc - tw / 2 >= sz0 + 0.8, 'saddle too short for the tube strap'
     assert t1 - st >= yT, 'tube tunnel runs into the pod top'
-    body = body.cut(box(-hx - 1, hx + 1, t1 - st, t1, zc - sw / 2, zc + sw / 2))
+    body = body.cut(box(-hx - 1, hx + 1, t1 - st, t1, zc - tw / 2, zc + tw / 2))
     bt0 = za - flat_d + p['TUNNEL_ROOF']
     bty0 = y_bot + p['BRACE_STRAP_Y0']
     assert bt0 + st + 0.8 <= pz0 + 0.01, 'back wall too thin for the brace tunnel'
@@ -324,7 +328,7 @@ def build(p):
         body = body.cut(cut)
         lid = lid.cut(cut)
     rt = p['TUBE_EXIT_R']
-    tz_a, tz_b = zc - sw / 2 - m, zc + sw / 2 + m
+    tz_a, tz_b = zc - tw / 2 - m, zc + tw / 2 + m
     for sg in (-1, 1):
         xc, yc = sg * (hx - rt), t1 + rt
         cut = box(xc, sg * (hx + 1), t1, yc, tz_a, tz_b)
