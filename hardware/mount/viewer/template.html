@@ -85,7 +85,7 @@ h2 { font-size: 1rem; margin: 0 0 6px; font-weight: 600; }
   <button class="chip" id="t-lid" data-group="lid" aria-pressed="false"><span class="sw" style="background:#9fb0a9"></span>Cover</button>
   <button class="chip" id="t-ghost" data-ghost aria-pressed="false">See-through mount</button>
   <button class="chip" id="t-elec" data-group="elec" aria-pressed="true"><span class="sw" style="background:#1b8f74"></span>Board, module, fin</button>
-  <button class="chip" id="t-bat" data-group="battery" aria-pressed="true"><span class="sw" style="background:#4d5fb8"></span>Battery</button>
+  <button class="chip" id="t-bat" data-group="battery" aria-pressed="true"><span class="sw" style="background:#c9ccd1"></span>Battery</button>
   <button class="chip" id="t-horn" data-group="horn" aria-pressed="true"><span class="sw" style="background:#c29a45"></span>Tube, brace, crossbars</button>
 </div>
 
@@ -134,8 +134,8 @@ h2 { font-size: 1rem; margin: 0 0 6px; font-weight: 600; }
   scene.add(fill);
 
   const groups = { mount: [], lid: [], elec: [], battery: [], horn: [] };
-  const groupOf = { mount: 'mount', lid: 'lid', board: 'elec', module: 'elec', fin: 'elec', sensor: 'elec', tail: 'elec', caps: 'elec', switch: 'elec', usb: 'elec', battery: 'battery' };
-  const colorOf = { mount: 0xc9cfcc, lid: 0x9fb0a9, board: 0x1b8f74, module: 0xb8bcc2, fin: 0x1b8f74, sensor: 0x151515, tail: 0xd9a441, caps: 0x8a6d3b, switch: 0x2b2b2b, usb: 0x9aa0a6, battery: 0x4d5fb8 };
+  const groupOf = { mount: 'mount', lid: 'lid', board: 'elec', module: 'elec', fin: 'elec', sensor: 'elec', tail: 'elec', caps: 'elec', switch: 'elec', usb: 'elec', jst: 'elec', 'switch cap': 'elec', battery: 'battery', 'battery tape': 'battery', 'wire red': 'battery', 'wire black': 'battery' };
+  const colorOf = { mount: 0xc9cfcc, lid: 0x9fb0a9, board: 0x1b8f74, module: 0xb8bcc2, fin: 0x1b8f74, sensor: 0x151515, tail: 0xd9a441, caps: 0x8a6d3b, switch: 0x2b2b2b, usb: 0x9aa0a6, jst: 0xe8e2cf, 'switch cap': 0x3f7fbf, battery: 0xc9ccd1, 'battery tape': 0xe0861e, 'wire red': 0xc62f28, 'wire black': 0x222222 };
 
   let mountMat, mountEdges;
   for (const [name, m] of Object.entries(data.parts)) {
@@ -147,11 +147,11 @@ h2 { font-size: 1rem; margin: 0 0 6px; font-weight: 600; }
     const flat = g.toNonIndexed();
     flat.computeVertexNormals();
     const mat = new THREE.MeshStandardMaterial({
-      color: isHorn ? 0xc29a45 : colorOf[name], metalness: isHorn ? 0.3 : 0.0,
-      roughness: isHorn ? 0.45 : 0.75, flatShading: !name.startsWith('crossbar') && name !== 'tube' && name !== 'brace',
+      color: isHorn ? 0xc29a45 : colorOf[name], metalness: isHorn ? 0.3 : name === 'battery' ? 0.55 : 0.0,
+      roughness: isHorn ? 0.45 : name === 'battery' ? 0.35 : name.startsWith('wire') ? 0.5 : 0.75, flatShading: !name.startsWith('crossbar') && name !== 'tube' && name !== 'brace' && name !== 'battery' && !name.startsWith('wire'),
       transparent: isHorn, opacity: isHorn ? 0.35 : 1, side: THREE.DoubleSide, depthWrite: !isHorn,
     });
-    const mesh = new THREE.Mesh(name.startsWith('crossbar') || name === 'tube' || name === 'brace' ? (function () { g.computeVertexNormals(); return g; })() : flat, mat);
+    const mesh = new THREE.Mesh(name.startsWith('crossbar') || name === 'tube' || name === 'brace' || name === 'battery' || name.startsWith('wire') ? (function () { g.computeVertexNormals(); return g; })() : flat, mat);
     mesh.renderOrder = isHorn ? 2 : 1;
     scene.add(mesh);
     groups[grp].push(mesh);
