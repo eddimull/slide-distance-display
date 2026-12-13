@@ -42,7 +42,8 @@ class Account extends ChangeNotifier {
 
   static const _tokenKey = 'seventh_token',
       _idKey = 'seventh_player_id',
-      _nameKey = 'seventh_player_name';
+      _nameKey = 'seventh_player_name',
+      _providerKey = 'seventh_provider';
 
   String? _token;
   Player? _player;
@@ -50,6 +51,10 @@ class Account extends ChangeNotifier {
   bool get available => platform != null;
   bool get signedIn => _token != null && _player != null;
   Player? get player => _player;
+
+  /// How the player signed in on this phone: 'google' or 'apple' (null:
+  /// signed out, or signed in before the app kept it).
+  String? get provider => signedIn ? prefs.getString(_providerKey) : null;
 
   /// Signed in, but no leaderboard name yet: rounds post, but the boards
   /// show them nameless, so ask for one.
@@ -69,11 +74,11 @@ class Account extends ChangeNotifier {
     await loadInstruments();
   }
 
-  Future<void> signInWithGoogle(String idToken) async =>
-      _signedIn(await api.signInWithGoogle(idToken, device: platform));
+  Future<void> signInWithGoogle(String idToken) async => _signedIn(
+      await api.signInWithGoogle(idToken, device: platform), 'google');
 
-  Future<void> signInWithApple(String idToken, {String? code}) async =>
-      _signedIn(await api.signInWithApple(idToken, code: code, device: platform));
+  Future<void> signInWithApple(String idToken, {String? code}) async => _signedIn(
+      await api.signInWithApple(idToken, code: code, device: platform), 'apple');
 
   /// Throws [ApiException] (e.g. "That name is taken.").
   Future<void> setName(String name) async =>
@@ -334,9 +339,10 @@ class Account extends ChangeNotifier {
     }
   }
 
-  Future<void> _signedIn(SignIn s) async {
+  Future<void> _signedIn(SignIn s, String provider) async {
     _token = s.token;
     await prefs.setString(_tokenKey, s.token);
+    await prefs.setString(_providerKey, provider);
     await _setPlayer(s.player);
     unawaited(loadPods());
     unawaited(loadInstruments());
@@ -362,6 +368,7 @@ class Account extends ChangeNotifier {
     await prefs.remove(_tokenKey);
     await prefs.remove(_idKey);
     await prefs.remove(_nameKey);
+    await prefs.remove(_providerKey);
     notifyListeners();
   }
 }
