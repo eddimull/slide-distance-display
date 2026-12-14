@@ -150,6 +150,10 @@ class FlashCard {
 abstract class FlashDeck {
   List<FlashCard> get cards;
 
+  /// Positions that play [card]'s note but don't count (Alternate
+  /// Universe: its usual one). Playing it there earns a hint.
+  Set<int> offLimits(FlashCard card) => const {};
+
   /// The next card: never one the slide already answers, nor the same card
   /// twice running. [answered]: the round's own test of where the slide is
   /// (its windows centred on the calibrated horn), on top of [from]'s.
@@ -288,6 +292,36 @@ class NoteDeck extends FlashDeck {
   }
 }
 
+/// Alternate Universe: Play the Note's full range (E2–B♭4, partials 2–8,
+/// the open horn), but a note's usual position doesn't count: the lowest
+/// numbered of those that play it (A♭4's is 1st, though it's flat there).
+/// Only the notes with another position are dealt: E3 to A♭4.
+class AlternateDeck extends NoteDeck {
+  AlternateDeck() : super(lowMidi: 40, highMidi: 70, maxPartial: 8);
+
+  /// Every open position that plays [midi] on the deck's partials.
+  Set<int> allSpotsFor(int midi) => super.spotsFor(midi);
+
+  /// The usual position: the lowest numbered.
+  int? usualFor(int midi) {
+    final all = allSpotsFor(midi);
+    return all.isEmpty ? null : all.reduce(math.min);
+  }
+
+  @override
+  Set<int> spotsFor(int midi) {
+    final all = allSpotsFor(midi);
+    if (all.length < 2) return const {};
+    return {...all}..remove(all.reduce(math.min));
+  }
+
+  @override
+  Set<int> offLimits(FlashCard card) {
+    final u = card.midi == null ? null : usualFor(card.midi!);
+    return u == null ? const {} : {u};
+  }
+}
+
 class CardResult {
   final FlashCard card;
 
@@ -343,9 +377,10 @@ class CardResult {
 }
 
 /// The right note, played the wrong way: in an open position when the card
-/// wants the trigger (Trigger Zone), or with the trigger when it wants an
-/// open position. Only a hint: it scores nothing either way.
-enum TriggerHint { useTrigger, noTrigger }
+/// wants the trigger (Trigger Zone), with the trigger when it wants an open
+/// position, or in its usual position when that's off ([FlashDeck.offLimits],
+/// Alternate Universe). Only a hint: it scores nothing either way.
+enum TriggerHint { useTrigger, noTrigger, usualPosition }
 
 /// One round. Feed it the time and where the slide is ([update]); it moves
 /// through the countdown, the cards, and the result of each.
@@ -765,6 +800,12 @@ class FlashCardRound {
   TriggerHint? _wrongWay(double semis) {
     final c = card!, midi = c.midi;
     if (midi == null) return null;
+    // In a position that doesn't count (Alternate Universe): found with
+    // the same horn-centred windows the answers use, so a horn that plays
+    // sharp (an in-tune E♭4 in 3rd at 2.65) still gets the hint.
+    for (final p in deck.offLimits(c)) {
+      if (_inWindow(c, p, semis, rules.tolerance)) return TriggerHint.usualPosition;
+    }
     final at = horn.spotFor(midi, semis, rules.tolerance);
     if (at == null || c.positions.contains(at.code)) return null;
     final wantsTrigger = c.positions.every((p) => p >= 10);

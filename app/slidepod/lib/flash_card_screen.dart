@@ -56,6 +56,9 @@ class FlashGameSpec {
   /// can't play it.
   final List<Tubing> valves;
 
+  /// A Training drill, not a Learn level: no level to pass.
+  final bool training;
+
   const FlashGameSpec({
     required this.id,
     required this.title,
@@ -71,6 +74,7 @@ class FlashGameSpec {
     this.rules = const FlashCardRules(),
     this.rulesVersion = 1,
     this.valves = const [],
+    this.training = false,
   });
 
   bool get needsPitch => rules.needsPitch;
@@ -78,7 +82,12 @@ class FlashGameSpec {
   /// Whether [horn] can play it.
   bool playableOn(Horn horn) => valves.every(horn.tubings.contains);
 
-  String get levelLabel => 'LEVEL $level · ${levelName.toUpperCase()}';
+  String get levelLabel => training
+      ? 'TRAINING · ${levelName.toUpperCase()}'
+      : 'LEVEL $level · ${levelName.toUpperCase()}';
+
+  /// The name on the scores screen.
+  String get scoresSubtitle => training ? title : '$title · Level $level';
 }
 
 // All levels count the slide within ±0.6 of a position (rules version 2 of
@@ -400,6 +409,27 @@ final triggerZoneLevels = [
     ),
 ];
 
+/// Alternate Universe (Training): Play the Note at full range, but not in a
+/// note's usual position ([AlternateDeck]). Played and scored as Play the
+/// Note: 30 s, faster scores more, within ±10¢ earns a bonus.
+final alternateUniverse = FlashGameSpec(
+  id: 'alternate_universe',
+  title: 'Alternate Universe',
+  level: 1,
+  levelName: 'Full range',
+  summary: 'E3–A♭4 · bass clef',
+  headline: 'Alternate Universe',
+  firstStep: ('A note comes up, E3 to A♭4.',
+      'Play it in a position that isn\'t its usual one.'),
+  thirdStep: 'Within ±10¢ earns a bonus on top.',
+  notes: true,
+  showNames: false,
+  deck: AlternateDeck.new,
+  rules: _played,
+  rulesVersion: 1,
+  training: true,
+);
+
 /// Every level of every game.
 final allGameSpecs = [
   ...positionFlashLevels,
@@ -409,6 +439,7 @@ final allGameSpecs = [
   ...altoNoteFlashLevels,
   ...altoPlayTheNoteLevels,
   ...triggerZoneLevels,
+  alternateUniverse,
 ];
 
 /// A flash-card game ([positionFlash], [noteFlash], [playTheNote]): a card comes up, put
@@ -448,6 +479,13 @@ class FlashCardScreen extends StatefulWidget {
   /// The player's seat as the scores stand now (null: no ranks here).
   final SeatStanding Function()? standing;
 
+  /// Whether the round is kept (saved here and posted). Training signed
+  /// out: shown, then thrown away.
+  final bool keep;
+
+  /// A round was played to the end (kept or not).
+  final VoidCallback? onRoundOver;
+
   const FlashCardScreen({
     super.key,
     required this.frames,
@@ -463,6 +501,8 @@ class FlashCardScreen extends StatefulWidget {
     this.next,
     this.onPlay,
     this.standing,
+    this.keep = true,
+    this.onRoundOver,
   });
 
   @override
@@ -637,6 +677,8 @@ class _FlashCardScreenState extends State<FlashCardScreen>
   Future<void> _submit() async {
     if (_submitted) return;
     _submitted = true;
+    widget.onRoundOver?.call();
+    if (!widget.keep) return;
     final avg = _round.avgMs;
     final rank = await widget.scores.submit(
       widget.spec.id,
@@ -690,7 +732,7 @@ class _FlashCardScreenState extends State<FlashCardScreen>
           scores: widget.scores,
           gameId: widget.spec.id,
           title: widget.spec.title,
-          subtitle: '${widget.spec.title} · Level ${widget.spec.level}',
+          subtitle: widget.spec.scoresSubtitle,
           account: widget.account,
         ),
       ));
@@ -1131,9 +1173,14 @@ class _FlashCardScreenState extends State<FlashCardScreen>
                             ? switch (_round.hint) {
                                 null => null,
                                 final h => Text(
-                                    h == TriggerHint.useTrigger
-                                        ? 'Use the trigger · ${_positions(card)}'
-                                        : 'No trigger · ${_positions(card)}',
+                                    switch (h) {
+                                      TriggerHint.useTrigger =>
+                                        'Use the trigger · ${_positions(card)}',
+                                      TriggerHint.noTrigger =>
+                                        'No trigger · ${_positions(card)}',
+                                      TriggerHint.usualPosition =>
+                                        "That's the usual position. Find another.",
+                                    },
                                     style: const TextStyle(
                                         fontSize: 16,
                                         fontWeight: FontWeight.w600,
@@ -1344,7 +1391,9 @@ class _FlashCardScreenState extends State<FlashCardScreen>
 
   /// This round passed its level for the first time.
   bool get _passedNow =>
-      _round.score >= levelUpScore && (_bestBefore ?? 0) < levelUpScore;
+      !widget.spec.training &&
+      _round.score >= levelUpScore &&
+      (_bestBefore ?? 0) < levelUpScore;
 
   /// The level this round opened; null if none.
   FlashGameSpec? get _unlocked => _passedNow ? widget.next : null;
@@ -1402,7 +1451,15 @@ class _FlashCardScreenState extends State<FlashCardScreen>
                           fontSize: 13,
                           color: _postError != null ? TakeStyle.warn : TakeStyle.accent)),
                 ),
-              if (!wasPassed && !_passedNow) ...[
+              if (!widget.keep)
+                const Padding(
+                  padding: EdgeInsets.only(top: 4),
+                  child: Text("Not kept: you're signed out.",
+                      key: Key('not-kept'),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 13, color: TakeStyle.muted)),
+                ),
+              if (!widget.spec.training && !wasPassed && !_passedNow) ...[
                 const SizedBox(height: 18),
                 _toPass(),
               ],

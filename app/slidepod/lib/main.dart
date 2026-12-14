@@ -247,8 +247,9 @@ class _HomePageState extends State<HomePage> {
       })();
   /// The player's training (daily routine, the Train tab's dot), once the
   /// account is open.
-  Future<Training> _openTraining() => _training ??= (() async =>
-      Training(await SharedPreferences.getInstance(), await _openAccount()))();
+  Future<Training> _openTraining() => _training ??= (() async => Training(
+      await SharedPreferences.getInstance(), await _openAccount(),
+      horn: () => _cal.horn))();
   Future<Training>? _training;
   Training? _train;
 
@@ -853,6 +854,8 @@ class _HomePageState extends State<HomePage> {
             ? const Center(child: CircularProgressIndicator())
             : TrainScreen(
                 topBar: _topBar('Train'),
+                onDrill: (d, {required kept}) => _playDrill(d, kept: kept),
+                onStart: () => _playRoutine(snap.data!),
                 train: TrainContext(
                     frames: _frames.stream,
                     cal: _cal,
@@ -866,6 +869,48 @@ class _HomePageState extends State<HomePage> {
                     connect: _scanAndConnect),
               ),
       );
+
+  /// Plays one drill; true if a round was played to the end. [kept]: its
+  /// result is saved and posted (signed out: shown, then thrown away).
+  Future<bool> _playDrill(TrainDrill drill, {required bool kept}) async {
+    final scores = await (_scores ??= HighScores.open());
+    final account = await _openAccount();
+    if (!mounted || !drill.playableOn(_cal.horn)) return false;
+    var played = false;
+    switch (drill) {
+      case TrainDrill.alternateUniverse:
+        await Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) => FlashCardScreen(
+              frames: _frames.stream,
+              cal: _cal,
+              scores: scores,
+              account: kept ? account : null,
+              spec: alternateUniverse,
+              ensureMic: _ensurePitch,
+              pod: (_) => _podPill(compact: true),
+              keep: kept,
+              onRoundOver: () => played = true),
+        ));
+      case TrainDrill.targetPractice:
+      case TrainDrill.longTones:
+      case TrainDrill.rangeExpansion:
+        break; // not built yet
+    }
+    return played;
+  }
+
+  /// Today's routine: each drill in turn; done once every one was played.
+  Future<void> _playRoutine(Training training) async {
+    var all = true;
+    for (final d in training.playableRoutine) {
+      if (!mounted) return;
+      if (!await _playDrill(d, kept: true)) {
+        all = false;
+        break; // backed out: the rest wait
+      }
+    }
+    if (all) await training.markDoneToday();
+  }
 
   /// Straight into the first game, from Easy mode's card.
   Future<void> _openPractice() async {

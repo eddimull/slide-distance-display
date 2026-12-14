@@ -207,7 +207,7 @@ class TrainScreen extends StatelessWidget {
           for (final (i, d) in TrainDrill.values.indexed)
             _row(d,
                 first: i == 0,
-                onTap: d.built && onDrill != null
+                onTap: d.playableOn(train.horn) && onDrill != null
                     ? () => onDrill!(d, kept: signedIn)
                     : null),
         ]),
@@ -253,6 +253,8 @@ class TrainScreen extends StatelessWidget {
             ),
             if (!d.built)
               const SeventhTag('Soon')
+            else if (!d.playableOn(train.horn))
+              const SeventhTag('Not on alto')
             else if (onTap != null)
               const Icon(Icons.chevron_right, color: Seventh.muted),
           ]),
