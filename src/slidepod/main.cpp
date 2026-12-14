@@ -15,8 +15,8 @@
  * and USB are combined, so it always resets the chip). Rev 0.3 has no power
  * switch: its side button (SW1, IO14) wakes it. See auto_off_tick().
  *
- * BLE service: GATT notify, 10-byte payload (raw_mm + filt_mm + pos + pitch
- * + level).
+ * BLE service: GATT notify, 16-byte payload (raw_mm + filt_mm + pos + pitch
+ * + level + gravity).
  * Each pod has a serial (its chip's factory MAC, 12 hex digits) and a name,
  * "SlidePod" plus the serial's last 4 digits until the app renames it. It
  * advertises the name, the service and the serial (manufacturer data), so
@@ -151,6 +151,14 @@ static constexpr uint16_t TOF_NO_READING = 0xFFFF;
 static volatile float g_pitchHz  = 0;   // 0 = no clear pitch
 static volatile float g_piezoRms = 0;   // ADC counts, for tuning amp gain
                                         // (the accelerometer: mg)
+
+// Which way is down, in the accelerometer's axes (mg): its readings
+// low-passed (~0.25 s), so the slide's own motion and the tube's ringing
+// average out and gravity is left. The app learns which way the slide
+// points while a note's played and calls the horn lowered when this turns
+// well away from it (Target Practice's reset between shots). All 0: no
+// accelerometer.
+static volatile float g_grav[3] = {0, 0, 0};
 
 // The pickup's level for the BLE payload, 0.1 units, held to the field.
 static uint16_t level10() {
@@ -323,8 +331,18 @@ static void imu_pitch_task(void*) {
       if (t0 != 0) counted += n;
       else if (n < 64) t0 = now;   // FIFO empty: start the clock
       for (int i = 0; i < n; i++) {
-        g_imuPitch.push(xyz[3 * i] * imu::kMgPerLsb, xyz[3 * i + 1] * imu::kMgPerLsb,
-                        xyz[3 * i + 2] * imu::kMgPerLsb);
+        const float gx = xyz[3 * i] * imu::kMgPerLsb, gy = xyz[3 * i + 1] * imu::kMgPerLsb,
+                    gz = xyz[3 * i + 2] * imu::kMgPerLsb;
+        g_imuPitch.push(gx, gy, gz);
+        // ~0.25 s at the nominal rate; primed with the first sample.
+        static const float kGravA = 1 - expf(-1 / (0.25f * ImuPitch::kNominalRate));
+        if (g_grav[0] == 0 && g_grav[1] == 0 && g_grav[2] == 0) {
+          g_grav[0] = gx; g_grav[1] = gy; g_grav[2] = gz;
+        } else {
+          g_grav[0] += kGravA * (gx - g_grav[0]);
+          g_grav[1] += kGravA * (gy - g_grav[1]);
+          g_grav[2] += kGravA * (gz - g_grav[2]);
+        }
         if (++sinceHop >= g_imuPitch.rateHz / 50) {   // every 20 ms
           sinceHop -= g_imuPitch.rateHz / 50;
           g_pitchHz = g_imuPitch.detect();
@@ -346,12 +364,14 @@ static void imu_pitch_task(void*) {
     // could finish on it. Only the log is throttled.
     if (n < 0) {
       g_pitchHz = 0;
+      g_grav[0] = g_grav[1] = g_grav[2] = 0;   // no reading: none, not stale
       t0 = 0;   // the measurement starts again (see above)
       counted = 0;
       if ((busErrors++ % 1000) == 0)
         Serial.printf("# imu: I2C read failed (%lu)\n", (unsigned long)busErrors);
     } else if (esp_timer_get_time() - lastSample > 100000) {
       g_pitchHz = 0;
+      g_grav[0] = g_grav[1] = g_grav[2] = 0;
     }
     // Measured up to the last block that came, not to now: during an outage
     // (polls that find the FIFO empty) the count stands still while now
@@ -490,7 +510,7 @@ static volatile uint8_t g_ledLevel = LED_LEVEL_MAX;
 #define SLIDEPOD_KEYS_UUID "d5e4000b-7537-4463-a441-27f2d3140fab"
 
 // Firmware version, reported in the info characteristic.
-#define SLIDEPOD_FW "0.6.8"
+#define SLIDEPOD_FW "0.6.9"
 
 // Longest name, in UTF-8 bytes: fits the scan response (31 bytes) with room
 // to spare, and the app's lists.
@@ -1217,16 +1237,24 @@ static void ble_init() {
 //                      the window pitch was found in (0.6.8+; Long Tones
 //                      scores the volume's steadiness by it). Older apps read
 //                      the first 8 bytes and ignore the rest.
+//                    + gravity x, y, z (i16 each, mg, the accelerometer's
+//                      axes; all 0 = none), which way is down (0.6.9+).
 static void ble_notify(uint16_t raw, uint16_t filt, uint16_t pos10k,
                        uint16_t pitch10, uint16_t lvl10) {
   if (!posChr || !posChr->getSubscribedCount()) return;
   if (g_otaActive) return;  // the link is busy with the update
-  uint8_t buf[10];
+  uint8_t buf[16];
   buf[0] = raw;       buf[1] = raw >> 8;
   buf[2] = filt;      buf[3] = filt >> 8;
   buf[4] = pos10k;    buf[5] = pos10k >> 8;
   buf[6] = pitch10;   buf[7] = pitch10 >> 8;
   buf[8] = lvl10;     buf[9] = lvl10 >> 8;
+  for (int k = 0; k < 3; k++) {
+    const float g = g_grav[k];
+    const int16_t v = g >= 32767.0f ? 32767 : g <= -32767.0f ? -32767 : (int16_t)lroundf(g);
+    buf[10 + 2 * k] = (uint16_t)v;
+    buf[11 + 2 * k] = (uint16_t)v >> 8;
+  }
   posChr->setValue(buf, sizeof(buf));
   posChr->notify();
 }

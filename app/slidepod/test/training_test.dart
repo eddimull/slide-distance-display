@@ -74,12 +74,10 @@ void main() {
       expect(t.doneToday, isFalse);
     });
 
-    test('nothing playable in the routine: no dot', () async {
+    test('nothing playable in the routine (an alto): no dot', () async {
       final (a, _) = await signedInAccount();
-      final t = Training(await SharedPreferences.getInstance(), a);
-      for (final d in TrainDrill.values.where((d) => d.built)) {
-        await t.setInRoutine(d, false);
-      }
+      final t = Training(await SharedPreferences.getInstance(), a,
+          horn: () => Horn.alto);
       expect(t.routine, isNotEmpty);
       expect(t.playableRoutine, isEmpty);
       expect(t.dot, isFalse);
@@ -384,9 +382,10 @@ void main() {
       await tester.tap(find.byKey(const Key('train-start')));
       expect(started, 1);
 
-      // Nothing built left in it: Start is off.
-      await t.setInRoutine(TrainDrill.alternateUniverse, false);
-      await t.setInRoutine(TrainDrill.rangeExpansion, false);
+      // Nothing left in it: Start is off.
+      for (final d in TrainDrill.values) {
+        await t.setInRoutine(d, false);
+      }
       await tester.pump();
       final start = tester.widget<FilledButton>(find.byKey(const Key('train-start')));
       expect(start.onPressed, isNull);
