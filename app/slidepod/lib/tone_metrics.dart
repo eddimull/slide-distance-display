@@ -19,6 +19,10 @@ class ToneMetrics {
   ToneMetrics({this.attackMs = 300, this.lipWindow = 5});
 
   int? _startMs, _lastMs, _firstSoundMs;
+
+  /// Whether the last reading had a pitch: the time up to the next one is
+  /// charged to it.
+  bool _sounding = false;
   int _soundedMs = 0;
   final _cents = <double>[];
   final _lips = <double>[];
@@ -32,15 +36,19 @@ class ToneMetrics {
     _startMs ??= ms;
     final dt = _lastMs == null ? 0 : ms - _lastMs!;
     _lastMs = ms;
+    if (_sounding) _soundedMs += dt;
+    _sounding = cents != null;
     if (cents == null) {
       _recentLip.clear();
       return;
     }
-    _soundedMs += dt;
     _firstSoundMs ??= ms;
     if (ms - _firstSoundMs! < attackMs) return;
     _cents.add(cents);
-    if (lipCents != null) {
+    if (lipCents == null) {
+      // A gap in the slide readings: the window starts over.
+      _recentLip.clear();
+    } else {
       _lips.add(lipCents);
       _recentLip.add(lipCents);
       if (_recentLip.length > lipWindow) _recentLip.removeAt(0);

@@ -108,7 +108,8 @@ Uint8List clickWav({bool accent = false, int sampleRate = 22050}) {
 /// Plays [clickWav]s: a player each for the accent and the beat, loaded
 /// once, so a click starts without decoding.
 class ClickPlayer {
-  AudioPlayer? _beat, _accent;
+  Future<AudioPlayer>? _beat, _accent;
+  bool _disposed = false;
 
   Future<AudioPlayer> _load(bool accent) async {
     final p = AudioPlayer();
@@ -121,19 +122,26 @@ class ClickPlayer {
   }
 
   /// Errors (no audio output) are swallowed: the beat is shown anyway.
+  /// Clicks while a player loads share that load.
   Future<void> click({required bool accent}) async {
+    if (_disposed) return;
     try {
-      final p = accent
-          ? (_accent ??= await _load(true))
-          : (_beat ??= await _load(false));
+      final p = await (accent
+          ? (_accent ??= _load(true))
+          : (_beat ??= _load(false)));
+      // Disposed while it loaded: [dispose] releases it; don't play.
+      if (_disposed) return;
       await p.seek(Duration.zero);
       p.play();
     } catch (_) {}
   }
 
+  /// Releases the players, including any still loading.
   void dispose() {
-    _beat?.dispose();
-    _accent?.dispose();
+    _disposed = true;
+    for (final f in [_beat, _accent]) {
+      f?.then((p) => p.dispose(), onError: (_) {});
+    }
   }
 }
 

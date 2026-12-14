@@ -129,6 +129,30 @@ void main() {
       expect(t.held, closeTo(0.7, 1e-9));
     });
 
+    test('time is charged to the reading it follows', () {
+      // Silent, then sounding only at the last reading: nothing sounded.
+      final a = ToneMetrics(attackMs: 0)
+        ..add(0, null)
+        ..add(1000, 0);
+      expect(a.soundedMs, 0);
+      expect(a.held, 0);
+      // Sounding, then silent at the last reading: it sounded the second.
+      final b = ToneMetrics(attackMs: 0)
+        ..add(0, 0)
+        ..add(1000, null);
+      expect(b.soundedMs, 1000);
+      expect(b.held, 1);
+    });
+
+    test('lipping needs readings in a row: a slide gap starts over', () {
+      final t = ToneMetrics(attackMs: 0, lipWindow: 3);
+      for (final (i, l) in [9.0, null, 9.0, 9.0, null, 9.0].indexed) {
+        t.add(i * 20, 0, lipCents: l);
+      }
+      expect(t.mostLipped, isNull);
+      expect(t.lipping, 9);
+    });
+
     test('most lipped: over a few readings, so one bad one doesn\'t count', () {
       final t = ToneMetrics(attackMs: 0, lipWindow: 3);
       for (final (i, l) in [
@@ -198,6 +222,60 @@ void main() {
         StaffEvent.rest(i * 12.0 + 8, 4),
       ],
     ];
+
+    test('notes split at barlines into values that can be drawn', () {
+      ScrollingStaff st(List<StaffEvent> e) =>
+          ScrollingStaff(events: e, beat: 0);
+      List<(double, double, bool)> parts(StaffEvent e) => [
+        for (final p in st([e]).piecesOf(e)) (p.start, p.beats, p.tied),
+      ];
+      // 8 counts from a downbeat: two tied whole notes.
+      expect(parts(const StaffEvent.note(50, 0, 8)), [
+        (0.0, 4.0, true),
+        (4.0, 4.0, false),
+      ]);
+      // 4 beats from beat 1: a dotted half tied over to a quarter.
+      expect(parts(const StaffEvent.note(50, 1, 4)), [
+        (1.0, 3.0, true),
+        (4.0, 1.0, false),
+      ]);
+      // A rest of 2 beats from beat 3: a quarter rest each side of the bar.
+      expect(parts(const StaffEvent.rest(3, 2)), [
+        (3.0, 1.0, true),
+        (4.0, 1.0, false),
+      ]);
+      // A rest of 3 beats: a half then a quarter (no dotted rests).
+      expect(parts(const StaffEvent.rest(0, 3)), [
+        (0.0, 2.0, true),
+        (2.0, 1.0, false),
+      ]);
+    });
+
+    test('a flat holds to the barline: a natural cancels it', () {
+      final st = ScrollingStaff(
+        beat: 0,
+        events: const [
+          StaffEvent.note(61, 0, 1), // D♭4
+          StaffEvent.note(62, 1, 1), // D4: needs a natural
+          StaffEvent.note(62, 2, 1), // D4 again: nothing
+          StaffEvent.note(61, 3, 1), // D♭4: the flat again
+          StaffEvent.note(62, 4, 1), // next bar: D4 plain
+          StaffEvent.note(49, 5, 1), // D♭3: another octave, its own flat
+          StaffEvent.note(49, 6, 4), // tied over the bar
+          StaffEvent.note(49, 10, 1), // after the tie, same bar: the flat again
+        ],
+      );
+      expect(st.accidentals(), {
+        0: 'flat',
+        1: 'natural',
+        2: 'none',
+        3: 'flat',
+        4: 'none',
+        5: 'flat',
+        6: 'none',
+        7: 'flat',
+      });
+    });
 
     testWidgets('draws at any beat, including before and after the music', (
       tester,
