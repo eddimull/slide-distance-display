@@ -19,7 +19,7 @@ enum TrainDrill {
   const TrainDrill(this.title, this.blurb);
 
   /// Whether the drill can be played yet (they arrive one at a time).
-  bool get built => false;
+  bool get built => this == alternateUniverse;
 }
 
 /// The player's training: which drills are in their daily routine, and

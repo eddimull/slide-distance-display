@@ -74,9 +74,12 @@ void main() {
       expect(t.doneToday, isFalse);
     });
 
-    test('nothing playable yet: no dot even with a routine', () async {
+    test('nothing playable in the routine: no dot', () async {
       final (a, _) = await signedInAccount();
       final t = Training(await SharedPreferences.getInstance(), a);
+      for (final d in TrainDrill.values.where((d) => d.built)) {
+        await t.setInRoutine(d, false);
+      }
       expect(t.routine, isNotEmpty);
       expect(t.playableRoutine, isEmpty);
       expect(t.dot, isFalse);
@@ -111,17 +114,24 @@ void main() {
       expect(find.byKey(const Key('train-start')), findsNothing);
     });
 
-    testWidgets('signed in: today\'s routine, Start off until a drill is built',
-        (tester) async {
+    testWidgets('signed in: today\'s routine; Start plays it', (tester) async {
       final (a, _) = await signedInAccount();
       final t = Training(await SharedPreferences.getInstance(), a);
       await t.setInRoutine(TrainDrill.longTones, false);
-      await tester.pumpWidget(MaterialApp(home: TrainScreen(train: trainContext(t))));
+      var started = 0;
+      await tester.pumpWidget(MaterialApp(
+          home: TrainScreen(train: trainContext(t), onStart: () => started++)));
 
       expect(find.text('Daily routine'), findsOneWidget);
       expect(find.text('DRILLS'), findsOneWidget);
       expect(find.byKey(const Key('drill-targetPractice-routine')), findsOneWidget);
       expect(find.byKey(const Key('drill-longTones-routine')), findsNothing);
+      await tester.tap(find.byKey(const Key('train-start')));
+      expect(started, 1);
+
+      // Nothing built left in it: Start is off.
+      await t.setInRoutine(TrainDrill.alternateUniverse, false);
+      await tester.pump();
       final start = tester.widget<FilledButton>(find.byKey(const Key('train-start')));
       expect(start.onPressed, isNull);
     });

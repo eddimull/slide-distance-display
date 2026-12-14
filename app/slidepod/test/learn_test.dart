@@ -111,7 +111,7 @@ void main() {
     });
 
     test('the levels: ids, ranges and names', () {
-      expect({for (final l in allGameSpecs) l.id}, hasLength(31));
+      expect({for (final l in allGameSpecs) l.id}, hasLength(32));
       expect(positionFlash.deck().cards.map((c) => c.label), ['1', '2', '3', '4']);
       expect(positionFlashAll.deck().cards, hasLength(7));
       final octave = noteFlashLevels[0].deck().cards;
