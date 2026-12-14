@@ -42,12 +42,15 @@ SWAP = [
     ('The saddle stops 10 mm short of the front face, clear of the slide lock. The cover is held '
      'by two M2 × 8 self-tapping screws, up through the bosses under its top edge into the saddle.',
      'The battery lies flat under the saddle, the board flat below it with its parts facing down, '
-     'and the cover is the underside (LEDs). The push button is on the bell side, pressed through a '
+     'and the cover is the underside, printed in clear resin so the LEDs show through it (no holes). '
+     'The board drops in under a lip on its top edge; two posts under the cover hold its bottom edge '
+     'down (no snap). The push button is on the bell side, pressed through a '
      'printed pin (orange) in the side wall. USB-C on the -X side, away from the '
      'bell. The second fin holds the sensor level with the board centre, so the pod sits centred '
      'under the tube. The cover takes four M2 × 8 self-tapping screws from below, two into each '
      'side block, so it fastens only to the pod. The back wall runs down to the underside, so the brace strap tunnel has a solid floor and the brace rail is tied in top and bottom. '
-     'The tube strap tunnel is 26 mm wide, for a 1 inch elastic hook-and-loop strap; the brace strap stays 1/2 inch.'),
+     'Fits from the rev 0.2 prints: board 0.4 a side, 1.85 mm screw pilots with a countersink, 1.5 mm cover, button pin 0.3 a side and 1.5 mm proud. '
+     'The tube strap tunnel is 26 mm wide, for a 1 inch elastic hook-and-loop strap. The brace strap is 1 inch too: the pod is too short for its 26 mm tunnel, so the back wall carries on down the brace as a tab about 11 mm below the underside.'),
     # (no apostrophes: these labels sit inside single-quoted JS strings)
     ('Tray width across the slide (back wall to rim)', 'Pod width across the slide'),
     ('Bottom edge below the tube centre', 'Underside below the tube centre'),

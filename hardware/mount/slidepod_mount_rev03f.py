@@ -16,7 +16,8 @@ brace toward the outer slide's crossbar, brace face z = 0), Y up toward the uppe
 player's left, toward the bell; -X the player's right.
 
 How it's built: the tray's inside (board, battery and fin pockets, the board's lip and
-snap, the sensor window, the USB-C cutout) is built exactly as in slidepod_mount_rev03.py
+snap (off here: cover posts hold the board), the sensor window, the USB-C cutout) is built
+exactly as in slidepod_mount_rev03.py
 and turned -90 deg about Z (its x becomes our -y, its y our x). That fixes the layout:
  - the USB-C faces -X (it can only face the side the board's bottom edge turns to);
  - the fin (rev03/fin, second layout) holds the sensor level with J3, which sits on the
@@ -73,6 +74,29 @@ P.update(
     PIN_GAP=0.15,       # pin's inner end to the stem tip, at rest (switch travel 0.2)
     PIN_W=3.0, PIN_X=(4.45, 6.75),   # shaft width along z; depth (old x): board face 4.2
     PIN_FLANGE=(4.4, 0.8), PIN_PROUD=0.8, PIN_CLR=0.15, PIN_FLOAT=0.35,
+)
+# What the rev 0.2 strap mount's SLA prints taught (slidepod_mount_rev02s.py, _1in), for the
+# first rev 0.3 print. Fits on this printer: about 0.3 a side for a part that goes straight in
+# or slides; the board was too tight at 0.25.
+P.update(
+    BOARD_FIT=0.4,
+    # M2 self-tappers split the body at a 1.6 pilot: 1.85, with a countersink at its mouth
+    SCREW_PILOT=1.85, PILOT_CSK=0.4,
+    # a 1.0 mm cover was very flimsy; 1.5 printed solid. It's printed in clear resin, so the
+    # LEDs show through it: no LED holes
+    LID_T=1.5, LED_HOLES=False,
+    # the button pin slides in its channel: 0.3 a side, not 0.15; and the bare switch lever
+    # on rev 0.2 was too small to work with a fingertip, so the pin stands further out
+    PIN_CLR=0.3, PIN_PROUD=1.5,
+    # flexing snaps didn't hold on rev 0.2 (and resin is brittle): no board snap; two posts
+    # under the cover press the board's bare strip below the module (board y 16.7-20, x 0-20)
+    SNAP_ZS=(),
+    COVER_POSTS=((3.0, 7.0), (13.0, 17.0)),   # board x ranges (KiCad, from the left edge)
+    POST_Y=(17.2, 19.5),                      # board y range (KiCad, down from the top edge)
+    # 1" (26 mm) elastic hook-and-loop brace strap too, as on rev 0.2. The pod is only ~19 mm
+    # tall, so its tunnel runs from just under the top (WALL) down past the underside: the back
+    # wall and brace rail carry on down the brace as a tab, BRACE_TAB_FLOOR under the tunnel
+    STRAP_W=26.0, BRACE_STRAP_Y0=None, BRACE_TAB_FLOOR=1.2,
 )
 
 
@@ -176,6 +200,12 @@ def build(p):
     x_r0 = x_r                           # +X tray wall
     x_r = x_r0 + p['SIDE_W']             # +X side block's outer face
     ys0 = yT - 0.5                       # saddle underside (fused 0.5 into the top)
+    # brace strap tunnel (y), and how far the back wall / brace rail reach down for it
+    if p['BRACE_STRAP_Y0'] is None:      # under the top wall, down past the underside
+        bty0 = yT - p['WALL'] - p['STRAP_W']
+    else:
+        bty0 = y_bot + p['BRACE_STRAP_Y0']
+    y_tab = min(y_bot, bty0 - p['BRACE_TAB_FLOOR'])
 
     # side block on -X: screws; cut away under the plug, and behind the board's snap
     side = box(x_l, x_w + 0.01, y_rim, yT, 0, L)
@@ -201,16 +231,16 @@ def build(p):
                            (RT, 'z', {'x': hx, 'y': horn_top}),
                            (p['BACK_ROUND'], 'x', {'y': horn_top, 'z': sz0})]))
     # brace rail: the pod's outline (cover's underside to the top) carried back over the brace
-    body = body.fuse(box(x_l, x_r, y_bot, yT, sz0, 0.01))
+    body = body.fuse(box(x_l, x_r, y_tab, yT, sz0, 0.01))
     # back wall down to the pod's underside (the cover starts in front of it), so the brace
     # strap's tunnel has a floor of the body: the rail, floor, back wall and top close a ring
     # round the strap instead of the rail's lower half hanging off a 0.5 mm skin
-    body = body.fuse(box(x_l, x_r, y_bot, y_rim + 0.01, 0, pz0))
+    body = body.fuse(box(x_l, x_r, y_tab, y_rim + 0.01, 0, pz0))
     body = body.cut(box(x_l - 1, x_w + 0.02, y_bot - 1, uy, p['USB_Z'] - uz / 2,
                         p['USB_Z'] + uz / 2))
     Ra = p['CORNER_R']
     ya, za = tube_apex, brace_apex
-    p0, p1 = V(0, y_bot - 5, za), V(0, ya - Ra, za)
+    p0, p1 = V(0, y_tab - 5, za), V(0, ya - Ra, za)
     p2, p3 = V(0, ya, za + Ra), V(0, ya, L + 20)
     kk = Ra * (1 - 2 ** -0.5)
     pm = V(0, ya - kk, za + kk)
@@ -227,9 +257,16 @@ def build(p):
     lid_old = lid_old.cut(box(x_top - 0.01, lid_in, py0, py1, pz0, pz1))
     lid_old = lid_old.cut(box(x_top - 1, lid_out + 1, x_l - TX - 1, py0 + 0.3,
                               p['USB_Z'] - p['USB_HALF'], p['USB_Z'] + p['USB_HALF']))
-    for lz in p['LEDS']:
+    for lz in (p['LEDS'] if p['LED_HOLES'] else ()):
         lid_old = lid_old.cut(cyl((x_top - 1, p['LED_Y'], lz), (lid_out + 1, p['LED_Y'], lz),
                                   p['LED_HOLE'] / 2))
+    # posts from the cover down onto the board's front face (the board's x runs from the
+    # front of the pod back: KiCad x 0 is at z board_z0 + BOARD_L)
+    bz_end = pz0 + f + p['BOARD_L']
+    for k0, k1 in p['COVER_POSTS']:
+        lid_old = lid_old.fuse(box(x_board + p['BOARD_T'], lid_in + 0.01,
+                                   p['BOARD_TOP_Y'] - p['POST_Y'][1],
+                                   p['BOARD_TOP_Y'] - p['POST_Y'][0], bz_end - k1, bz_end - k0))
     lid = rot(lid_old)
     # the plug notch through the cover too (the side block's notch, under it)
     lid = lid.cut(box(x_l - 1, x_w + 0.02, y_bot - 1, y_rim + 0.01, p['USB_Z'] - uz / 2,
@@ -241,6 +278,10 @@ def build(p):
         lid = lid.cut(cyl((xs, y_bot - 1, zs), (xs, y_bot + p['HEAD_SINK'], zs), p['HEAD_D'] / 2))
         body = body.cut(cyl((xs, y_rim - 0.5, zs), (xs, y_rim + p['SCREW_DEPTH'], zs),
                             p['SCREW_PILOT'] / 2))
+        cs = p['PILOT_CSK']
+        if cs > 0:
+            body = body.cut(Part.makeCone(p['SCREW_PILOT'] / 2 + cs + 0.5, p['SCREW_PILOT'] / 2,
+                                          cs + 0.5, V(xs, y_rim - 0.5, zs), V(0, 1, 0)))
         screws.append((xs, zs))
 
     # --- side button: pin channel through the +X wall (body above the seam, cover below) ---
@@ -276,7 +317,6 @@ def build(p):
     assert t1 - st >= yT, 'tube tunnel runs into the pod top'
     body = body.cut(box(-hx - 1, hx + 1, t1 - st, t1, zc - tw / 2, zc + tw / 2))
     bt0 = za - flat_d + p['TUNNEL_ROOF']
-    bty0 = y_bot + p['BRACE_STRAP_Y0']
     assert bt0 + st + 0.8 <= pz0 + 0.01, 'back wall too thin for the brace tunnel'
     assert bty0 + sw <= yT - p['WALL'], 'brace tunnel runs into the top'
     brace_tunnel = box(x_l - 1, x_r + 1, bty0, bty0 + sw, bt0, bt0 + st)
@@ -294,7 +334,7 @@ def build(p):
     body = body.cut(edge_cut(x_r, yT, 1, 1, sz1, L + 1))             # +X top, ahead of saddle
     body = body.cut(edge_cut(x_l, yT, -1, 1, sz1, L + 1))            # -X top, ahead of saddle
     for xe, sx in ((x_l, -1), (x_r, 1)):                             # bottom: rail, cover
-        body = body.cut(edge_cut(xe, y_bot, sx, -1, sz0 - 1, pz0 + 0.02))
+        body = body.cut(edge_cut(xe, y_tab, sx, -1, sz0 - 1, pz0 + 0.02))
         lid = lid.cut(edge_cut(xe, y_bot, sx, -1, 0, L + 1))
     body, lid = body.removeSplitter(), lid.removeSplitter()
 
@@ -375,14 +415,14 @@ def build(p):
     refs['lid'] = lid
     refs['pin'] = pin
     refs['tube'] = cyl((0, 0, -15), (0, 0, 70), tube_r)
-    refs['brace'] = cyl((0, y_bot - 15, bzc), (0, 0, bzc), brace_r)
+    refs['brace'] = cyl((0, y_tab - 15, bzc), (0, 0, bzc), brace_r)
     cr = p['CROSSBAR_D'] / 2
     for g in p['GAPS']:
         refs['crossbar %g' % g] = cyl((0, y_bot - 15, g + cr), (0, -12, g + cr), cr)
 
     info = dict(L=L, x_out=x_l, x_top=x_r, oy0=y_bot, oy1=yT, y_rim=y_rim,
                 sensor_face=sens_z0 + p['SENSOR_T'], horn_top=horn_top, saddle=(sz0, sz1),
-                screws=screws, sensor_x=0.0, sensor_y=ny(sen_x), usb_z=p['USB_Z'],
+                screws=screws, y_tab=y_tab, brace_tunnel=(bty0, bty0 + sw), sensor_x=0.0, sensor_y=ny(sen_x), usb_z=p['USB_Z'],
                 button=(x_r + p['PIN_PROUD'], p['BTN_Z']), pin_y=(ny(pd1), ny(pd0)),
                 stem_tip=nx(p['BTN_Y'] + p['BTN_BODY'][1] / 2 + p['BTN_STEM'][3]))
     return body, refs, info
@@ -403,6 +443,9 @@ def main():
              + info['button']))
     for g in P['GAPS']:
         print('  gap %.0f mm at 1st -> reads %.1f mm' % (g, g - info['sensor_face']))
+    print('brace strap tunnel y %.1f..%.1f (%.0f wide); back tab down to y %.1f, %.1f below the '
+          'underside' % (info['brace_tunnel'] + (P['STRAP_W'], info['y_tab'],
+                                                 info['oy0'] - info['y_tab'])))
     lid = refs['lid']
     for name, r in refs.items():
         if name in ('board', 'battery', 'fin', 'tail', 'caps', 'button', 'sensor', 'module',
