@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:slidepod/flash_card_game.dart';
 import 'package:slidepod/flash_card_screen.dart';
 import 'package:slidepod/long_tones.dart';
+import 'package:slidepod/range_expansion.dart';
 
 /// Rounds with known scores, shared with the server (slidepod-server's
 /// tests/Fixtures/score_vectors.json): its PHP scorer must agree with this
@@ -17,6 +18,74 @@ const fixture = 'test/fixtures/score_vectors.json';
 /// Long Tones sets (compact: each is thousands of readings), likewise
 /// shared with the server's tests/Fixtures.
 const longTonesFixture = 'test/fixtures/long_tones_vectors.json';
+
+/// Range Expansion rounds, likewise.
+const rangeFixture = 'test/fixtures/range_vectors.json';
+
+/// One seeded Range Expansion round: tuning, wobble, lipping and where
+/// (if anywhere) the player runs out of range come from the seed.
+Map<String, Object?> playRange(RangeLevel level, int seed) {
+  final rng = math.Random(seed);
+  final notes = level.notes;
+  // Where the range runs out: a note not reached (held under half), or
+  // never (cleared).
+  final failAt = seed.isEven ? -1 : 1 + rng.nextInt(notes.length - 1);
+  final tones = <(int, List<ToneReading>)>[];
+  for (final (i, midi) in notes.indexed) {
+    final off = (rng.nextDouble() - 0.5) * 2 * (seed % 3 == 0 ? 25 : 8);
+    final wobble = 1 + rng.nextDouble() * 15;
+    final lipBias = (rng.nextDouble() - 0.5) * 2 * 30;
+    final stopAt = i == failAt
+        ? rng.nextInt(RangeRules.noteMs ~/ 2)
+        : rng.nextDouble() < 0.2
+        ? RangeRules.noteMs ~/ 2 + rng.nextInt(RangeRules.noteMs ~/ 2)
+        : RangeRules.noteMs;
+    final rs = <ToneReading>[];
+    for (
+      var t = rng.nextInt(60);
+      t < RangeRules.noteMs;
+      t += 35 + rng.nextInt(15)
+    ) {
+      final gap = t >= stopAt;
+      final crack = rng.nextDouble() < 0.03;
+      rs.add((
+        ms: t,
+        cents: gap
+            ? null
+            : crack
+            ? -1200.0
+            : off +
+                  (t < 200 ? 20 * (1 - t / 200) : 0) +
+                  (rng.nextDouble() - 0.5) * 2 * wobble,
+        lip: gap || rng.nextDouble() < 0.05
+            ? null
+            : lipBias + (rng.nextDouble() - 0.5) * 8,
+        level: null,
+      ));
+    }
+    // As a round does, through the first note not reached.
+    final rounded = readLongTonesLog(longTonesLog([(midi, rs)])).single.$2;
+    tones.add((midi, rs));
+    if (!measureRangeNote(midi, rounded).reached) break;
+  }
+  final log = longTonesLog(tones);
+  final r = scoreRangeLog(level, log);
+  return {
+    'name': '${level.game} seed $seed',
+    'game': level.game,
+    'rules_version': RangeRules.version,
+    'cards': log,
+    'expected': {
+      'score': r.score,
+      'found': r.found,
+      'answered': r.notes.length,
+      'best_combo': 0,
+      'in_tune': r.inTune,
+      'cleared': r.cleared,
+      'notes': [for (final n in r.notes) n.points],
+    },
+  };
+}
 
 /// Plays one seeded round: how fast, how in tune and when it misses all
 /// come from the seed, so the rounds cover slow cards, misses, combos to
@@ -214,6 +283,29 @@ void main() {
       ex.any((e) => (e['tones'] as List).any((p) => (p as int) < 60)),
       isTrue,
     );
+
+    final rangeRounds = [
+      for (final level in RangeLevel.values)
+        for (var seed = 1; seed <= 2; seed++)
+          playRange(level, seed + 10 * level.index),
+      playRange(RangeLevel.troposphere, 3),
+    ];
+    final rj =
+        '${jsonEncode({'about': 'Range Expansion rounds and their scores from the app (test/score_vectors_test.dart).', 'rounds': rangeRounds})}\n';
+    final rFile = File(rangeFixture);
+    if (Platform.environment['UPDATE_VECTORS'] == '1' || !rFile.existsSync()) {
+      rFile.writeAsStringSync(rj);
+    }
+    expect(
+      rFile.readAsStringSync(),
+      rj,
+      reason:
+          'Range Expansion scoring changed: regenerate with '
+          'UPDATE_VECTORS=1, bump RangeRules.version, and update the server.',
+    );
+    final re = rangeRounds.map((r) => r['expected'] as Map).toList();
+    expect(re.any((e) => e['cleared'] == true), isTrue);
+    expect(re.any((e) => e['cleared'] == false), isTrue);
 
     // The rounds exercise what they should.
     final all = rounds.map((r) => r['expected'] as Map).toList();

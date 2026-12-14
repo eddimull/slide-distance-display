@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'account.dart';
 import 'account_screen.dart';
 import 'flash_card_screen.dart' show thousands;
+import 'take_style.dart' show noteName;
 import 'seventh_api.dart';
 import 'training.dart';
 import 'ui/seventh.dart';
@@ -534,8 +535,14 @@ class _ProfileTrainingScreenState extends State<ProfileTrainingScreen> {
   /// What each drill's trend measures, and how its value reads.
   static String _measure(TrainDrill d) => switch (d) {
     TrainDrill.alternateUniverse => 'Best round',
+    TrainDrill.longTones => 'Average tone',
+    TrainDrill.rangeExpansion => 'Highest',
     _ => 'Best',
   };
+
+  /// A trend's value as it reads: a note for Range Expansion.
+  static String _value(TrainDrill d, int v) =>
+      d == TrainDrill.rangeExpansion ? noteName(v) : thousands(v);
 
   Widget _trends(TrainingHistory h) {
     final rows = <Widget>[];
@@ -543,7 +550,7 @@ class _ProfileTrainingScreenState extends State<ProfileTrainingScreen> {
       final d = TrainDrill.fromWire(wire);
       final played = weeks.whereType<int>().toList();
       if (d == null || played.isEmpty) continue;
-      final was = played.length > 1 ? ' · was ${thousands(played.first)}' : '';
+      final was = played.length > 1 ? ' · was ${_value(d, played.first)}' : '';
       rows.add(
         Container(
           key: Key('trend-${d.name}'),
@@ -572,7 +579,7 @@ class _ProfileTrainingScreenState extends State<ProfileTrainingScreen> {
               SizedBox(
                 width: 64,
                 child: Text(
-                  thousands(played.last),
+                  _value(d, played.last),
                   textAlign: TextAlign.right,
                   style: Seventh.mono.copyWith(
                     fontSize: 14,
@@ -606,6 +613,22 @@ class _ProfileTrainingScreenState extends State<ProfileTrainingScreen> {
         '${_monthNames[d.month - 1].substring(0, 3)} ${d.day}';
   }
 
+  /// "Alternate Universe 4,860", "Range Expansion up to B4 · down to E1".
+  static String _sessionLine(
+    ({String drill, int rounds, int? best, int? lowest}) d,
+  ) {
+    final drill = TrainDrill.fromWire(d.drill);
+    final title = drill?.title ?? d.drill;
+    if (drill == TrainDrill.rangeExpansion) {
+      final parts = [
+        if (d.best != null) 'up to ${noteName(d.best!)}',
+        if (d.lowest != null) 'down to ${noteName(d.lowest!)}',
+      ];
+      return parts.isEmpty ? title : '$title ${parts.join(' · ')}';
+    }
+    return d.best == null ? title : '$title ${thousands(d.best!)}';
+  }
+
   Widget _sessions(TrainingHistory h) {
     if (h.sessions.isEmpty) {
       return _box(const Text('No sessions yet.', style: Seventh.bodyText));
@@ -615,11 +638,7 @@ class _ProfileTrainingScreenState extends State<ProfileTrainingScreen> {
         _Row(
           _dayLabel(s.day),
           key: Key('session-${s.day}'),
-          sub: [
-            for (final d in s.drills)
-              '${TrainDrill.fromWire(d.drill)?.title ?? d.drill} '
-                  '${thousands(d.best)}',
-          ].join(' · '),
+          sub: [for (final d in s.drills) _sessionLine(d)].join(' · '),
           trailing: Text(
             '${s.minutes} min',
             style: Seventh.mono.copyWith(fontSize: 13, color: Seventh.body),

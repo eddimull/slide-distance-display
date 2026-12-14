@@ -125,6 +125,7 @@ void main() {
       final (a, _) = await signedInAccount();
       final t = Training(await SharedPreferences.getInstance(), a);
       await t.setInRoutine(TrainDrill.longTones, false);
+      await t.setInRoutine(TrainDrill.rangeExpansion, false);
       expect(t.playableRoutine, [TrainDrill.alternateUniverse]);
       expect(t.dot, isTrue);
       await t.markDoneToday();
@@ -165,6 +166,7 @@ void main() {
       final (a, _) = await signedInAccount();
       final t = Training(await SharedPreferences.getInstance(), a);
       await t.setInRoutine(TrainDrill.longTones, false);
+      await t.setInRoutine(TrainDrill.rangeExpansion, false);
       await t.setInRoutine(TrainDrill.alternateUniverse, false);
       expect(t.dot, isFalse);
     });

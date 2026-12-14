@@ -296,6 +296,40 @@ void main() {
       expect(find.byKey(const Key('cal-2026-11-30-done')), findsOneWidget);
     });
 
+    testWidgets('Profile › Training: Range Expansion reads as notes',
+        (tester) async {
+      final (a, server) = await signedInAccount();
+      server.routes['GET /api/me/training'] = (
+        200,
+        {
+          'sessions': [
+            {
+              'day': '2026-12-12',
+              'minutes': 4,
+              'drills': [
+                {'drill': 'range_expansion', 'rounds': 3, 'best': 71, 'lowest': 28},
+              ],
+            },
+          ],
+          'trends': [
+            {
+              'drill': 'range_expansion',
+              'weeks': [null, null, 69, null, null, null, null, 71],
+            },
+          ],
+        }
+      );
+      final t = Training(await SharedPreferences.getInstance(), a, now: now);
+      tester.view.physicalSize = const Size(400, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(home: ProfileTrainingScreen(training: t)));
+      await tester.pumpAndSettle();
+      expect(find.text('Highest · was A4'), findsOneWidget);
+      expect(find.text('B4'), findsOneWidget);
+      expect(find.text('Range Expansion up to B4 · down to E1'), findsOneWidget);
+    });
+
     testWidgets('Profile › Training offline: says so, routine still there',
         (tester) async {
       final (a, _) = await signedInAccount();
@@ -352,6 +386,7 @@ void main() {
 
       // Nothing built left in it: Start is off.
       await t.setInRoutine(TrainDrill.alternateUniverse, false);
+      await t.setInRoutine(TrainDrill.rangeExpansion, false);
       await tester.pump();
       final start = tester.widget<FilledButton>(find.byKey(const Key('train-start')));
       expect(start.onPressed, isNull);

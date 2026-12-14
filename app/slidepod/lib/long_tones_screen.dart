@@ -470,7 +470,7 @@ class _LongTonesPlayScreenState extends State<LongTonesPlayScreen>
     return Scaffold(
       backgroundColor: Seventh.ground,
       body: SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

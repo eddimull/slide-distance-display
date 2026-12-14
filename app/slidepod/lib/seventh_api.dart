@@ -168,7 +168,10 @@ String localDay(DateTime t) =>
 class TrainingSession {
   final String day;
   final int minutes;
-  final List<({String drill, int rounds, int best})> drills;
+  /// Each drill's rounds and best: its best score (Long Tones: its best
+  /// average tone); Range Expansion: the highest note climbed ([best],
+  /// midi) and the lowest dived ([lowest]).
+  final List<({String drill, int rounds, int? best, int? lowest})> drills;
   const TrainingSession(this.day, this.minutes, this.drills);
 
   factory TrainingSession.fromJson(Map<String, dynamic> m) => TrainingSession(
@@ -179,7 +182,8 @@ class TrainingSession {
             (
               drill: (d as Map)['drill'] as String,
               rounds: (d['rounds'] as num).toInt(),
-              best: (d['best'] as num).toInt(),
+              best: (d['best'] as num?)?.toInt(),
+              lowest: (d['lowest'] as num?)?.toInt(),
             )
         ],
       );
@@ -202,7 +206,12 @@ class TrainingHistory {
   /// played that week).
   final Map<String, List<int?>> trends;
 
+  /// Range Expansion: each level's furthest round (new notes reached), by
+  /// its game.
+  final Map<String, int> range;
+
   const TrainingHistory({
+    this.range = const {},
     this.routine,
     this.days = const [],
     this.streak = 0,
@@ -220,6 +229,11 @@ class TrainingHistory {
           for (final s in (m['sessions'] as List? ?? const []))
             TrainingSession.fromJson(s as Map<String, dynamic>)
         ],
+        range: {
+          for (final MapEntry(:key, :value)
+              in ((m['range'] as Map?) ?? const {}).entries)
+            key as String: (value as num).toInt()
+        },
         trends: {
           for (final t in (m['trends'] as List? ?? const []))
             (t as Map)['drill'] as String: [

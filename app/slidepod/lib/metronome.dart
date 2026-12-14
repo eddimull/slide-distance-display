@@ -265,6 +265,8 @@ class TempoControl extends StatelessWidget {
                 ),
                 Switch(
                   key: const Key('click'),
+                  activeThumbColor: Seventh.ground,
+                  activeTrackColor: Seventh.accent,
                   value: m.clickOn,
                   onChanged: m.setClickOn,
                 ),

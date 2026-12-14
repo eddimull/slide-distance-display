@@ -20,6 +20,7 @@ import 'high_scores.dart';
 import 'high_scores_screen.dart';
 import 'instruments_screen.dart';
 import 'long_tones_screen.dart';
+import 'range_screen.dart';
 import 'learn_screen.dart';
 import 'live_position.dart';
 import 'live_view.dart';
@@ -911,8 +912,20 @@ class _HomePageState extends State<HomePage> {
               account: kept ? account : null,
               onSetPlayed: () => played = true),
         ));
-      case TrainDrill.targetPractice:
       case TrainDrill.rangeExpansion:
+        final training = await _openTraining();
+        if (!mounted) return false;
+        await Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) => RangeLevelsScreen(
+              input: LongTonesInput(
+                  frames: _frames.stream, cal: _cal, ensureMic: _ensurePitch),
+              account: kept ? account : null,
+              horn: _cal.horn,
+              best: kept ? training.history?.range ?? const {} : const {},
+              onRoundPlayed: () => played = true),
+        ));
+        if (kept) unawaited(training.load());
+      case TrainDrill.targetPractice:
         break; // not built yet
     }
     return played;
