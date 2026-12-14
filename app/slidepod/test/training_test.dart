@@ -160,8 +160,11 @@ void main() {
       expect(t.routine, isNot(contains(TrainDrill.rangeExpansion)));
     });
 
-    testWidgets('Pods: the linked pods, by name and serial', (tester) async {
+    testWidgets('Pods: fetched on opening, by name and serial; unlink asks first',
+        (tester) async {
       final (a, server) = await signedInAccount();
+      // The load at sign-in failed (offline): nothing yet.
+      expect(a.pods, isEmpty);
       server.routes['GET /api/pods'] = (
         200,
         {
@@ -170,11 +173,41 @@ void main() {
           ]
         }
       );
-      await a.loadPods();
       await tester.pumpWidget(MaterialApp(home: PodsScreen(account: a)));
+      await tester.pumpAndSettle();
 
       expect(find.text('Bass pod'), findsOneWidget);
       expect(find.text('A1B2C3D4E5F6 · firmware 0.6.7'), findsOneWidget);
+
+      server.routes['DELETE /api/pods/3'] = (204, null);
+      await tester.tap(find.byKey(const Key('unlink-3')));
+      await tester.pumpAndSettle();
+      expect(find.text('Unlink Bass pod?'), findsOneWidget);
+      await tester.tap(find.text('Unlink'));
+      await tester.pumpAndSettle();
+      expect(server.last('DELETE', '/pods/3'), isNotNull);
+      expect(find.text('Bass pod'), findsNothing);
+    });
+
+    testWidgets('each routine switch is named by its drill', (tester) async {
+      final handle = tester.ensureSemantics();
+      final (a, _) = await signedInAccount();
+      final t = Training(await SharedPreferences.getInstance(), a);
+      await tester.pumpWidget(MaterialApp(home: RoutineSettingsScreen(training: t)));
+      for (final d in TrainDrill.values) {
+        expect(
+            tester.getSemantics(find.byKey(Key('routine-${d.name}'))),
+            matchesSemantics(
+                label: '${d.title}\n${d.blurb}',
+                hasToggledState: true,
+                isToggled: true,
+                hasEnabledState: true,
+                isEnabled: true,
+                isFocusable: true,
+                hasTapAction: true,
+                hasFocusAction: true));
+      }
+      handle.dispose();
     });
   });
 }
