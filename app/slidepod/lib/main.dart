@@ -247,8 +247,9 @@ class _HomePageState extends State<HomePage> {
       })();
   /// The player's training (daily routine, the Train tab's dot), once the
   /// account is open.
-  Future<Training> _openTraining() => _training ??= (() async =>
-      Training(await SharedPreferences.getInstance(), await _openAccount()))();
+  Future<Training> _openTraining() => _training ??= (() async => Training(
+      await SharedPreferences.getInstance(), await _openAccount(),
+      horn: () => _cal.horn))();
   Future<Training>? _training;
   Training? _train;
 
@@ -874,7 +875,7 @@ class _HomePageState extends State<HomePage> {
   Future<bool> _playDrill(TrainDrill drill, {required bool kept}) async {
     final scores = await (_scores ??= HighScores.open());
     final account = await _openAccount();
-    if (!mounted) return false;
+    if (!mounted || !drill.playableOn(_cal.horn)) return false;
     var played = false;
     switch (drill) {
       case TrainDrill.alternateUniverse:

@@ -1,9 +1,13 @@
 import 'dart:math' as math;
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slidepod/flash_card_game.dart';
 import 'package:slidepod/flash_card_screen.dart';
+import 'package:slidepod/horn.dart';
+import 'package:slidepod/slide_calibration.dart';
+import 'package:slidepod/train_screen.dart';
 import 'package:slidepod/training.dart';
 
 import 'training_test.dart' show signedInAccount;
@@ -89,6 +93,22 @@ void main() {
       expect(round.hint, TriggerHint.usualPosition);
     });
 
+    test('a horn that plays sharp: the hint in its calibrated window too', () {
+      // This horn plays every note 0.8 further out than the chart: F3's 1st
+      // is at 0.8, outside the chart's ±0.6 but inside its own window.
+      round = FlashCardRound(
+          rules: rules,
+          deck: _OnlyAlternate('F3'),
+          centre: (spot, midi) => spot.semis + 0.8);
+      now = 0;
+      round.start(0);
+      play(rules.countdownMs + 20, 4, null);
+      card = round.card!;
+      play(1500, 1.8, 2); // the slide 0.8 out: this horn's F3 in 1st
+      expect(round.phase, FlashPhase.card);
+      expect(round.hint, TriggerHint.usualPosition);
+    });
+
     test('F3 in 6th: a hit, scored as Play the Note', () {
       play(1200, 6, 3);
       expect(round.phase, FlashPhase.feedback);
@@ -109,6 +129,35 @@ void main() {
       expect(t.dot, isTrue);
       await t.markDoneToday();
       expect(t.dot, isFalse);
+    });
+
+    test('on an alto: not playable, no dot', () async {
+      final (a, _) = await signedInAccount();
+      final t = Training(await SharedPreferences.getInstance(), a,
+          horn: () => Horn.alto);
+      expect(TrainDrill.alternateUniverse.playableOn(Horn.alto), isFalse);
+      expect(TrainDrill.alternateUniverse.playableOn(Horn.bass), isTrue);
+      expect(t.playableRoutine, isEmpty);
+      expect(t.dot, isFalse);
+    });
+
+    testWidgets('on an alto the row says so, and doesn\'t open', (tester) async {
+      final (a, _) = await signedInAccount();
+      final t = Training(await SharedPreferences.getInstance(), a,
+          horn: () => Horn.alto);
+      var opened = 0;
+      await tester.pumpWidget(MaterialApp(
+          home: TrainScreen(
+              train: TrainContext(
+                  frames: const Stream.empty(),
+                  cal: SlideCalibration(),
+                  training: t,
+                  account: a,
+                  horn: Horn.alto),
+              onDrill: (d, {required kept}) => opened++)));
+      expect(find.text('Not on alto'), findsWidgets);
+      await tester.tap(find.byKey(const Key('drill-alternateUniverse')));
+      expect(opened, 0);
     });
 
     test('taken out of the routine: nothing to play, no dot', () async {

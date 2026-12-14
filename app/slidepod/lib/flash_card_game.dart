@@ -800,13 +800,16 @@ class FlashCardRound {
   TriggerHint? _wrongWay(double semis) {
     final c = card!, midi = c.midi;
     if (midi == null) return null;
+    // In a position that doesn't count (Alternate Universe): found with
+    // the same horn-centred windows the answers use, so a horn that plays
+    // sharp (an in-tune E♭4 in 3rd at 2.65) still gets the hint.
+    for (final p in deck.offLimits(c)) {
+      if (_inWindow(c, p, semis, rules.tolerance)) return TriggerHint.usualPosition;
+    }
     final at = horn.spotFor(midi, semis, rules.tolerance);
     if (at == null || c.positions.contains(at.code)) return null;
     final wantsTrigger = c.positions.every((p) => p >= 10);
     final valve = at.tubing != Tubing.open;
-    if (!valve && deck.offLimits(c).contains(at.code)) {
-      return TriggerHint.usualPosition;
-    }
     if (valve == wantsTrigger) return null;
     return wantsTrigger ? TriggerHint.useTrigger : TriggerHint.noTrigger;
   }

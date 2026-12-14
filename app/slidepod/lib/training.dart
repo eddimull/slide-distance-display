@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'account.dart';
+import 'horn.dart';
 
 /// Whether the Train tab is shown. Off in release builds until its drills
 /// are built; `--dart-define=TRAINING=true` turns it on.
@@ -20,6 +21,11 @@ enum TrainDrill {
 
   /// Whether the drill can be played yet (they arrive one at a time).
   bool get built => this == alternateUniverse;
+
+  /// Whether [horn] can play it: built, and on a tenor or bass. The drills'
+  /// notes and positions are the B♭ horn's; the alto would need its own,
+  /// as Learn has.
+  bool playableOn(Horn horn) => built && !horn.isAlto;
 }
 
 /// The player's training: which drills are in their daily routine, and
@@ -35,8 +41,13 @@ class Training extends ChangeNotifier {
   /// The time, for "today" (swappable for tests).
   final DateTime Function() now;
 
-  Training(this.prefs, this.account, {DateTime Function()? now})
-      : now = now ?? DateTime.now {
+  /// The horn being played (which drills it can play).
+  final Horn Function() horn;
+
+  Training(this.prefs, this.account,
+      {DateTime Function()? now, Horn Function()? horn})
+      : now = now ?? DateTime.now,
+        horn = horn ?? (() => Horn.tenor) {
     account?.addListener(notifyListeners);
   }
 
@@ -76,9 +87,9 @@ class Training extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// The drills in the routine that can be played now.
+  /// The drills in the routine that can be played now, on this horn.
   List<TrainDrill> get playableRoutine =>
-      [for (final d in routine) if (d.built) d];
+      [for (final d in routine) if (d.playableOn(horn())) d];
 
   static String _day(DateTime t) =>
       '${t.year}-${t.month.toString().padLeft(2, '0')}-${t.day.toString().padLeft(2, '0')}';
