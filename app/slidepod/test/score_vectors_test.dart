@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slidepod/flash_card_game.dart';
 import 'package:slidepod/flash_card_screen.dart';
+import 'package:slidepod/long_tones.dart';
 
 /// Rounds with known scores, shared with the server (slidepod-server's
 /// tests/Fixtures/score_vectors.json): its PHP scorer must agree with this
@@ -13,13 +14,25 @@ import 'package:slidepod/flash_card_screen.dart';
 /// and copy the file across.
 const fixture = 'test/fixtures/score_vectors.json';
 
+/// Long Tones sets (compact: each is thousands of readings), likewise
+/// shared with the server's tests/Fixtures.
+const longTonesFixture = 'test/fixtures/long_tones_vectors.json';
+
 /// Plays one seeded round: how fast, how in tune and when it misses all
 /// come from the seed, so the rounds cover slow cards, misses, combos to
 /// ×4, alternate positions and (playing level) the in-tune bonus.
-Map<String, Object?> playRound(FlashGameSpec spec, int seed, {bool fast = false}) {
+Map<String, Object?> playRound(
+  FlashGameSpec spec,
+  int seed, {
+  bool fast = false,
+}) {
   final rng = math.Random(seed);
   final rules = spec.rules;
-  final round = FlashCardRound(rules: rules, deck: spec.deck(), rng: math.Random(seed + 1000));
+  final round = FlashCardRound(
+    rules: rules,
+    deck: spec.deck(),
+    rng: math.Random(seed + 1000),
+  );
   var now = 0;
   double? semis = rng.nextInt(7).toDouble();
   void step(int ms, {double? freq}) {
@@ -41,9 +54,13 @@ Map<String, Object?> playRound(FlashGameSpec spec, int seed, {bool fast = false}
       // Fast or slow, to the nearest answer or (sometimes) another one.
       final ps = card.positions.toList()..sort();
       final p = ps[rng.nextInt(ps.length)];
-      final travel = fast || roll < 0.6 ? 200 + rng.nextInt(400) : 700 + rng.nextInt(1500);
+      final travel = fast || roll < 0.6
+          ? 200 + rng.nextInt(400)
+          : 700 + rng.nextInt(1500);
       final cents = (rng.nextDouble() - 0.5) * 2 * (roll < 0.75 ? 9 : 22);
-      final freq = rules.needsPitch ? card.freq * math.pow(2, cents / 1200) : null;
+      final freq = rules.needsPitch
+          ? card.freq * math.pow(2, cents / 1200)
+          : null;
       step(travel, freq: freq);
       semis = Spot(p).semis;
       step(rules.holdMs + 40, freq: freq);
@@ -61,8 +78,82 @@ Map<String, Object?> playRound(FlashGameSpec spec, int seed, {bool fast = false}
       'found': round.hits,
       'answered': round.results.length,
       'best_combo': round.bestCombo,
-      'in_tune': rules.needsPitch ? round.results.where((r) => r.inTune).length : null,
+      'in_tune': rules.needsPitch
+          ? round.results.where((r) => r.inTune).length
+          : null,
     },
+  };
+}
+
+/// What a Long Tones set posts as its result, besides the score.
+Map<String, Object?> longTonesExpected(List<Object?> log, int bpm) {
+  final r = scoreLongTonesLog(log, bpm);
+  return {
+    'score': r.score,
+    'found': r.tones.where((t) => t.held > 0).length,
+    'answered': r.tones.length,
+    'best_combo': 0,
+    'in_tune': r.tones
+        .where((t) => t.inTune != null && t.inTune!.abs() <= 10)
+        .length,
+    'tones': [for (final t in r.tones) t.points],
+  };
+}
+
+/// One seeded Long Tones set: a scoop in, a wobble, dropouts, the odd
+/// cracked reading, lipping and a swelling level all come from the seed.
+Map<String, Object?> playLongTones(
+  LongTonesRegister reg,
+  int seed, {
+  int bpm = 60,
+}) {
+  final rng = math.Random(seed);
+  final ms = toneMs(bpm);
+  final tones = <(int, List<ToneReading>)>[];
+  for (final midi in reg.notes) {
+    final off = (rng.nextDouble() - 0.5) * 2 * (seed.isEven ? 6 : 20);
+    final wobble = 1 + rng.nextDouble() * (seed.isEven ? 4 : 14);
+    final lipBias = (rng.nextDouble() - 0.5) * 2 * (seed.isEven ? 4 : 25);
+    final swell = rng.nextDouble() * (seed.isEven ? 1.5 : 9);
+    final dropAt = rng.nextDouble() < 0.3 ? rng.nextInt(ms) : -1;
+    final stopAt = rng.nextDouble() < 0.15
+        ? ms ~/ 2 + rng.nextInt(ms ~/ 2)
+        : ms;
+    final rs = <ToneReading>[];
+    for (var t = 20 + rng.nextInt(60); t < ms; t += 35 + rng.nextInt(15)) {
+      final gap =
+          (dropAt >= 0 && t >= dropAt && t < dropAt + 400) || t >= stopAt;
+      final crack = rng.nextDouble() < 0.02;
+      final scoop = t < 250 ? -30 * (1 - t / 250) : 0;
+      final cents = gap
+          ? null
+          : crack
+          ? 1200.0 + rng.nextDouble() * 20
+          : off + scoop + (rng.nextDouble() - 0.5) * 2 * wobble;
+      rs.add((
+        ms: t,
+        cents: cents,
+        lip: gap || rng.nextDouble() < 0.05
+            ? null
+            : lipBias + (rng.nextDouble() - 0.5) * 6,
+        level: gap
+            ? null
+            : 200 *
+                  math
+                      .pow(10, (swell * t / ms + (rng.nextDouble() - 0.5)) / 20)
+                      .toDouble(),
+      ));
+    }
+    tones.add((midi, rs));
+  }
+  final log = longTonesLog(tones);
+  return {
+    'name': '${reg.game} seed $seed at $bpm',
+    'game': reg.game,
+    'rules_version': LongTonesRules.version,
+    'bpm': bpm,
+    'cards': log,
+    'expected': longTonesExpected(log, bpm),
   };
 }
 
@@ -70,24 +161,60 @@ void main() {
   test('score vectors are current', () {
     final rounds = [
       for (final spec in allGameSpecs)
-        for (var seed = 1;
-            seed <= ([positionFlash, noteFlash, playTheNote].contains(spec) ? 4 : 2);
-            seed++)
+        for (
+          var seed = 1;
+          seed <=
+              ([positionFlash, noteFlash, playTheNote].contains(spec) ? 4 : 2);
+          seed++
+        )
           playRound(spec, seed),
       for (final spec in [positionFlash, noteFlash, playTheNote])
         playRound(spec, 9, fast: true),
     ];
-    final json = '${const JsonEncoder.withIndent('  ').convert({
-          'about': 'Rounds and their scores from the app (test/score_vectors_test.dart).',
-          'rounds': rounds,
-        })}\n';
+    final json =
+        '${const JsonEncoder.withIndent('  ').convert({'about': 'Rounds and their scores from the app (test/score_vectors_test.dart).', 'rounds': rounds})}\n';
     final file = File(fixture);
     if (Platform.environment['UPDATE_VECTORS'] == '1' || !file.existsSync()) {
       file.writeAsStringSync(json);
     }
-    expect(file.readAsStringSync(), json,
-        reason: 'The scoring changed: regenerate with UPDATE_VECTORS=1, '
-            'bump the rules version, and update the server.');
+    expect(
+      file.readAsStringSync(),
+      json,
+      reason:
+          'The scoring changed: regenerate with UPDATE_VECTORS=1, '
+          'bump the rules version, and update the server.',
+    );
+    final sets = [
+      for (final reg in LongTonesRegister.values)
+        for (var seed = 1; seed <= 2; seed++)
+          playLongTones(reg, seed + 10 * reg.index),
+      playLongTones(LongTonesRegister.high, 3, bpm: 72),
+    ];
+    final lt =
+        '${jsonEncode({'about': 'Long Tones sets and their scores from the app (test/score_vectors_test.dart).', 'sets': sets})}\n';
+    final ltFile = File(longTonesFixture);
+    if (Platform.environment['UPDATE_VECTORS'] == '1' || !ltFile.existsSync()) {
+      ltFile.writeAsStringSync(lt);
+    }
+    expect(
+      ltFile.readAsStringSync(),
+      lt,
+      reason:
+          'Long Tones scoring changed: regenerate with UPDATE_VECTORS=1, '
+          'bump LongTonesRules.version, and update the server.',
+    );
+    // The sets cover tones that dropped out, sat off, and were spot on.
+    final ex = sets.map((s) => s['expected'] as Map).toList();
+    expect(ex.any((e) => (e['tones'] as List).contains(100)), isTrue);
+    expect(
+      ex.any((e) => (e['in_tune'] as int) < (e['answered'] as int)),
+      isTrue,
+    );
+    expect(
+      ex.any((e) => (e['tones'] as List).any((p) => (p as int) < 60)),
+      isTrue,
+    );
+
     // The rounds exercise what they should.
     final all = rounds.map((r) => r['expected'] as Map).toList();
     expect(all.any((e) => e['found'] != e['answered']), isTrue); // misses

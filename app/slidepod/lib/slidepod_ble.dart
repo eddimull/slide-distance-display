@@ -25,6 +25,11 @@ class SlideData {
   /// firmware sends 6 bytes.
   final bool hasPiezo;
 
+  /// How hard the slide tube vibrates (mg), the window the pitch was found
+  /// in (0.6.8+, 10-byte payload): Long Tones scores the volume's
+  /// steadiness by it. Null from older firmware.
+  final double? levelMg;
+
   /// False when the pod had no ToF reading ([noReading]).
   bool get hasRange => rawMm != noReading;
 
@@ -34,6 +39,7 @@ class SlideData {
     required this.position,
     this.pitchHz,
     this.hasPiezo = false,
+    this.levelMg,
   });
 
   static SlideData fromBytes(List<int> bytes) {
@@ -47,6 +53,7 @@ class SlideData {
       position: data.getUint16(4, Endian.little) / 10000.0,
       pitchHz: pitch10 > 0 ? pitch10 / 10.0 : null,
       hasPiezo: hasPiezo,
+      levelMg: bytes.length >= 10 ? data.getUint16(8, Endian.little) / 10.0 : null,
     );
   }
 }

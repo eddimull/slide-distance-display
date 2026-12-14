@@ -30,6 +30,9 @@ class TrainContext {
   final VoidCallback? connect;
   final ValueListenable<bool>? searching;
 
+  /// The pod's vibration level with the latest frame (mg; null: none).
+  final ValueListenable<double?>? level;
+
   const TrainContext({
     required this.frames,
     required this.cal,
@@ -41,6 +44,7 @@ class TrainContext {
     this.connection,
     this.connect,
     this.searching,
+    this.level,
   });
 }
 
