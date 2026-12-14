@@ -11,6 +11,7 @@ import 'account.dart';
 import 'button_actions.dart';
 import 'button_screen.dart';
 import 'pod_sheet.dart';
+import 'profile_screen.dart';
 import 'calibration_screen.dart';
 import 'firmware_screen.dart';
 import 'flash_card_screen.dart';
@@ -32,6 +33,8 @@ import 'slidepod_ble.dart';
 import 'take.dart';
 import 'take_store.dart';
 import 'takes_screen.dart';
+import 'train_screen.dart';
+import 'training.dart';
 import 'trombone_chart.dart';
 import 'calibration_keeper.dart';
 import 'ui/seventh.dart';
@@ -242,7 +245,14 @@ class _HomePageState extends State<HomePage> {
         unawaited(a.refresh());
         return a;
       })();
-  // Bottom tabs: Live, Takes, Learn.
+  /// The player's training (daily routine, the Train tab's dot), once the
+  /// account is open.
+  Future<Training> _openTraining() => _training ??= (() async =>
+      Training(await SharedPreferences.getInstance(), await _openAccount()))();
+  Future<Training>? _training;
+  Training? _train;
+
+  // Bottom tabs: Live, Takes, Learn, and Train (when it's on).
   int _tab = 0;
   // What the pod's button does; loaded at start.
   ButtonSettings? _buttonSettings;
@@ -259,6 +269,10 @@ class _HomePageState extends State<HomePage> {
       if (!mounted) return;
       setState(() => _acct = a);
       a.addListener(_applyHorn);
+      if (trainingEnabled) {
+        final t = await _openTraining();
+        if (mounted) setState(() => _train = t);
+      }
       // The account's instruments, then this phone's calibration with the
       // current one's.
       await a.loadInstruments();
@@ -832,6 +846,27 @@ class _HomePageState extends State<HomePage> {
               ),
       );
 
+  /// The Train tab: today's routine and the drills.
+  Widget _trainTab() => FutureBuilder<Training>(
+        future: _openTraining(),
+        builder: (context, snap) => snap.data == null
+            ? const Center(child: CircularProgressIndicator())
+            : TrainScreen(
+                topBar: _topBar('Train'),
+                train: TrainContext(
+                    frames: _frames.stream,
+                    cal: _cal,
+                    horn: _cal.horn,
+                    training: snap.data!,
+                    account: snap.data!.account,
+                    ensureMic: _ensurePitch,
+                    pod: (_) => _podPill(compact: true),
+                    connection: _connection,
+                    searching: _searching,
+                    connect: _scanAndConnect),
+              ),
+      );
+
   /// Straight into the first game, from Easy mode's card.
   Future<void> _openPractice() async {
     final scores = await (_scores ??= HighScores.open());
@@ -1066,7 +1101,21 @@ class _HomePageState extends State<HomePage> {
         ),
       );
 
-  Widget _profile() => ProfileAvatar(account: _acct, onTap: _openScores);
+  Widget _profile() => ProfileAvatar(account: _acct, onTap: _openProfile);
+
+  /// The profile hub (the avatar on every tab).
+  Future<void> _openProfile() async {
+    final account = await _openAccount();
+    final training = trainingEnabled ? await _openTraining() : null;
+    if (!mounted) return;
+    await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => ProfileScreen(
+              account: account,
+              training: training,
+              onInstruments: _openInstruments,
+              onScores: _openScores,
+            )));
+  }
 
   /// Scores, for the games you've unlocked (the profile button).
   Future<void> _openScores() async {
@@ -1340,6 +1389,7 @@ class _HomePageState extends State<HomePage> {
       body: switch (_tab) {
         1 => _takesTab(),
         2 => _learnTab(),
+        3 when trainingEnabled => _trainTab(),
         _ => live,
       },
       bottomNavigationBar: NavigationBar(
@@ -1352,16 +1402,21 @@ class _HomePageState extends State<HomePage> {
             _pitchDetector.start().catchError((_) {});
           }
         },
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.graphic_eq), label: 'Live'),
-          NavigationDestination(
+        destinations: [
+          const NavigationDestination(icon: Icon(Icons.graphic_eq), label: 'Live'),
+          const NavigationDestination(
               icon: Icon(Icons.library_music_outlined),
               selectedIcon: Icon(Icons.library_music),
               label: 'Takes'),
-          NavigationDestination(
+          const NavigationDestination(
               icon: Icon(Icons.school_outlined),
               selectedIcon: Icon(Icons.school),
               label: 'Learn'),
+          if (trainingEnabled)
+            NavigationDestination(
+                icon: TrainTabIcon(training: _train),
+                selectedIcon: TrainTabIcon(training: _train, selected: true),
+                label: 'Train'),
         ],
       ),
     );
