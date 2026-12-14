@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slidepod/account.dart';
 import 'package:slidepod/profile_screen.dart';
+import 'package:slidepod/seventh_api.dart';
 import 'package:slidepod/slide_calibration.dart';
 import 'package:slidepod/train_screen.dart';
 import 'package:slidepod/training.dart';
@@ -83,6 +84,227 @@ void main() {
       expect(t.routine, isNotEmpty);
       expect(t.playableRoutine, isEmpty);
       expect(t.dot, isFalse);
+    });
+  });
+
+  group('Training on the server', () {
+    // Sunday 13 December 2026, evening.
+    DateTime now() => DateTime(2026, 12, 13, 19, 30);
+
+    test('drills are named as the server names them', () {
+      expect(TrainDrill.alternateUniverse.wire, 'alternate_universe');
+      expect(TrainDrill.targetPractice.wire, 'target_practice');
+      for (final d in TrainDrill.values) {
+        expect(TrainDrill.fromWire(d.wire), d);
+      }
+      expect(TrainDrill.fromWire('juggling'), isNull);
+    });
+
+    test('loading takes the routine and today\'s done from the server',
+        () async {
+      final (a, server) = await signedInAccount();
+      server.routes['GET /api/me/training?today=2026-12-13'] = (
+        200,
+        {
+          'routine': ['long_tones', 'alternate_universe'],
+          'days': ['2026-12-12', '2026-12-13'],
+          'streak': 2,
+          'longest': 5,
+          'sessions': [],
+          'trends': [],
+        }
+      );
+      final t = Training(await SharedPreferences.getInstance(), a, now: now);
+      expect(t.doneToday, isFalse);
+      await t.load();
+      expect(t.routine, [TrainDrill.longTones, TrainDrill.alternateUniverse]);
+      expect(t.doneToday, isTrue);
+      expect(t.history!.streak, 2);
+      expect(t.history!.longest, 5);
+    });
+
+    test('a routine with nothing picked on the server is every drill',
+        () async {
+      final (a, server) = await signedInAccount();
+      server.routes['GET /api/me/training'] = (200, {'routine': null});
+      final t = Training(await SharedPreferences.getInstance(), a, now: now);
+      await t.load();
+      expect(t.routine, TrainDrill.values);
+    });
+
+    test('changes are sent; made offline, they go with the next load',
+        () async {
+      final (a, server) = await signedInAccount();
+      final t = Training(await SharedPreferences.getInstance(), a, now: now);
+
+      server.routes['PUT /api/me/training/routine'] = (200, {});
+      await t.setInRoutine(TrainDrill.targetPractice, false);
+      expect(server.bodyOf('PUT', '/me/training/routine'), {
+        'routine': ['long_tones', 'alternate_universe', 'range_expansion'],
+      });
+
+      // Offline: kept here, and today still counts as done.
+      server.routes.clear();
+      await t.setInRoutine(TrainDrill.longTones, false);
+      await t.markDoneToday();
+      expect(t.doneToday, isTrue);
+      expect(t.routine, [TrainDrill.alternateUniverse, TrainDrill.rangeExpansion]);
+
+      server.routes['PUT /api/me/training/routine'] = (200, {});
+      server.routes['PUT /api/me/training/days/2026-12-13'] = (200, {});
+      server.routes['GET /api/me/training'] = (
+        200,
+        {
+          'routine': ['alternate_universe', 'range_expansion'],
+          'days': ['2026-12-13'],
+        }
+      );
+      await t.load();
+      expect(server.bodyOf('PUT', '/me/training/routine'), {
+        'routine': ['alternate_universe', 'range_expansion'],
+      });
+      expect(server.last('PUT', '/me/training/days/2026-12-13'), isNotNull);
+
+      // Sent once.
+      final sent = server.requests.length;
+      await t.load();
+      expect(server.requests.length, sent + 1);
+    });
+
+    test('every drill on the server replaces a subset kept here', () async {
+      final (a, server) = await signedInAccount();
+      final t = Training(await SharedPreferences.getInstance(), a, now: now);
+      server.routes['PUT /api/me/training/routine'] = (200, {});
+      await t.setInRoutine(TrainDrill.longTones, false);
+      server.routes['GET /api/me/training'] = (200, {'routine': null});
+      await t.load();
+      expect(t.routine, TrainDrill.values);
+    });
+
+    test('an edit made while loading isn\'t undone by the load', () async {
+      final (a, server) = await signedInAccount();
+      final prefs = await SharedPreferences.getInstance();
+      final t = Training(prefs, a, now: now);
+      server.routes['GET /api/me/training'] = (
+        200,
+        {'routine': ['target_practice', 'long_tones', 'alternate_universe', 'range_expansion']}
+      );
+      // The edit's PUT fails (offline for it): it waits to be sent.
+      final loading = t.load();
+      await t.setInRoutine(TrainDrill.longTones, false);
+      await loading;
+      expect(t.routine, isNot(contains(TrainDrill.longTones)));
+      expect(prefs.getBool('training_routine_unsent_7'), isTrue);
+
+      // Sent with the next load, then the server's copy is the edit.
+      server.routes['PUT /api/me/training/routine'] = (200, {});
+      await t.load();
+      expect(server.bodyOf('PUT', '/me/training/routine'), {
+        'routine': ['target_practice', 'alternate_universe', 'range_expansion'],
+      });
+    });
+
+    test('an edit sent clears an earlier one waiting', () async {
+      final (a, server) = await signedInAccount();
+      final prefs = await SharedPreferences.getInstance();
+      final t = Training(prefs, a, now: now);
+      await t.setInRoutine(TrainDrill.longTones, false); // offline
+      expect(prefs.getBool('training_routine_unsent_7'), isTrue);
+      server.routes['PUT /api/me/training/routine'] = (200, {});
+      await t.setInRoutine(TrainDrill.targetPractice, false);
+      expect(prefs.getBool('training_routine_unsent_7'), isNull);
+    });
+
+    test('signed out by the server mid-send: the retry stays the player\'s',
+        () async {
+      final (a, server) = await signedInAccount();
+      final prefs = await SharedPreferences.getInstance();
+      final t = Training(prefs, a, now: now);
+      server.routes['PUT /api/me/training/routine'] = (401, {'message': 'Unauthenticated.'});
+      server.routes['PUT /api/me/training/days/2026-12-13'] = (401, {'message': 'Unauthenticated.'});
+      await t.setInRoutine(TrainDrill.longTones, false);
+      expect(a.signedIn, isFalse);
+      expect(prefs.getBool('training_routine_unsent_7'), isTrue);
+      expect(prefs.getKeys().where((k) => k.endsWith('_null')), isEmpty);
+    });
+
+    test('the routine done today is sent as the player\'s day', () async {
+      final (a, server) = await signedInAccount();
+      server.routes['PUT /api/me/training/days/2026-12-13'] = (200, {});
+      server.routes['GET /api/me/training'] = (200, {'days': ['2026-12-13'], 'streak': 1});
+      final t = Training(await SharedPreferences.getInstance(), a, now: now);
+      await t.markDoneToday();
+      expect(server.last('PUT', '/me/training/days/2026-12-13'), isNotNull);
+      expect(t.history!.streak, 1);
+    });
+
+    testWidgets('Profile › Training: streak, calendar, trend, sessions',
+        (tester) async {
+      final (a, server) = await signedInAccount();
+      server.routes['GET /api/me/training'] = (
+        200,
+        {
+          'routine': null,
+          'days': ['2026-11-30', '2026-12-11', '2026-12-12'],
+          'streak': 2,
+          'longest': 14,
+          'sessions': [
+            {
+              'day': '2026-12-12',
+              'minutes': 2,
+              'drills': [
+                {'drill': 'alternate_universe', 'rounds': 3, 'best': 4860}
+              ],
+            },
+          ],
+          'trends': [
+            {
+              'drill': 'alternate_universe',
+              'weeks': [null, 3900, null, null, null, 4100, null, 4860],
+            },
+          ],
+        }
+      );
+      final t = Training(await SharedPreferences.getInstance(), a, now: now);
+      // A phone's height of page: all of it laid out.
+      tester.view.physicalSize = const Size(400, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(home: ProfileTrainingScreen(training: t)));
+      await tester.pumpAndSettle();
+
+      expect(find.text('2 days'), findsNWidgets(2)); // streak, this month
+      expect(find.text('14 days'), findsOneWidget);
+      expect(find.text('December 2026'), findsOneWidget);
+      expect(find.byKey(const Key('cal-2026-12-12-done')), findsOneWidget);
+      expect(find.byKey(const Key('cal-2026-12-13')), findsOneWidget);
+      expect(find.bySemanticsLabel('December 12, routine done'), findsOneWidget);
+      expect(find.bySemanticsLabel('December 13, today'), findsOneWidget);
+      expect(find.byTooltip('Previous month'), findsOneWidget);
+
+      expect(find.text('Best round · was 3,900'), findsOneWidget);
+      expect(find.text('4,860'), findsOneWidget);
+      expect(find.text('Sat, Dec 12'), findsOneWidget);
+      expect(find.text('Alternate Universe 4,860'), findsOneWidget);
+      expect(find.text('2 min'), findsOneWidget);
+
+      // Back a month: the 30th of November was done; no further forward
+      // than this month.
+      expect(tester.widget<IconButton>(find.byKey(const Key('cal-next'))).onPressed, isNull);
+      await tester.tap(find.byKey(const Key('cal-prev')));
+      await tester.pump();
+      expect(find.text('November 2026'), findsOneWidget);
+      expect(find.byKey(const Key('cal-2026-11-30-done')), findsOneWidget);
+    });
+
+    testWidgets('Profile › Training offline: says so, routine still there',
+        (tester) async {
+      final (a, _) = await signedInAccount();
+      final t = Training(await SharedPreferences.getInstance(), a, now: now);
+      await tester.pumpWidget(MaterialApp(home: ProfileTrainingScreen(training: t)));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('training-offline')), findsOneWidget);
+      expect(find.byKey(const Key('profile-routine')), findsOneWidget);
     });
   });
 

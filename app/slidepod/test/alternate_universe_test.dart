@@ -156,6 +156,7 @@ void main() {
                   horn: Horn.alto),
               onDrill: (d, {required kept}) => opened++)));
       expect(find.text('Not on alto'), findsWidgets);
+      await tester.ensureVisible(find.byKey(const Key('drill-alternateUniverse')));
       await tester.tap(find.byKey(const Key('drill-alternateUniverse')));
       expect(opened, 0);
     });

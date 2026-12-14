@@ -132,6 +132,8 @@ void main() {
       'cards': [
         {'card': 'p4', 'from': 1, 'position': 4, 'ms': 840, 'cents': null},
       ],
+      // The player's own date, for Training's history.
+      'day': localDay(DateTime.now()),
     });
     expect(posted!.week!.rank, 3);
     expect(posted.all!.rank, 41);

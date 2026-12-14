@@ -247,9 +247,12 @@ class _HomePageState extends State<HomePage> {
       })();
   /// The player's training (daily routine, the Train tab's dot), once the
   /// account is open.
-  Future<Training> _openTraining() => _training ??= (() async => Training(
-      await SharedPreferences.getInstance(), await _openAccount(),
-      horn: () => _cal.horn))();
+  Future<Training> _openTraining() => _training ??= (() async {
+        final t = Training(await SharedPreferences.getInstance(),
+            await _openAccount(), horn: () => _cal.horn);
+        unawaited(t.load());
+        return t;
+      })();
   Future<Training>? _training;
   Training? _train;
 

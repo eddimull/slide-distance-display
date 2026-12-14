@@ -158,6 +158,77 @@ class Instrument {
   }
 }
 
+/// [t]'s date on the phone's clock, as the server takes a player's day:
+/// 2026-12-13.
+String localDay(DateTime t) =>
+    '${t.year.toString().padLeft(4, '0')}-${t.month.toString().padLeft(2, '0')}-'
+    '${t.day.toString().padLeft(2, '0')}';
+
+/// One day trained: how long, and each drill's rounds and best.
+class TrainingSession {
+  final String day;
+  final int minutes;
+  final List<({String drill, int rounds, int best})> drills;
+  const TrainingSession(this.day, this.minutes, this.drills);
+
+  factory TrainingSession.fromJson(Map<String, dynamic> m) => TrainingSession(
+        m['day'] as String,
+        (m['minutes'] as num).toInt(),
+        [
+          for (final d in (m['drills'] as List? ?? const []))
+            (
+              drill: (d as Map)['drill'] as String,
+              rounds: (d['rounds'] as num).toInt(),
+              best: (d['best'] as num).toInt(),
+            )
+        ],
+      );
+}
+
+/// The player's training as the server keeps it. Drills are named as the
+/// server names them (snake_case).
+class TrainingHistory {
+  /// The daily routine's drills; null: never picked (every drill).
+  final List<String>? routine;
+
+  /// The days the whole routine was done, oldest first.
+  final List<String> days;
+  final int streak, longest;
+
+  /// The last days trained, newest first.
+  final List<TrainingSession> sessions;
+
+  /// Each built drill's best per week, the last 8 to this one (null: not
+  /// played that week).
+  final Map<String, List<int?>> trends;
+
+  const TrainingHistory({
+    this.routine,
+    this.days = const [],
+    this.streak = 0,
+    this.longest = 0,
+    this.sessions = const [],
+    this.trends = const {},
+  });
+
+  factory TrainingHistory.fromJson(Map<String, dynamic> m) => TrainingHistory(
+        routine: (m['routine'] as List?)?.cast<String>(),
+        days: (m['days'] as List? ?? const []).cast<String>(),
+        streak: (m['streak'] as num?)?.toInt() ?? 0,
+        longest: (m['longest'] as num?)?.toInt() ?? 0,
+        sessions: [
+          for (final s in (m['sessions'] as List? ?? const []))
+            TrainingSession.fromJson(s as Map<String, dynamic>)
+        ],
+        trends: {
+          for (final t in (m['trends'] as List? ?? const []))
+            (t as Map)['drill'] as String: [
+              for (final w in t['weeks'] as List) (w as num?)?.toInt()
+            ]
+        },
+      );
+}
+
 class SeventhApi {
   final String base;
   final http.Client _http;
@@ -209,6 +280,7 @@ class SeventhApi {
     String? appBuild,
     Map<String, Object?>? pod,
     Map<String, Object?>? conditions,
+    String? day,
   }) async {
     final m = await _send('POST', '/rounds', token: token, body: {
       'game': game,
@@ -219,6 +291,7 @@ class SeventhApi {
       'cards': cards,
       'pod': ?pod,
       'conditions': ?conditions,
+      'day': ?day,
     });
     return PostedRound((m['score'] as num).toInt(), Standing.fromJson(m['all']),
         Standing.fromJson(m['week']));
@@ -315,6 +388,19 @@ class SeventhApi {
             'calibration': jsonDecode(calibration),
             'updated_at': at.toUtc().toIso8601String(),
           }))['instrument'] as Map<String, dynamic>);
+
+  /// The player's training on their [today] ([localDay]).
+  Future<TrainingHistory> training(String token, String today) async =>
+      TrainingHistory.fromJson(
+          await _send('GET', '/me/training?today=$today', token: token));
+
+  /// [drills]: the daily routine's, by [TrainingHistory] name.
+  Future<void> putTrainingRoutine(String token, List<String> drills) =>
+      _send('PUT', '/me/training/routine', token: token, body: {'routine': drills});
+
+  /// The whole daily routine was done on [day] ([localDay]).
+  Future<void> putTrainingDay(String token, String day) =>
+      _send('PUT', '/me/training/days/$day', token: token);
 
   Future<Map<String, dynamic>> _send(String method, String path,
       {String? token, Map<String, Object?>? body}) async {

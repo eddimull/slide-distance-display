@@ -332,12 +332,24 @@ class Account extends ChangeNotifier {
           cards: [for (final r in round.results) r.toLog()],
           appBuild: appBuild,
           pod: pod?.toApi(),
-          conditions: conditions?.call()?.toApi());
+          conditions: conditions?.call()?.toApi(),
+          day: localDay(DateTime.now()));
     } on ApiException catch (e) {
       if (e.signedOut) await _forget();
       rethrow;
     }
   }
+
+  /// The player's training on their [today] ([localDay]). Throws
+  /// [ApiException].
+  Future<TrainingHistory> training(String today) =>
+      _guard((t) => api.training(t, today));
+
+  Future<void> putTrainingRoutine(List<String> drills) =>
+      _guard((t) => api.putTrainingRoutine(t, drills));
+
+  Future<void> putTrainingDay(String day) =>
+      _guard((t) => api.putTrainingDay(t, day));
 
   Future<void> _signedIn(SignIn s, String provider) async {
     _token = s.token;
