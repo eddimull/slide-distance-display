@@ -421,19 +421,21 @@ class _ProfileTrainingScreenState extends State<ProfileTrainingScreen> {
     // Back as far as the history goes (about 13 months).
     final earliest = DateTime(now.year, now.month - 12);
 
-    Widget arrow(IconData icon, String key, DateTime? to) => SizedBox(
-      width: 44,
-      height: 32,
-      child: IconButton(
-        key: Key(key),
-        padding: EdgeInsets.zero,
-        iconSize: 20,
-        color: Seventh.muted,
-        disabledColor: Seventh.line,
-        onPressed: to == null ? null : () => setState(() => _month = to),
-        icon: Icon(icon),
-      ),
-    );
+    Widget arrow(IconData icon, String key, String tip, DateTime? to) =>
+        SizedBox(
+          width: 44,
+          height: 32,
+          child: IconButton(
+            key: Key(key),
+            tooltip: tip,
+            padding: EdgeInsets.zero,
+            iconSize: 20,
+            color: Seventh.muted,
+            disabledColor: Seventh.line,
+            onPressed: to == null ? null : () => setState(() => _month = to),
+            icon: Icon(icon),
+          ),
+        );
 
     return _box(
       padding: const EdgeInsets.all(14),
@@ -444,6 +446,7 @@ class _ProfileTrainingScreenState extends State<ProfileTrainingScreen> {
               arrow(
                 Icons.chevron_left,
                 'cal-prev',
+                'Previous month',
                 first.isAfter(earliest)
                     ? DateTime(first.year, first.month - 1)
                     : null,
@@ -459,6 +462,7 @@ class _ProfileTrainingScreenState extends State<ProfileTrainingScreen> {
               arrow(
                 Icons.chevron_right,
                 'cal-next',
+                'Next month',
                 first.isBefore(thisMonth)
                     ? DateTime(first.year, first.month + 1)
                     : null,
@@ -492,26 +496,36 @@ class _ProfileTrainingScreenState extends State<ProfileTrainingScreen> {
     final date = DateTime(_month.year, _month.month, n);
     final practiced = done.contains(localDay(date));
     final isToday = date == today;
-    return Container(
-      key: Key('cal-${localDay(date)}${practiced ? '-done' : ''}'),
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: practiced ? Seventh.inTuneBg : null,
-        borderRadius: BorderRadius.circular(10),
-        border: isToday ? Border.all(color: Seventh.accent, width: 2) : null,
-      ),
-      child: Text(
-        '$n',
-        style: Seventh.mono.copyWith(
-          fontSize: 13,
-          fontWeight: isToday ? FontWeight.w600 : null,
-          color: practiced
-              ? Seventh.inTune
-              : isToday
-              ? Seventh.text
-              : date.isAfter(today)
-              ? Seventh.faint
-              : Seventh.muted,
+    // Read out what the colours and ring show.
+    final label = [
+      '${_monthNames[date.month - 1]} $n',
+      if (isToday) 'today',
+      if (practiced) 'routine done',
+    ].join(', ');
+    return Semantics(
+      label: label,
+      excludeSemantics: true,
+      child: Container(
+        key: Key('cal-${localDay(date)}${practiced ? '-done' : ''}'),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: practiced ? Seventh.inTuneBg : null,
+          borderRadius: BorderRadius.circular(10),
+          border: isToday ? Border.all(color: Seventh.accent, width: 2) : null,
+        ),
+        child: Text(
+          '$n',
+          style: Seventh.mono.copyWith(
+            fontSize: 13,
+            fontWeight: isToday ? FontWeight.w600 : null,
+            color: practiced
+                ? Seventh.inTune
+                : isToday
+                ? Seventh.text
+                : date.isAfter(today)
+                ? Seventh.faint
+                : Seventh.muted,
+          ),
         ),
       ),
     );
@@ -541,7 +555,10 @@ class _ProfileTrainingScreenState extends State<ProfileTrainingScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(d.title, style: Seventh.heading.copyWith(fontSize: 15)),
+                    Text(
+                      d.title,
+                      style: Seventh.heading.copyWith(fontSize: 15),
+                    ),
                     const SizedBox(height: 2),
                     Text('${_measure(d)}$was', style: Seventh.small),
                   ],
@@ -591,9 +608,7 @@ class _ProfileTrainingScreenState extends State<ProfileTrainingScreen> {
 
   Widget _sessions(TrainingHistory h) {
     if (h.sessions.isEmpty) {
-      return _box(
-        const Text('No sessions yet.', style: Seventh.bodyText),
-      );
+      return _box(const Text('No sessions yet.', style: Seventh.bodyText));
     }
     return _card([
       for (final s in h.sessions)

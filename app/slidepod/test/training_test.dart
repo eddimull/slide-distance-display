@@ -171,6 +171,63 @@ void main() {
       expect(server.requests.length, sent + 1);
     });
 
+    test('every drill on the server replaces a subset kept here', () async {
+      final (a, server) = await signedInAccount();
+      final t = Training(await SharedPreferences.getInstance(), a, now: now);
+      server.routes['PUT /api/me/training/routine'] = (200, {});
+      await t.setInRoutine(TrainDrill.longTones, false);
+      server.routes['GET /api/me/training'] = (200, {'routine': null});
+      await t.load();
+      expect(t.routine, TrainDrill.values);
+    });
+
+    test('an edit made while loading isn\'t undone by the load', () async {
+      final (a, server) = await signedInAccount();
+      final prefs = await SharedPreferences.getInstance();
+      final t = Training(prefs, a, now: now);
+      server.routes['GET /api/me/training'] = (
+        200,
+        {'routine': ['target_practice', 'long_tones', 'alternate_universe', 'range_expansion']}
+      );
+      // The edit's PUT fails (offline for it): it waits to be sent.
+      final loading = t.load();
+      await t.setInRoutine(TrainDrill.longTones, false);
+      await loading;
+      expect(t.routine, isNot(contains(TrainDrill.longTones)));
+      expect(prefs.getBool('training_routine_unsent_7'), isTrue);
+
+      // Sent with the next load, then the server's copy is the edit.
+      server.routes['PUT /api/me/training/routine'] = (200, {});
+      await t.load();
+      expect(server.bodyOf('PUT', '/me/training/routine'), {
+        'routine': ['target_practice', 'alternate_universe', 'range_expansion'],
+      });
+    });
+
+    test('an edit sent clears an earlier one waiting', () async {
+      final (a, server) = await signedInAccount();
+      final prefs = await SharedPreferences.getInstance();
+      final t = Training(prefs, a, now: now);
+      await t.setInRoutine(TrainDrill.longTones, false); // offline
+      expect(prefs.getBool('training_routine_unsent_7'), isTrue);
+      server.routes['PUT /api/me/training/routine'] = (200, {});
+      await t.setInRoutine(TrainDrill.targetPractice, false);
+      expect(prefs.getBool('training_routine_unsent_7'), isNull);
+    });
+
+    test('signed out by the server mid-send: the retry stays the player\'s',
+        () async {
+      final (a, server) = await signedInAccount();
+      final prefs = await SharedPreferences.getInstance();
+      final t = Training(prefs, a, now: now);
+      server.routes['PUT /api/me/training/routine'] = (401, {'message': 'Unauthenticated.'});
+      server.routes['PUT /api/me/training/days/2026-12-13'] = (401, {'message': 'Unauthenticated.'});
+      await t.setInRoutine(TrainDrill.longTones, false);
+      expect(a.signedIn, isFalse);
+      expect(prefs.getBool('training_routine_unsent_7'), isTrue);
+      expect(prefs.getKeys().where((k) => k.endsWith('_null')), isEmpty);
+    });
+
     test('the routine done today is sent as the player\'s day', () async {
       final (a, server) = await signedInAccount();
       server.routes['PUT /api/me/training/days/2026-12-13'] = (200, {});
@@ -221,6 +278,9 @@ void main() {
       expect(find.text('December 2026'), findsOneWidget);
       expect(find.byKey(const Key('cal-2026-12-12-done')), findsOneWidget);
       expect(find.byKey(const Key('cal-2026-12-13')), findsOneWidget);
+      expect(find.bySemanticsLabel('December 12, routine done'), findsOneWidget);
+      expect(find.bySemanticsLabel('December 13, today'), findsOneWidget);
+      expect(find.byTooltip('Previous month'), findsOneWidget);
 
       expect(find.text('Best round · was 3,900'), findsOneWidget);
       expect(find.text('4,860'), findsOneWidget);
