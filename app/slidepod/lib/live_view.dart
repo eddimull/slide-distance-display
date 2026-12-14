@@ -230,6 +230,20 @@ class _NotConnected extends StatelessWidget {
       );
 }
 
+/// The position fade's stack: the new position over the old ones fading
+/// out. A slide wobbling across a line (7, 6, 7, 6 inside one fade) leaves
+/// two 7s fading out; two children with one key break the tree (the home
+/// page goes red), so only the newest of each is kept.
+@visibleForTesting
+Widget positionFadeLayout(Widget? current, List<Widget> previous) {
+  final seen = <Key?>{current?.key};
+  final kept = [
+    for (final w in previous.reversed)
+      if (seen.add(w.key)) w,
+  ].reversed;
+  return Stack(alignment: Alignment.centerLeft, children: [...kept, ?current]);
+}
+
 class _PositionBlock extends StatelessWidget {
   final LiveReading r;
   const _PositionBlock(this.r);
@@ -255,8 +269,7 @@ class _PositionBlock extends StatelessWidget {
                 // A new position fades in over the old one.
                 child: AnimatedSwitcher(
                   duration: Seventh.positionFade,
-                  layoutBuilder: (cur, prev) => Stack(
-                      alignment: Alignment.centerLeft, children: [...prev, ?cur]),
+                  layoutBuilder: positionFadeLayout,
                   child: Text(v?.label ?? '${r.slide}',
                       key: ValueKey(v?.label ?? r.slide),
                       style: Seventh.mono.copyWith(

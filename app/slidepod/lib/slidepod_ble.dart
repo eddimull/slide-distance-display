@@ -421,7 +421,7 @@ class SlidePodBle implements SlidePodSource {
   PodKeys? _keys;
   final _keysCtl = StreamController<PodKeys?>.broadcast();
   @override
-  PodKeys? get keys => _connected ? _keys : null;
+  PodKeys? get keys => connected ? _keys : null;
   @override
   Stream<PodKeys?> get keysStream => _keysCtl.stream;
   StreamSubscription? _buttonSub;
@@ -434,7 +434,7 @@ class SlidePodBle implements SlidePodSource {
   final _powerController = StreamController<PodPower?>.broadcast();
 
   @override
-  PodPower? get power => _connected ? _power : null;
+  PodPower? get power => connected ? _power : null;
   @override
   Stream<PodPower?> get powerStream => _powerController.stream;
   BluetoothCharacteristic? _ledChr; // absent on older firmware
@@ -444,7 +444,7 @@ class SlidePodBle implements SlidePodSource {
   PodInfo? _pod;
 
   @override
-  PodInfo? get pod => _connected ? _pod : null;
+  PodInfo? get pod => connected ? _pod : null;
 
   /// The name a scanned pod advertises (older firmware: "SlidePod").
   static String advertisedName(ScanResult r) {
@@ -471,9 +471,13 @@ class SlidePodBle implements SlidePodSource {
   @override
   Stream<bool> get connectionStream => _connectionController.stream;
 
-  bool _connected = false;
+  /// The Bluetooth link is up ([_linked]); the pod's set up and its data
+  /// is on its way ([_ready]). Until then the app still says Connecting:
+  /// the pod's identity, battery and settings are read first, and anything
+  /// shown in between would show them missing ("old" firmware).
+  bool _linked = false, _ready = false;
   @override
-  bool get connected => _connected;
+  bool get connected => _linked && _ready;
   @override
   bool get isMock => false;
 
@@ -560,9 +564,13 @@ class SlidePodBle implements SlidePodSource {
     _stateSub?.cancel();
     _stateSub = device.connectionState.listen((state) {
       final isConnected = state == BluetoothConnectionState.connected;
-      if (_connected != isConnected) {
-        _connected = isConnected;
-        _connectionController.add(isConnected);
+      if (_linked != isConnected) {
+        _linked = isConnected;
+        // Connected is told once the pod's set up (the end of connect).
+        if (!isConnected) {
+          _ready = false;
+          _connectionController.add(false);
+        }
       }
       if (!isConnected) {
         _notifySub?.cancel();
@@ -570,9 +578,18 @@ class SlidePodBle implements SlidePodSource {
       }
     });
 
-    await device.connect(license: License.nonprofit, autoConnect: false);
-    final services = await device.discoverServices();
+    _ready = false;
+    try {
+      await device.connect(license: License.nonprofit, autoConnect: false);
+      await _setUp(await device.discoverServices());
+    } finally {
+      // Set up, or as far as it got: either way the link's the app's now.
+      _ready = true;
+      if (_linked) _connectionController.add(true);
+    }
+  }
 
+  Future<void> _setUp(List<BluetoothService> services) async {
     _ledChr = null;
     _nameChr = null;
     _ledLevelChr = null;
@@ -648,7 +665,7 @@ class SlidePodBle implements SlidePodSource {
   @override
   Future<void> setKeys(PodKeys keys) async {
     final chr = _keysChr;
-    if (chr == null || !_connected) {
+    if (chr == null || !_linked) {
       throw StateError('This SlidePod needs newer firmware for page turns.');
     }
     await chr.write(keys.toBytes());
@@ -659,7 +676,7 @@ class SlidePodBle implements SlidePodSource {
   @override
   Future<void> forgetTablets() async {
     final chr = _keysChr;
-    if (chr == null || !_connected) return;
+    if (chr == null || !_linked) return;
     await chr.write([0xFF]);
   }
 
@@ -696,7 +713,7 @@ class SlidePodBle implements SlidePodSource {
 
   @override
   int? get ledBrightness =>
-      _connected && _ledLevelChr != null ? _ledBrightness : null;
+      connected && _ledLevelChr != null ? _ledBrightness : null;
 
   /// The level waiting to go while a write is out: a slider sends faster
   /// than the link, so only the newest level is sent next.
@@ -706,7 +723,7 @@ class SlidePodBle implements SlidePodSource {
   @override
   Future<void> setLedBrightness(int percent) async {
     final chr = _ledLevelChr;
-    if (chr == null || !_connected) return;
+    if (chr == null || !_linked) return;
     _ledBrightness = percent.clamp(1, 100);
     _levelQueued = _ledBrightness;
     if (_levelSending) return;
@@ -746,7 +763,7 @@ class SlidePodBle implements SlidePodSource {
   Future<void> rename(String name) async {
     final chr = _nameChr;
     final pod = _pod;
-    if (chr == null || pod == null || !_connected) {
+    if (chr == null || pod == null || !_linked) {
       throw StateError('This SlidePod needs newer firmware to be renamed.');
     }
     final problem = podNameProblem(name);
@@ -765,7 +782,7 @@ class SlidePodBle implements SlidePodSource {
   Future<void> updateFirmware(Uint8List image, FirmwareBuild build,
       {void Function(double)? onProgress}) async {
     final ctrl = _otaCtrl, data = _otaData, device = _device;
-    if (device == null || !_connected) {
+    if (device == null || !_linked) {
       throw const OtaException('Connect to the SlidePod first.');
     }
     if (ctrl == null || data == null) {
@@ -803,7 +820,7 @@ class SlidePodBle implements SlidePodSource {
   @override
   Future<void> setLed((int, int, int)? rgb) async {
     final chr = _ledChr;
-    if (chr == null || !_connected) return;
+    if (chr == null || !_linked) return;
     final payload = rgb == null ? [0] : [1, rgb.$1, rgb.$2, rgb.$3];
     try {
       await chr.write(payload, withoutResponse: true);
