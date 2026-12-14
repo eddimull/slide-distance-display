@@ -46,6 +46,10 @@ class ScrollingStaff extends StatelessWidget {
   /// What the staff reaches (sized to every note, so it doesn't jump).
   final StaffRange? range;
 
+  /// What it's drawn on: the fixed clef area covers the music scrolling
+  /// under it in this colour.
+  final Color background;
+
   const ScrollingStaff({
     super.key,
     required this.events,
@@ -55,6 +59,7 @@ class ScrollingStaff extends StatelessWidget {
     this.space = 12,
     this.beatWidth = 1.35,
     this.range,
+    this.background = Seventh.ground,
   });
 
   /// How [e] is notated: its parts (start, beats, tied on) after splitting
@@ -258,7 +263,7 @@ class _ScrollPainter extends CustomPainter {
     // The head drawn over anything scrolled under it.
     canvas.drawRect(
       Rect.fromLTRB(0, 0, head, size.height),
-      Paint()..color = Seventh.ground,
+      Paint()..color = st.background,
     );
     for (var o = 0; o <= 8; o += 2) {
       canvas.drawLine(Offset(0, yOf(o)), Offset(head, yOf(o)), lineP);
@@ -514,6 +519,7 @@ class _ScrollPainter extends CustomPainter {
       old.st.events != st.events ||
       old.st.space != st.space ||
       old.st.clef != st.clef ||
+      old.st.background != st.background ||
       old.st.beatWidth != st.beatWidth ||
       old.st.beatsPerBar != st.beatsPerBar ||
       old.range.top != range.top ||

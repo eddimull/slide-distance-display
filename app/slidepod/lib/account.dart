@@ -355,8 +355,15 @@ class Account extends ChangeNotifier {
   /// Null when signed out or not offered here; throws [ApiException] if
   /// the server refused it.
   Future<PostedRound?> postLongTones(String game, int rulesVersion, int bpm,
+          List<Map<String, Object?>> log, int clientScore,
+          {required PodInfo pod}) =>
+      postTraining(game, rulesVersion, log, clientScore, pod: pod, bpm: bpm);
+
+  /// Posts a training round scored from its notes' readings (Long Tones,
+  /// Range Expansion): [log] as [longTonesLog] writes it.
+  Future<PostedRound?> postTraining(String game, int rulesVersion,
       List<Map<String, Object?>> log, int clientScore,
-      {required PodInfo pod}) async {
+      {required PodInfo pod, int? bpm}) async {
     if (_token == null || platform == null) return null;
     return _guard((t) => api.postRound(t,
         game: game,
