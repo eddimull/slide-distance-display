@@ -351,6 +351,25 @@ class Account extends ChangeNotifier {
   Future<void> putTrainingDay(String day) =>
       _guard((t) => api.putTrainingDay(t, day));
 
+  /// Posts a Long Tones set ([longTonesLog]) played at [bpm] with [pod].
+  /// Null when signed out or not offered here; throws [ApiException] if
+  /// the server refused it.
+  Future<PostedRound?> postLongTones(String game, int rulesVersion, int bpm,
+      List<Map<String, Object?>> log, int clientScore,
+      {required PodInfo pod}) async {
+    if (_token == null || platform == null) return null;
+    return _guard((t) => api.postRound(t,
+        game: game,
+        rulesVersion: rulesVersion,
+        platform: platform!,
+        clientScore: clientScore,
+        cards: log,
+        appBuild: appBuild,
+        pod: pod.toApi(),
+        day: localDay(DateTime.now()),
+        bpm: bpm));
+  }
+
   Future<void> _signedIn(SignIn s, String provider) async {
     _token = s.token;
     await prefs.setString(_tokenKey, s.token);

@@ -52,6 +52,10 @@ class PodInfo {
   /// From the pod's info characteristic, e.g.
   /// `{"serial":"7CDFA1E23F2A","fw":"0.3.0","hw":2,"tof":"VL53L4CD"}`, and
   /// its name.
+  /// Sends how hard the tube vibrates with each reading (0.6.8 and up),
+  /// which Long Tones needs to score the volume.
+  bool get level => firmwareAtLeast(firmware, '0.6.8');
+
   static PodInfo? fromInfo(List<int> info, String name) {
     try {
       final m = jsonDecode(utf8.decode(info)) as Map<String, dynamic>;
@@ -175,4 +179,17 @@ class PodPower {
       : percent == null
           ? '–'
           : '$percent\u00A0%';
+}
+
+/// Whether firmware [fw] ("0.6.8") is [min] or later; null: unknown, no.
+bool firmwareAtLeast(String? fw, String min) {
+  if (fw == null) return false;
+  List<int> parts(String v) =>
+      [for (final p in v.split('.')) int.tryParse(p.split(RegExp('[^0-9]')).first) ?? 0];
+  final a = parts(fw), b = parts(min);
+  for (var i = 0; i < b.length; i++) {
+    final x = i < a.length ? a[i] : 0;
+    if (x != b[i]) return x > b[i];
+  }
+  return true;
 }

@@ -19,7 +19,7 @@ class Metronome extends ChangeNotifier {
   final int beatsPerBar;
 
   /// Plays a click; [accent] on the bar's first beat.
-  final void Function({required bool accent})? click;
+  void Function({required bool accent})? click;
 
   bool _clickOn;
   final SharedPreferences? _prefs;

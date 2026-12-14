@@ -269,7 +269,8 @@ class SeventhApi {
   Future<void> deleteAccount(String token) =>
       _send('DELETE', '/me', token: token);
 
-  /// [cards] are the round's [CardResult.toLog]s; the server re-scores them.
+  /// [cards] are the round's [CardResult.toLog]s (a Long Tones set: its
+  /// tones' readings, [bpm] its tempo); the server re-scores them.
   Future<PostedRound> postRound(
     String token, {
     required String game,
@@ -281,6 +282,7 @@ class SeventhApi {
     Map<String, Object?>? pod,
     Map<String, Object?>? conditions,
     String? day,
+    int? bpm,
   }) async {
     final m = await _send('POST', '/rounds', token: token, body: {
       'game': game,
@@ -292,6 +294,7 @@ class SeventhApi {
       'pod': ?pod,
       'conditions': ?conditions,
       'day': ?day,
+      'bpm': ?bpm,
     });
     return PostedRound((m['score'] as num).toInt(), Standing.fromJson(m['all']),
         Standing.fromJson(m['week']));

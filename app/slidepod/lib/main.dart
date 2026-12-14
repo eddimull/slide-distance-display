@@ -19,6 +19,7 @@ import 'gliss_take.dart';
 import 'high_scores.dart';
 import 'high_scores_screen.dart';
 import 'instruments_screen.dart';
+import 'long_tones_screen.dart';
 import 'learn_screen.dart';
 import 'live_position.dart';
 import 'live_view.dart';
@@ -173,6 +174,10 @@ class _HomePageState extends State<HomePage> {
   // to it through _frames.
   bool _calibrating = false;
   final _frames = StreamController<CalFrame>.broadcast();
+
+  // The pod's vibration level with the latest frame (mg; null: no pod, or
+  // firmware before 0.6.8). Long Tones reads it with each frame.
+  final _podLevel = ValueNotifier<double?>(null);
   // Mock mode: the partial the calibration screen is asking for.
   int? _mockCalPartial;
 
@@ -509,9 +514,9 @@ class _HomePageState extends State<HomePage> {
     _prevPosition = d.position;
     _prevTime = now;
 
-    // Calibration and recording listen to these.
     // The calibration keeper, the games, the recorder and the calibration
     // screen all listen to these.
+    _podLevel.value = raw?.levelMg;
     _frames.add((t: now, mm: filt, freq: freq));
 
     _posHistory.add(d.position);
@@ -869,7 +874,8 @@ class _HomePageState extends State<HomePage> {
                     pod: (_) => _podPill(compact: true),
                     connection: _connection,
                     searching: _searching,
-                    connect: _scanAndConnect),
+                    connect: _scanAndConnect,
+                    level: _podLevel),
               ),
       );
 
@@ -894,8 +900,18 @@ class _HomePageState extends State<HomePage> {
               keep: kept,
               onRoundOver: () => played = true),
         ));
-      case TrainDrill.targetPractice:
       case TrainDrill.longTones:
+        await Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) => LongTonesSetupScreen(
+              input: LongTonesInput(
+                  frames: _frames.stream,
+                  cal: _cal,
+                  level: _podLevel,
+                  ensureMic: _ensurePitch),
+              account: kept ? account : null,
+              onSetPlayed: () => played = true),
+        ));
+      case TrainDrill.targetPractice:
       case TrainDrill.rangeExpansion:
         break; // not built yet
     }

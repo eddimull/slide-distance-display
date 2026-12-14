@@ -15,7 +15,8 @@
  * and USB are combined, so it always resets the chip). Rev 0.3 has no power
  * switch: its side button (SW1, IO14) wakes it. See auto_off_tick().
  *
- * BLE service: GATT notify, 8-byte payload (raw_mm + filt_mm + pos + pitch).
+ * BLE service: GATT notify, 10-byte payload (raw_mm + filt_mm + pos + pitch
+ * + level).
  * Each pod has a serial (its chip's factory MAC, 12 hex digits) and a name,
  * "SlidePod" plus the serial's last 4 digits until the app renames it. It
  * advertises the name, the service and the serial (manufacturer data), so
@@ -149,6 +150,13 @@ static constexpr uint16_t TOF_NO_READING = 0xFFFF;
 // atomic on Xtensa, so no lock needed for a single latest value.
 static volatile float g_pitchHz  = 0;   // 0 = no clear pitch
 static volatile float g_piezoRms = 0;   // ADC counts, for tuning amp gain
+                                        // (the accelerometer: mg)
+
+// The pickup's level for the BLE payload, 0.1 units, held to the field.
+static uint16_t level10() {
+  const float v = g_piezoRms * 10.0f + 0.5f;
+  return v <= 0 ? 0 : v >= 65535.0f ? 65535 : (uint16_t)v;
+}
 
 // Off by default: rev 0.1 boards have no piezo fitted. Build with
 // -D SLIDEPOD_PIEZO to turn it back on. The 57 Hz loop / 7.5 ms BLE
@@ -482,7 +490,7 @@ static volatile uint8_t g_ledLevel = LED_LEVEL_MAX;
 #define SLIDEPOD_KEYS_UUID "d5e4000b-7537-4463-a441-27f2d3140fab"
 
 // Firmware version, reported in the info characteristic.
-#define SLIDEPOD_FW "0.6.7"
+#define SLIDEPOD_FW "0.6.8"
 
 // Longest name, in UTF-8 bytes: fits the scan response (31 bytes) with room
 // to spare, and the app's lists.
@@ -1200,20 +1208,25 @@ static void ble_init() {
                 SLIDEPOD_FW);
 }
 
-// 8-byte LE payload: raw_mm(u16) + filt_mm(u16) + position(u16, 0–10000)
+// 10-byte LE payload: raw_mm(u16) + filt_mm(u16) + position(u16, 0–10000)
 //   raw_mm = filt_mm = 0xFFFF: no ToF reading this cycle.
 //   filt_mm now repeats raw_mm (filtering moved to the app); the slot is
 //   kept so older app builds still parse the packet.
 //                    + pitch(u16, 0.1 Hz units, 0 = none)
+//                    + level(u16, 0.1 mg units): how hard the tube vibrates,
+//                      the window pitch was found in (0.6.8+; Long Tones
+//                      scores the volume's steadiness by it). Older apps read
+//                      the first 8 bytes and ignore the rest.
 static void ble_notify(uint16_t raw, uint16_t filt, uint16_t pos10k,
-                       uint16_t pitch10) {
+                       uint16_t pitch10, uint16_t lvl10) {
   if (!posChr || !posChr->getSubscribedCount()) return;
   if (g_otaActive) return;  // the link is busy with the update
-  uint8_t buf[8];
+  uint8_t buf[10];
   buf[0] = raw;       buf[1] = raw >> 8;
   buf[2] = filt;      buf[3] = filt >> 8;
   buf[4] = pos10k;    buf[5] = pos10k >> 8;
   buf[6] = pitch10;   buf[7] = pitch10 >> 8;
+  buf[8] = lvl10;     buf[9] = lvl10 >> 8;
   posChr->setValue(buf, sizeof(buf));
   posChr->notify();
 }
@@ -1239,7 +1252,7 @@ static bool ota_busy() { return false; }
 static bool ble_connected() { return false; }
 static void ota_poll() {}
 static void ota_confirm() {}
-static void ble_notify(uint16_t, uint16_t, uint16_t, uint16_t) {}
+static void ble_notify(uint16_t, uint16_t, uint16_t, uint16_t, uint16_t) {}
 #endif
 
 // ── Slide geometry (mm) — calibrate with cal_offset / cal_len over BLE ──
@@ -1659,7 +1672,7 @@ void loop() {
     // keeps updating (it places the slide from the pitch meanwhile)
     // instead of freezing until the sensor sees the slide again.
     ble_notify(TOF_NO_READING, TOF_NO_READING, 0,
-               (uint16_t)(g_pitchHz * 10.0f + 0.5f));
+               (uint16_t)(g_pitchHz * 10.0f + 0.5f), level10());
     Serial.printf("# no reading status=%u mode=%s\n", tof_status_code(),
                   tof_mode_name());
     auto_off_tick(-1);
@@ -1688,7 +1701,7 @@ void loop() {
 
   const float pitch = g_pitchHz;
   ble_notify(raw, raw, (uint16_t)(pos * 10000.0f),
-             (uint16_t)(pitch * 10.0f + 0.5f));
+             (uint16_t)(pitch * 10.0f + 0.5f), level10());
 
 #if !defined(SLIDEPOD_IMU_CAPTURE) && !defined(SLIDEPOD_IMU_TAP)   // the capture stream has the port to itself
   Serial.print(raw);
