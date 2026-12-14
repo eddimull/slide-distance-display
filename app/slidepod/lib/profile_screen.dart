@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'account.dart';
 import 'account_screen.dart';
+import 'flash_card_screen.dart' show thousands;
 import 'seventh_api.dart';
 import 'training.dart';
 import 'ui/seventh.dart';
@@ -266,23 +267,69 @@ class ProfileScreen extends StatelessWidget {
   }
 }
 
-/// Profile › Training: the daily routine (and, with training rounds kept,
-/// the streak, practice days and trends).
-class ProfileTrainingScreen extends StatelessWidget {
+/// Profile › Training: the streak, the practice calendar (days the whole
+/// routine was done), each drill's trend, the last sessions, and the daily
+/// routine's settings. Loaded from the server on opening.
+class ProfileTrainingScreen extends StatefulWidget {
   final Training training;
   const ProfileTrainingScreen({super.key, required this.training});
 
   @override
+  State<ProfileTrainingScreen> createState() => _ProfileTrainingScreenState();
+}
+
+class _ProfileTrainingScreenState extends State<ProfileTrainingScreen> {
+  /// The month the calendar shows (its first day).
+  late DateTime _month;
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    final now = widget.training.now();
+    _month = DateTime(now.year, now.month);
+    widget.training.load().whenComplete(() {
+      if (mounted) setState(() => _loading = false);
+    });
+  }
+
+  @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: training,
+    listenable: widget.training,
     builder: (context, _) {
-      final routine = training.routine;
+      final t = widget.training;
+      final h = t.history;
+      final routine = t.routine;
       return Scaffold(
         backgroundColor: Seventh.ground,
         appBar: _bar('Training'),
         body: ListView(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
           children: [
+            if (h == null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 8, 4, 16),
+                child: _loading
+                    ? const Center(child: CircularProgressIndicator())
+                    : const Text(
+                        "Your training history couldn't be loaded. "
+                        "Check the connection and open this page again.",
+                        key: Key('training-offline'),
+                        style: Seventh.bodyText,
+                      ),
+              )
+            else ...[
+              _stats(h),
+              const SizedBox(height: 16),
+              _calendar(h),
+              const SizedBox(height: 16),
+              _heading('TRENDS · 8 WEEKS'),
+              _trends(h),
+              const SizedBox(height: 16),
+              _heading('RECENT SESSIONS'),
+              _sessions(h),
+              const SizedBox(height: 16),
+            ],
             _card([
               _Row(
                 'Daily routine',
@@ -292,7 +339,7 @@ class ProfileTrainingScreen extends StatelessWidget {
                     : routine.map((d) => d.title).join(' · '),
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute(
-                    builder: (_) => RoutineSettingsScreen(training: training),
+                    builder: (_) => RoutineSettingsScreen(training: t),
                   ),
                 ),
               ),
@@ -302,6 +349,308 @@ class ProfileTrainingScreen extends StatelessWidget {
       );
     },
   );
+
+  Widget _heading(String text) => Padding(
+    padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+    child: Text(text, style: Seventh.label),
+  );
+
+  Widget _box(Widget child, {EdgeInsets padding = const EdgeInsets.all(12)}) =>
+      Container(
+        padding: padding,
+        decoration: BoxDecoration(
+          color: Seventh.card,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: child,
+      );
+
+  static String _days(int n) => n == 1 ? '1 day' : '$n days';
+
+  Widget _stats(TrainingHistory h) {
+    final now = widget.training.now();
+    final month = localDay(DateTime(now.year, now.month)).substring(0, 7);
+    final thisMonth = h.days.where((d) => d.startsWith(month)).length;
+    Widget stat(String key, String value, String label, {Color? color}) =>
+        Expanded(
+          child: _box(
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  value,
+                  key: Key('stat-$key'),
+                  style: Seventh.mono.copyWith(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w600,
+                    color: color ?? Seventh.text,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(label, style: Seventh.small.copyWith(fontSize: 11)),
+              ],
+            ),
+          ),
+        );
+    return Row(
+      children: [
+        stat('streak', _days(h.streak), 'Streak', color: Seventh.close),
+        const SizedBox(width: 8),
+        stat('longest', _days(h.longest), 'Longest'),
+        const SizedBox(width: 8),
+        stat('month', _days(thisMonth), 'This month'),
+      ],
+    );
+  }
+
+  static const _monthNames = [
+    'January', 'February', 'March', 'April', 'May', 'June', 'July', //
+    'August', 'September', 'October', 'November', 'December',
+  ];
+
+  /// The month's days, Monday first; a practiced day is green, today ringed.
+  Widget _calendar(TrainingHistory h) {
+    final now = widget.training.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final thisMonth = DateTime(now.year, now.month);
+    final done = h.days.toSet();
+    final first = _month;
+    final days = DateTime(first.year, first.month + 1, 0).day;
+    final lead = first.weekday - 1; // Monday = 0
+    final cells = ((lead + days) / 7).ceil() * 7;
+    // Back as far as the history goes (about 13 months).
+    final earliest = DateTime(now.year, now.month - 12);
+
+    Widget arrow(IconData icon, String key, DateTime? to) => SizedBox(
+      width: 44,
+      height: 32,
+      child: IconButton(
+        key: Key(key),
+        padding: EdgeInsets.zero,
+        iconSize: 20,
+        color: Seventh.muted,
+        disabledColor: Seventh.line,
+        onPressed: to == null ? null : () => setState(() => _month = to),
+        icon: Icon(icon),
+      ),
+    );
+
+    return _box(
+      padding: const EdgeInsets.all(14),
+      Column(
+        children: [
+          Row(
+            children: [
+              arrow(
+                Icons.chevron_left,
+                'cal-prev',
+                first.isAfter(earliest)
+                    ? DateTime(first.year, first.month - 1)
+                    : null,
+              ),
+              Expanded(
+                child: Text(
+                  '${_monthNames[first.month - 1]} ${first.year}',
+                  key: const Key('cal-month'),
+                  textAlign: TextAlign.center,
+                  style: Seventh.heading.copyWith(fontSize: 15),
+                ),
+              ),
+              arrow(
+                Icons.chevron_right,
+                'cal-next',
+                first.isBefore(thisMonth)
+                    ? DateTime(first.year, first.month + 1)
+                    : null,
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          GridView.count(
+            crossAxisCount: 7,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            mainAxisSpacing: 6,
+            crossAxisSpacing: 6,
+            childAspectRatio: 1.15,
+            children: [
+              for (final w in const ['M', 'T', 'W', 'T', 'F', 'S', 'S'])
+                Center(
+                  child: Text(w, style: Seventh.small.copyWith(fontSize: 11)),
+                ),
+              for (var i = 0; i < cells; i++)
+                _day(i - lead + 1, days, done, today),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _day(int n, int days, Set<String> done, DateTime today) {
+    if (n < 1 || n > days) return const SizedBox.shrink();
+    final date = DateTime(_month.year, _month.month, n);
+    final practiced = done.contains(localDay(date));
+    final isToday = date == today;
+    return Container(
+      key: Key('cal-${localDay(date)}${practiced ? '-done' : ''}'),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: practiced ? Seventh.inTuneBg : null,
+        borderRadius: BorderRadius.circular(10),
+        border: isToday ? Border.all(color: Seventh.accent, width: 2) : null,
+      ),
+      child: Text(
+        '$n',
+        style: Seventh.mono.copyWith(
+          fontSize: 13,
+          fontWeight: isToday ? FontWeight.w600 : null,
+          color: practiced
+              ? Seventh.inTune
+              : isToday
+              ? Seventh.text
+              : date.isAfter(today)
+              ? Seventh.faint
+              : Seventh.muted,
+        ),
+      ),
+    );
+  }
+
+  /// What each drill's trend measures, and how its value reads.
+  static String _measure(TrainDrill d) => switch (d) {
+    TrainDrill.alternateUniverse => 'Best round',
+    _ => 'Best',
+  };
+
+  Widget _trends(TrainingHistory h) {
+    final rows = <Widget>[];
+    for (final MapEntry(key: wire, value: weeks) in h.trends.entries) {
+      final d = TrainDrill.fromWire(wire);
+      final played = weeks.whereType<int>().toList();
+      if (d == null || played.isEmpty) continue;
+      final was = played.length > 1 ? ' · was ${thousands(played.first)}' : '';
+      rows.add(
+        Container(
+          key: Key('trend-${d.name}'),
+          constraints: const BoxConstraints(minHeight: 64),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(d.title, style: Seventh.heading.copyWith(fontSize: 15)),
+                    const SizedBox(height: 2),
+                    Text('${_measure(d)}$was', style: Seventh.small),
+                  ],
+                ),
+              ),
+              SizedBox(
+                width: 78,
+                height: 28,
+                child: CustomPaint(painter: _Spark(weeks)),
+              ),
+              SizedBox(
+                width: 64,
+                child: Text(
+                  thousands(played.last),
+                  textAlign: TextAlign.right,
+                  style: Seventh.mono.copyWith(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: Seventh.text,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    if (rows.isEmpty) {
+      return _box(
+        const Text(
+          'Play a drill while signed in and its trend shows here.',
+          style: Seventh.bodyText,
+        ),
+      );
+    }
+    return _card(rows);
+  }
+
+  static const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+  /// "Sat, Dec 12".
+  static String _dayLabel(String day) {
+    final d = DateTime.parse(day);
+    return '${_weekdays[d.weekday - 1]}, '
+        '${_monthNames[d.month - 1].substring(0, 3)} ${d.day}';
+  }
+
+  Widget _sessions(TrainingHistory h) {
+    if (h.sessions.isEmpty) {
+      return _box(
+        const Text('No sessions yet.', style: Seventh.bodyText),
+      );
+    }
+    return _card([
+      for (final s in h.sessions)
+        _Row(
+          _dayLabel(s.day),
+          key: Key('session-${s.day}'),
+          sub: [
+            for (final d in s.drills)
+              '${TrainDrill.fromWire(d.drill)?.title ?? d.drill} '
+                  '${thousands(d.best)}',
+          ].join(' · '),
+          trailing: Text(
+            '${s.minutes} min',
+            style: Seventh.mono.copyWith(fontSize: 13, color: Seventh.body),
+          ),
+        ),
+    ]);
+  }
+}
+
+/// A drill's 8 weeks as a line, best at the top; gaps skipped.
+class _Spark extends CustomPainter {
+  final List<int?> weeks;
+  const _Spark(this.weeks);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final pts = [
+      for (final (i, w) in weeks.indexed)
+        if (w != null) (i, w),
+    ];
+    if (pts.isEmpty) return;
+    final lo = pts.map((p) => p.$2).reduce((a, b) => a < b ? a : b);
+    final hi = pts.map((p) => p.$2).reduce((a, b) => a > b ? a : b);
+    Offset at((int, int) p) => Offset(
+      weeks.length < 2 ? 0 : p.$1 * size.width / (weeks.length - 1),
+      hi == lo
+          ? size.height / 2
+          : size.height - 3 - (p.$2 - lo) / (hi - lo) * (size.height - 6),
+    );
+    final path = Path()..moveTo(at(pts.first).dx, at(pts.first).dy);
+    for (final p in pts.skip(1)) {
+      path.lineTo(at(p).dx, at(p).dy);
+    }
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = Seventh.accent
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..strokeJoin = StrokeJoin.round,
+    );
+    canvas.drawCircle(at(pts.last), 3, Paint()..color = Seventh.accent);
+  }
+
+  @override
+  bool shouldRepaint(_Spark old) => old.weeks != weeks;
 }
 
 /// Pick the drills in the daily routine.
