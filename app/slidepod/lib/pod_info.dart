@@ -56,6 +56,10 @@ class PodInfo {
   /// which Long Tones needs to score the volume.
   bool get level => firmwareAtLeast(firmware, '0.6.8');
 
+  /// Sends which way is down (0.6.9 and up, with an accelerometer): Target
+  /// Practice sees the horn lowered and raised between shots by it.
+  bool get tilt => pitch && firmwareAtLeast(firmware, '0.6.9');
+
   static PodInfo? fromInfo(List<int> info, String name) {
     try {
       final m = jsonDecode(utf8.decode(info)) as Map<String, dynamic>;

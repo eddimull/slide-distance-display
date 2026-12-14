@@ -124,8 +124,9 @@ void main() {
         () async {
       final (a, _) = await signedInAccount();
       final t = Training(await SharedPreferences.getInstance(), a);
-      await t.setInRoutine(TrainDrill.longTones, false);
-      await t.setInRoutine(TrainDrill.rangeExpansion, false);
+      for (final d in TrainDrill.values) {
+        if (d != TrainDrill.alternateUniverse) await t.setInRoutine(d, false);
+      }
       expect(t.playableRoutine, [TrainDrill.alternateUniverse]);
       expect(t.dot, isTrue);
       await t.markDoneToday();
@@ -165,9 +166,9 @@ void main() {
     test('taken out of the routine: nothing to play, no dot', () async {
       final (a, _) = await signedInAccount();
       final t = Training(await SharedPreferences.getInstance(), a);
-      await t.setInRoutine(TrainDrill.longTones, false);
-      await t.setInRoutine(TrainDrill.rangeExpansion, false);
-      await t.setInRoutine(TrainDrill.alternateUniverse, false);
+      for (final d in TrainDrill.values) {
+        await t.setInRoutine(d, false);
+      }
       expect(t.dot, isFalse);
     });
   });

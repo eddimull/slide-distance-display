@@ -7,6 +7,7 @@ import 'package:slidepod/flash_card_game.dart';
 import 'package:slidepod/flash_card_screen.dart';
 import 'package:slidepod/long_tones.dart';
 import 'package:slidepod/range_expansion.dart';
+import 'package:slidepod/target_practice.dart';
 
 /// Rounds with known scores, shared with the server (slidepod-server's
 /// tests/Fixtures/score_vectors.json): its PHP scorer must agree with this
@@ -18,6 +19,47 @@ const fixture = 'test/fixtures/score_vectors.json';
 /// Long Tones sets (compact: each is thousands of readings), likewise
 /// shared with the server's tests/Fixtures.
 const longTonesFixture = 'test/fixtures/long_tones_vectors.json';
+
+/// Target Practice rounds, likewise.
+const targetFixture = 'test/fixtures/target_vectors.json';
+
+/// One seeded Target Practice round: how far each shot lands, and how
+/// tightly, come from the seed; some land in the X, some miss.
+Map<String, Object?> playTarget(TargetRange range, int seed) {
+  final rng = math.Random(seed);
+  final spread = 2 + rng.nextDouble() * (seed.isEven ? 8 : 55);
+  final notes = [
+    for (final midi in pickNotes(range, rng))
+      (
+        midi,
+        [
+          for (var i = 0; i < TargetRules.shots; i++)
+            (
+              mm: (rng.nextDouble() - 0.4) * 2 * spread,
+              cents: (rng.nextDouble() - 0.5) * 2 * spread,
+            ),
+        ],
+      ),
+  ];
+  final log = TargetRound(range, notes).log;
+  final r = TargetRound.fromLog(range, log);
+  return {
+    'name': '${range.game} seed $seed',
+    'game': range.game,
+    'rules_version': TargetRules.version,
+    'cards': log,
+    'expected': {
+      'score': r.score,
+      'found': r.xs,
+      'answered': r.shots.length,
+      'best_combo': 0,
+      'in_tune': r.shots
+          .where((x) => TargetRules.points(x.mm, x.cents) >= 10)
+          .length,
+      'group': r.group,
+    },
+  };
+}
 
 /// Range Expansion rounds, likewise.
 const rangeFixture = 'test/fixtures/range_vectors.json';
@@ -306,6 +348,28 @@ void main() {
     final re = rangeRounds.map((r) => r['expected'] as Map).toList();
     expect(re.any((e) => e['cleared'] == true), isTrue);
     expect(re.any((e) => e['cleared'] == false), isTrue);
+
+    final targetRounds = [
+      for (final range in TargetRange.values)
+        for (var seed = 1; seed <= 2; seed++)
+          playTarget(range, seed + 10 * range.index),
+    ];
+    final tj =
+        '${jsonEncode({'about': 'Target Practice rounds and their scores from the app (test/score_vectors_test.dart).', 'rounds': targetRounds})}\n';
+    final tFile = File(targetFixture);
+    if (Platform.environment['UPDATE_VECTORS'] == '1' || !tFile.existsSync()) {
+      tFile.writeAsStringSync(tj);
+    }
+    expect(
+      tFile.readAsStringSync(),
+      tj,
+      reason:
+          'Target Practice scoring changed: regenerate with '
+          'UPDATE_VECTORS=1, bump TargetRules.version, and update the server.',
+    );
+    final te = targetRounds.map((r) => r['expected'] as Map).toList();
+    expect(te.any((e) => (e['found'] as int) > 0), isTrue); // Xs
+    expect(te.any((e) => (e['score'] as int) < 100), isTrue); // misses
 
     // The rounds exercise what they should.
     final all = rounds.map((r) => r['expected'] as Map).toList();

@@ -537,12 +537,15 @@ class _ProfileTrainingScreenState extends State<ProfileTrainingScreen> {
     TrainDrill.alternateUniverse => 'Best round',
     TrainDrill.longTones => 'Average tone',
     TrainDrill.rangeExpansion => 'Highest',
-    _ => 'Best',
+    TrainDrill.targetPractice => 'Group size',
   };
 
   /// A trend's value as it reads: a note for Range Expansion.
-  static String _value(TrainDrill d, int v) =>
-      d == TrainDrill.rangeExpansion ? noteName(v) : thousands(v);
+  static String _value(TrainDrill d, int v) => switch (d) {
+    TrainDrill.rangeExpansion => noteName(v),
+    TrainDrill.targetPractice => '$v mm',
+    _ => thousands(v),
+  };
 
   Widget _trends(TrainingHistory h) {
     final rows = <Widget>[];
@@ -574,7 +577,12 @@ class _ProfileTrainingScreenState extends State<ProfileTrainingScreen> {
               SizedBox(
                 width: 78,
                 height: 28,
-                child: CustomPaint(painter: _Spark(weeks)),
+                child: CustomPaint(
+                  painter: _Spark(
+                    weeks,
+                    lowerIsBetter: d == TrainDrill.targetPractice,
+                  ),
+                ),
               ),
               SizedBox(
                 width: 64,
@@ -626,6 +634,9 @@ class _ProfileTrainingScreenState extends State<ProfileTrainingScreen> {
       ];
       return parts.isEmpty ? title : '$title ${parts.join(' · ')}';
     }
+    if (drill == TrainDrill.targetPractice) {
+      return d.best == null ? title : '$title group ${d.best} mm';
+    }
     return d.best == null ? title : '$title ${thousands(d.best!)}';
   }
 
@@ -651,7 +662,9 @@ class _ProfileTrainingScreenState extends State<ProfileTrainingScreen> {
 /// A drill's 8 weeks as a line, best at the top; gaps skipped.
 class _Spark extends CustomPainter {
   final List<int?> weeks;
-  const _Spark(this.weeks);
+  /// A group: smaller is better, so it's drawn upside down.
+  final bool lowerIsBetter;
+  const _Spark(this.weeks, {this.lowerIsBetter = false});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -666,6 +679,8 @@ class _Spark extends CustomPainter {
       weeks.length < 2 ? 0 : p.$1 * size.width / (weeks.length - 1),
       hi == lo
           ? size.height / 2
+          : lowerIsBetter
+          ? 3 + (p.$2 - lo) / (hi - lo) * (size.height - 6)
           : size.height - 3 - (p.$2 - lo) / (hi - lo) * (size.height - 6),
     );
     final path = Path()..moveTo(at(pts.first).dx, at(pts.first).dy);

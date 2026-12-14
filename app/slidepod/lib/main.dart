@@ -21,6 +21,7 @@ import 'high_scores_screen.dart';
 import 'instruments_screen.dart';
 import 'long_tones_screen.dart';
 import 'range_screen.dart';
+import 'target_screen.dart';
 import 'learn_screen.dart';
 import 'live_position.dart';
 import 'live_view.dart';
@@ -179,6 +180,9 @@ class _HomePageState extends State<HomePage> {
   // The pod's vibration level with the latest frame (mg; null: no pod, or
   // firmware before 0.6.8). Long Tones reads it with each frame.
   final _podLevel = ValueNotifier<double?>(null);
+
+  // Which way is down for the pod with the latest frame (mg; null: none).
+  final _podGravity = ValueNotifier<List<double>?>(null);
   // Mock mode: the partial the calibration screen is asking for.
   int? _mockCalPartial;
 
@@ -518,6 +522,7 @@ class _HomePageState extends State<HomePage> {
     // The calibration keeper, the games, the recorder and the calibration
     // screen all listen to these.
     _podLevel.value = raw?.levelMg;
+    _podGravity.value = raw?.gravityMg;
     _frames.add((t: now, mm: filt, freq: freq));
 
     _posHistory.add(d.position);
@@ -926,7 +931,22 @@ class _HomePageState extends State<HomePage> {
         ));
         if (kept) unawaited(training.load());
       case TrainDrill.targetPractice:
-        break; // not built yet
+        final training = await _openTraining();
+        if (!mounted) return false;
+        await Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) => TargetLevelsScreen(
+              input: TargetInput(
+                  frames: _frames.stream,
+                  cal: _cal,
+                  gravity: _podGravity,
+                  ensureMic: _ensurePitch),
+              pod: () => _source.isMock ? null : _source.pod,
+              account: kept ? account : null,
+              horn: _cal.horn,
+              best: kept ? training.history?.target ?? const {} : const {},
+              onRoundPlayed: () => played = true),
+        ));
+        if (kept) unawaited(training.load());
     }
     return played;
   }

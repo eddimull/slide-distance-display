@@ -30,6 +30,11 @@ class SlideData {
   /// steadiness by it. Null from older firmware.
   final double? levelMg;
 
+  /// Which way is down (mg, the accelerometer's x, y, z), low-passed
+  /// (0.6.9+, 16-byte payload): Target Practice sees the horn lowered and
+  /// raised by it. Null from older firmware or a pod without one.
+  final List<double>? gravityMg;
+
   /// False when the pod had no ToF reading ([noReading]).
   bool get hasRange => rawMm != noReading;
 
@@ -40,7 +45,16 @@ class SlideData {
     this.pitchHz,
     this.hasPiezo = false,
     this.levelMg,
+    this.gravityMg,
   });
+
+  static List<double>? _gravity(ByteData d, int length) {
+    if (length < 16) return null;
+    final g = [
+      for (var k = 0; k < 3; k++) d.getInt16(10 + 2 * k, Endian.little).toDouble()
+    ];
+    return g.every((v) => v == 0) ? null : g;
+  }
 
   static SlideData fromBytes(List<int> bytes) {
     if (bytes.length < 6) return const SlideData(rawMm: 0, filtMm: 0, position: 0);
@@ -54,6 +68,7 @@ class SlideData {
       pitchHz: pitch10 > 0 ? pitch10 / 10.0 : null,
       hasPiezo: hasPiezo,
       levelMg: bytes.length >= 10 ? data.getUint16(8, Endian.little) / 10.0 : null,
+      gravityMg: _gravity(data, bytes.length),
     );
   }
 }

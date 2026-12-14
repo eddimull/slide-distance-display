@@ -42,8 +42,8 @@ enum TrainDrill {
     return null;
   }
 
-  /// Whether the drill can be played yet (they arrive one at a time).
-  bool get built => this != targetPractice;
+  /// Whether the drill can be played yet (they arrived one at a time).
+  bool get built => true;
 
   /// Whether [horn] can play it: built, and on a tenor or bass. The drills'
   /// notes and positions are the B♭ horn's; the alto would need its own,

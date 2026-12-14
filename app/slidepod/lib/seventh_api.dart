@@ -210,8 +210,12 @@ class TrainingHistory {
   /// its game.
   final Map<String, int> range;
 
+  /// Target Practice: each range's tightest group (mm), by its game.
+  final Map<String, double> target;
+
   const TrainingHistory({
     this.range = const {},
+    this.target = const {},
     this.routine,
     this.days = const [],
     this.streak = 0,
@@ -233,6 +237,11 @@ class TrainingHistory {
           for (final MapEntry(:key, :value)
               in ((m['range'] as Map?) ?? const {}).entries)
             key as String: (value as num).toInt()
+        },
+        target: {
+          for (final MapEntry(:key, :value)
+              in ((m['target'] as Map?) ?? const {}).entries)
+            key as String: (value as num).toDouble()
         },
         trends: {
           for (final t in (m['trends'] as List? ?? const []))
@@ -297,6 +306,7 @@ class SeventhApi {
     Map<String, Object?>? conditions,
     String? day,
     int? bpm,
+    int? durationMs,
   }) async {
     final m = await _send('POST', '/rounds', token: token, body: {
       'game': game,
@@ -309,6 +319,7 @@ class SeventhApi {
       'conditions': ?conditions,
       'day': ?day,
       'bpm': ?bpm,
+      'duration_ms': ?durationMs,
     });
     return PostedRound((m['score'] as num).toInt(), Standing.fromJson(m['all']),
         Standing.fromJson(m['week']));
