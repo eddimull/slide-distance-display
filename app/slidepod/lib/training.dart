@@ -7,12 +7,9 @@ import 'account.dart';
 import 'horn.dart';
 import 'seventh_api.dart';
 
-/// Whether the Train tab is shown. Off in release builds until its drills
-/// are built; `--dart-define=TRAINING=true` turns it on.
-const trainingEnabled = bool.fromEnvironment(
-  'TRAINING',
-  defaultValue: kDebugMode,
-);
+/// Whether the Train tab is shown: in every build;
+/// `--dart-define=TRAINING=false` hides it.
+const trainingEnabled = bool.fromEnvironment('TRAINING', defaultValue: true);
 
 /// The Training drills. Training is practice you come back to, not lessons:
 /// no levels to unlock, every drill measured against your own last week.
