@@ -226,6 +226,22 @@ void main() {
       s.add(920, 350, 0);
       expect(s.isSettled, isTrue);
 
+      // Over the limit, gone, and back before a null shows it (as the
+      // review found: pitch to 352, nulls to 480, back at 512): over too.
+      final u = Settle(holdMs: 400);
+      for (var ms = 0; ms <= 352; ms += 32) {
+        u.add(ms, 350, 0);
+      }
+      for (var ms = 384; ms <= 480; ms += 32) {
+        u.add(ms, 350, null);
+      }
+      for (var ms = 512; ms < 900; ms += 32) {
+        u.add(ms, 350, 0);
+      }
+      expect(u.isSettled, isFalse); // 512 + 400 not reached yet
+      u.add(928, 350, 0);
+      expect(u.isSettled, isTrue);
+
       // A 40 ms blink (the pod's pitch on a pedal) rides through.
       final t = Settle(holdMs: 400);
       for (var ms = 0; ms <= 420; ms += 20) {

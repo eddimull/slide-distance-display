@@ -146,15 +146,15 @@ class Settle {
   /// pitch, which starts it over). Once settled it stays so until [reset].
   void add(int ms, double mm, double? cents) {
     if (_settled != null) return;
-    if (cents == null) {
-      // A pitch dropout this short (the pod's pitch blinks out on low
-      // notes) doesn't start it over; a longer one does.
-      if (_lastPitchMs != null && ms - _lastPitchMs! > gapMs) {
-        _window.clear();
-        _recent.clear();
-      }
-      return;
+    // A pitch dropout this short (the pod's pitch blinks out on low notes)
+    // doesn't start it over; a longer one does, whichever reading shows it
+    // (the pitch coming back after one too).
+    if (_lastPitchMs != null && ms - _lastPitchMs! > gapMs) {
+      _window.clear();
+      _recent.clear();
+      _lastPitchMs = null;
     }
+    if (cents == null) return;
     _lastPitchMs = ms;
     // Each reading as the median of the last few: a single stray (the
     // pod's pitch jumping octaves for a reading on a pedal, ±20¢ jitter
