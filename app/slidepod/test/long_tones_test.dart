@@ -61,10 +61,13 @@ void main() {
       expect(p, (12.5 + 15 + 10 + 10 + 25 * 16 / 22 + 15).round());
     });
 
-    test('no slide readings: no lipping points', () {
+    test('no steady slide reading: scored without lipping, out of 100', () {
       final t = measureTone(50, tone((_) => 0, lip: null), 8000);
       expect(t.mostLipped, isNull);
-      expect(scoreLongTones([t]).tones.single.points, 85);
+      expect(scoreLongTones([t]).tones.single.points, 100);
+      // Without volume too: 75 of the other 85, scaled: 88.2.
+      final u = measureTone(50, tone((_) => 0, lip: null, level: null), 8000);
+      expect(scoreLongTones([u]).tones.single.points, 88);
     });
 
     test('no level (an older pod): no volume points', () {

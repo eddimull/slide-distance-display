@@ -82,6 +82,8 @@ Map<String, Object?> playRange(RangeLevel level, int seed) {
         : rng.nextDouble() < 0.2
         ? RangeRules.noteMs ~/ 2 + rng.nextInt(RangeRules.noteMs ~/ 2)
         : RangeRules.noteMs;
+    // The slide's reading never steady (out at 7th): no lipping readings.
+    final noLip = rng.nextDouble() < 0.25;
     final rs = <ToneReading>[];
     for (
       var t = rng.nextInt(60);
@@ -99,7 +101,7 @@ Map<String, Object?> playRange(RangeLevel level, int seed) {
             : off +
                   (t < 200 ? 20 * (1 - t / 200) : 0) +
                   (rng.nextDouble() - 0.5) * 2 * wobble,
-        lip: gap || rng.nextDouble() < 0.05
+        lip: gap || noLip || rng.nextDouble() < 0.05
             ? null
             : lipBias + (rng.nextDouble() - 0.5) * 8,
         level: null,
@@ -230,6 +232,8 @@ Map<String, Object?> playLongTones(
     final stopAt = rng.nextDouble() < 0.15
         ? ms ~/ 2 + rng.nextInt(ms ~/ 2)
         : ms;
+    // The slide's reading never steady (out at 7th): no lipping readings.
+    final noLip = rng.nextDouble() < 0.25;
     final rs = <ToneReading>[];
     for (var t = 20 + rng.nextInt(60); t < ms; t += 35 + rng.nextInt(15)) {
       final gap =
@@ -244,7 +248,7 @@ Map<String, Object?> playLongTones(
       rs.add((
         ms: t,
         cents: cents,
-        lip: gap || rng.nextDouble() < 0.05
+        lip: gap || noLip || rng.nextDouble() < 0.05
             ? null
             : lipBias + (rng.nextDouble() - 0.5) * 6,
         level: gap

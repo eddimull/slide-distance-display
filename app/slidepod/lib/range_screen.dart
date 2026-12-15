@@ -15,6 +15,7 @@ import 'scrolling_staff.dart';
 import 'seventh_api.dart';
 import 'staff_note.dart' show StaffRange, Clef;
 import 'take_style.dart' show noteName;
+import 'tone_metrics.dart' show SlideSteady;
 import 'ui/seventh.dart';
 
 /// Why a round would or wouldn't be kept: signed in, with a pod (lipping
@@ -392,6 +393,7 @@ class _RangePlayScreenState extends State<RangePlayScreen>
   late final Ticker _ticker;
   late final List<int> _notes = widget.level.notes;
   late final List<List<ToneReading>> _readings = [for (final _ in _notes) []];
+  final _slide = SlideSteady();
   late final List<StaffEvent> _events = [
     for (final (k, t) in widget.level.targets.indexed) ...[
       for (final (j, m) in widget.level.step(t).indexed)
@@ -486,8 +488,14 @@ class _RangePlayScreenState extends State<RangePlayScreen>
 
   void _frame(CalFrame f) {
     if (_done || !_m.running) return;
-    final beat = _m.beatAt(
-      widget.clock == null ? f.t.difference(_epoch).inMilliseconds : _now,
+    final now = widget.clock == null
+        ? f.t.difference(_epoch).inMilliseconds
+        : _now;
+    final beat = _m.beatAt(now);
+    // Lipping only from a steady slide reading (see SlideSteady).
+    final steady = _slide.add(
+      now,
+      f.mm == null ? null : widget.input.cal.semitonesFromMm(f.mm!),
     );
     final at = _at(beat);
     if (at == null) return;
@@ -499,7 +507,7 @@ class _RangePlayScreenState extends State<RangePlayScreen>
     final cents = freq == null || freq <= 0
         ? null
         : 1200 * math.log(freq / target) / math.ln2;
-    final lip = f.mm == null || freq == null
+    final lip = f.mm == null || freq == null || !steady
         ? null
         : widget.input.cal.lipCents(f.mm!, freq)?.$2;
     final ms = (into * _m.msPerBeat).round();
