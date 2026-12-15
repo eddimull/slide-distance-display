@@ -4,7 +4,8 @@ import 'slide_calibration.dart';
 
 /// Target Practice: archery for the slide. Each round is 3 notes picked
 /// from the range, 5 shots at each; between shots the player shakes out
-/// the slide (out past 5th and back), lowers the horn and raises it again.
+/// the slide (two positions away from where the shot was), lowers the horn
+/// and raises it again.
 /// No clock: only where a shot lands counts, once the note has settled.
 ///
 /// A shot lands on a target: across, how far the slide was from where this
@@ -59,8 +60,41 @@ class TargetRules {
   /// The rings' outer edges (mm, or cents): X, 10, 9, 8, 7, 6.
   static const rings = [4.0, 10.0, 25.0, 30.0, 35.0, 40.0];
 
-  /// Further than this it isn't the note (another partial): no shot.
+  /// Further than this it isn't the note (another note, another partial):
+  /// held still all the same, it lands as a miss, logged this far off.
   static const notTheNoteCents = 100.0;
+
+  /// How far the pitch may wander (cents) while a note counts as held
+  /// still for a shot, by register: low notes wobble more. Measured over
+  /// half a second on a rev 0.3 pod (2026-12-14): pedals F1–A♭1 typically
+  /// 16–23¢, E2 and F2 6–12¢; at 8¢ the pedals settled only by luck.
+  static double settleCents(int midi) => midi <= 34
+      ? 30 // B♭1 and below: the pedals
+      : midi <= 46
+      ? 15 // B1 to B♭2
+      : 8;
+
+  /// The furthest a shot's slide can be logged off (mm; the server's limit).
+  static const maxMm = 300.0;
+
+  /// The shot for a note that settled [cents] off the target with the
+  /// slide [mm] off where it gives it (null: no position near gives it).
+  /// The wrong note is a miss: logged at [notTheNoteCents], its slide as
+  /// read (or 0). The right note with no position near isn't a shot (null):
+  /// that's the slide's reading, not the player.
+  static Shot? shotAt(double? mm, double cents) {
+    if (cents.abs() > notTheNoteCents) {
+      return (
+        mm: (mm ?? 0).clamp(-maxMm, maxMm),
+        cents: cents.sign * notTheNoteCents,
+      );
+    }
+    if (mm == null) return null;
+    return (mm: mm, cents: cents);
+  }
+
+  /// A shot on the wrong note (always a miss).
+  static bool wrongNote(Shot s) => s.cents.abs() >= notTheNoteCents;
 
   /// A shot's distance from the middle: a millimetre counts as a cent.
   static double distance(double mm, double cents) =>
@@ -179,19 +213,28 @@ double? mmOff(SlideCalibration cal, int midi, double mm) {
 /// Which step of the reset between shots is next.
 enum ResetStep { shake, lower, raise, done }
 
-/// The reset between shots, in order: shake out the slide (out past 5th
-/// and back in), lower the horn, raise it. The horn's tilt is how far the
-/// pod has turned from where it points while notes are played
-/// ([TiltTracker]).
+/// The reset between shots, in order: shake out the slide (two positions
+/// away from where the shot was, either way), lower the horn, raise it.
+/// The horn's tilt is how far the pod has turned from where it points
+/// while notes are played ([TiltTracker]).
 class ResetTracker {
-  /// Past 5th (semitones out), and back in to about 2nd.
-  static const outSemis = 4.0, inSemis = 1.0;
+  /// Shaken out: in the position two away from the shot (a position
+  /// reaches half a semitone either side, so 1.5 semitones). Exactly 2.0
+  /// sat right on the line: from 3rd in to 1st read 1.99–2.01 (the slide
+  /// closed), and counted only sometimes (rev 0.3 pod, 2026-12-14).
+  static const awaySemis = 1.5;
 
   /// Lowered: tilted this far (degrees) from playing; raised: back within.
-  static const loweredDeg = 40.0, raisedDeg = 15.0;
+  /// Measured on that round: lowered to 40–60°, and raised without playing
+  /// the horn came back to 19–25° from how it's held to play (40° and 15°
+  /// counted only now and then; one raise waited 48 s).
+  static const loweredDeg = 30.0, raisedDeg = 25.0;
+
+  /// Where the slide was for the shot (semitones out).
+  final double from;
+  ResetTracker({required this.from});
 
   ResetStep _step = ResetStep.shake;
-  bool _wentOut = false;
 
   ResetStep get step => _step;
   bool get done => _step == ResetStep.done;
@@ -201,9 +244,9 @@ class ResetTracker {
   void feed({double? semis, double? tiltDeg}) {
     switch (_step) {
       case ResetStep.shake:
-        if (semis == null) return;
-        if (semis >= outSemis) _wentOut = true;
-        if (_wentOut && semis <= inSemis) _step = ResetStep.lower;
+        if (semis != null && (semis - from).abs() >= awaySemis) {
+          _step = ResetStep.lower;
+        }
       case ResetStep.lower:
         if (tiltDeg != null && tiltDeg >= loweredDeg) _step = ResetStep.raise;
       case ResetStep.raise:

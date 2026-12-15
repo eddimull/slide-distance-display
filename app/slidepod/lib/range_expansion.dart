@@ -87,7 +87,9 @@ enum RangeLevel {
 
 /// Range Expansion's rules, version [RangeRules.version].
 class RangeRules {
-  static const version = 1;
+  /// 2: a note with no lipping reading (the slide's reading never steady,
+  /// as out at 7th) is scored without it, on the other 85 scaled to 100.
+  static const version = 2;
   static const bpm = 60;
   static const beatsNote = 2, beatsRest = 2;
   static const beatsStep = 3 * beatsNote + beatsRest;
@@ -182,15 +184,19 @@ RangeNote measureRangeNote(int midi, List<ToneReading> readings) {
       RangeRules.steadyPoints *
           part(steadiness, RangeRules.steadyFull, RangeRules.steadyZero) +
       RangeRules.heldPoints * held +
-      RangeRules.lipPoints *
-          part(mostLipped?.abs(), RangeRules.lipFull, RangeRules.lipZero);
+      (mostLipped == null
+          ? 0
+          : RangeRules.lipPoints *
+                part(mostLipped.abs(), RangeRules.lipFull, RangeRules.lipZero));
+  // No lipping reading: scored on the rest, out of 100 all the same.
+  final points = mostLipped == null ? p * 100 / (100 - RangeRules.lipPoints) : p;
   return RangeNote(
     midi: midi,
     held: held,
     inTune: inTune,
     steadiness: steadiness,
     mostLipped: mostLipped,
-    points: p.round(),
+    points: points.round(),
   );
 }
 

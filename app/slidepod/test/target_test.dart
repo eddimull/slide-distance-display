@@ -10,6 +10,7 @@ import 'package:slidepod/slide_calibration.dart';
 import 'package:slidepod/slidepod_ble.dart';
 import 'package:slidepod/target_practice.dart';
 import 'package:slidepod/target_screen.dart';
+import 'package:slidepod/take_style.dart' show noteName;
 
 /// The slide reading (mm) where [cal] puts [semis] out.
 double mmAt(SlideCalibration cal, double semis) {
@@ -78,6 +79,26 @@ void main() {
       expect(TargetRange.low91.playableOn(SlideCalibration().horn), isFalse);
     });
 
+    test('held still: more room for the pitch the lower the note', () {
+      expect(TargetRules.settleCents(29), 30); // F1, a pedal
+      expect(TargetRules.settleCents(34), 30); // B♭1
+      expect(TargetRules.settleCents(40), 15); // E2
+      expect(TargetRules.settleCents(53), 8); // F3
+    });
+
+    test('the wrong note held still is a miss; a lost slide isn\'t a shot',
+        () {
+      final sharp = TargetRules.shotAt(12, 480)!; // a 4th up
+      expect(sharp, (mm: 12.0, cents: 100.0));
+      expect(TargetRules.points(sharp.mm, sharp.cents), 0);
+      expect(TargetRules.wrongNote(sharp), isTrue);
+      expect(TargetRules.shotAt(null, -1200), (mm: 0.0, cents: -100.0));
+      expect(TargetRules.shotAt(900, 300)!.mm, TargetRules.maxMm);
+      // The right note: as played; with no position near, no shot.
+      expect(TargetRules.shotAt(-6, 8), (mm: -6.0, cents: 8.0));
+      expect(TargetRules.shotAt(null, 8), isNull);
+    });
+
     test('mm off: the slide against where the horn plays the note', () {
       final cal = SlideCalibration();
       // F3 in 1st; E3 in 2nd.
@@ -88,23 +109,38 @@ void main() {
   });
 
   group('the reset between shots', () {
-    test('shake out past 5th and back, lower, raise: in that order', () {
-      final r = ResetTracker();
-      r.feed(semis: 0, tiltDeg: 60); // lowered first: doesn't count
+    test('shake two positions from the shot, lower, raise: in that order',
+        () {
+      final r = ResetTracker(from: 6); // shot in 7th
+      r.feed(semis: 6, tiltDeg: 60); // lowered first: doesn't count
       expect(r.step, ResetStep.shake);
-      r.feed(semis: 2);
-      r.feed(semis: 4.5);
+      r.feed(semis: 5.5); // noise at 7th
+      r.feed(semis: 4.6); // 6th: one position
       expect(r.step, ResetStep.shake);
-      r.feed(semis: 0.5);
+      r.feed(semis: 4.4); // into 5th
       expect(r.step, ResetStep.lower);
-      r.feed(tiltDeg: 10);
+      r.feed(tiltDeg: 25);
       expect(r.step, ResetStep.lower);
-      r.feed(tiltDeg: 50);
+      r.feed(tiltDeg: 32);
       expect(r.step, ResetStep.raise);
-      r.feed(tiltDeg: 20);
+      r.feed(tiltDeg: 28);
       expect(r.done, isFalse);
-      r.feed(tiltDeg: 5);
+      r.feed(tiltDeg: 23); // up, not quite as played
       expect(r.done, isTrue);
+    });
+
+    test('from 1st the shake goes out: two positions either way', () {
+      final r = ResetTracker(from: 0);
+      r.feed(semis: 1.3);
+      expect(r.step, ResetStep.shake);
+      r.feed(semis: 1.6);
+      expect(r.step, ResetStep.lower);
+    });
+
+    test('from 3rd in to 1st counts, the slide closed (as played)', () {
+      final r = ResetTracker(from: 1.97);
+      r.feed(semis: -0.02);
+      expect(r.step, ResetStep.lower);
     });
 
     test('the tilt: from how the horn points while it\'s played', () {
@@ -203,15 +239,48 @@ void main() {
       for (final (i, midi) in notes.indexed) {
         for (var shot = 0; shot < 5; shot++) {
           // Land: in, a little long (+0.1 semitones) and 3¢ sharp; hold.
+          // The very first shot is held on the wrong note (a 4th up).
+          final wrong = i == 0 && shot == 0;
           for (var k = 0; k < 20 && !closed; k++) {
-            await send(i + 0.1, hz(midi, 3));
+            await send(i + 0.1, hz(wrong ? midi + 5 : midi, 3));
           }
           if (closed) break;
-          expect(find.byKey(const Key('reset-shake-now')), findsOneWidget);
           expect(find.byKey(const Key('target-ring')), findsOneWidget);
-          // Shake out past 5th and back; lower; raise.
-          await send(2, null);
-          await send(4.6, null);
+          if (shot == 4) {
+            // The note's done: no reset; its score, then the next note.
+            expect(find.byKey(const Key('reset-shake-now')), findsNothing);
+            expect(find.byKey(const Key('target-note-done')), findsOneWidget);
+            expect(
+              find.text('Next: ${noteName(notes[i + 1])}'),
+              findsOneWidget,
+            );
+            // Shots don't land while it shows.
+            for (var k = 0; k < 20; k++) {
+              await send(i + 0.1, hz(midi, 3));
+            }
+            if (i == 0) {
+              await tester.tap(find.byKey(const Key('target-next')));
+            } else {
+              await tester.pump(const Duration(seconds: 5)); // it runs out
+            }
+            await tester.pump();
+            expect(find.byKey(const Key('target-note-done')), findsNothing);
+            expect(
+              tester.widget<Text>(find.byKey(const Key('target-header'))).data,
+              contains('NOTE ${i + 2} OF 3 · SHOT 1 OF 5'),
+            );
+            continue;
+          }
+          expect(find.byKey(const Key('reset-shake-now')), findsOneWidget);
+          if (wrong) {
+            expect(find.text('Wrong note'), findsOneWidget);
+            expect(
+              tester.widget<Text>(find.byKey(const Key('target-ring'))).data,
+              '–',
+            );
+          }
+          // Shake two positions away; lower; raise.
+          await send(i + 2.2, null);
           await send(0.3, null);
           expect(find.byKey(const Key('reset-lower-now')), findsOneWidget);
           gravity.value = [0, 866, 500];
@@ -224,15 +293,21 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
       expect(closed, isTrue);
       expect(round!.notes.map((n) => n.$1), notes);
-      for (final (_, shots) in round!.notes) {
+      for (final (n, (_, shots)) in round!.notes.indexed) {
         expect(shots, hasLength(5));
-        for (final s in shots) {
+        for (final (k, s) in shots.indexed) {
+          if (n == 0 && k == 0) {
+            // The wrong note: a miss, logged at the limit.
+            expect(s.cents, TargetRules.notTheNoteCents);
+            expect(TargetRules.points(s.mm, s.cents), 0);
+            continue;
+          }
           expect(s.cents, closeTo(3, 0.5));
           expect(s.mm, greaterThan(0)); // long
           expect(TargetRules.points(s.mm, s.cents), 10);
         }
       }
-      expect(round!.score, 150);
+      expect(round!.score, 140);
       await frames.close();
     });
 

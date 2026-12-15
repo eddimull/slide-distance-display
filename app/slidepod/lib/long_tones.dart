@@ -33,7 +33,9 @@ typedef ToneReading = ({int ms, double? cents, double? lip, double? level});
 
 /// Long Tones' rules, version [LongTonesRules.version].
 class LongTonesRules {
-  static const version = 1;
+  /// 2: a tone with no lipping reading (the slide's reading never steady,
+  /// as out at 7th) is scored without it, on the other 85 scaled to 100.
+  static const version = 2;
 
   static const beatsHeld = 8, beatsRest = 4;
 
@@ -198,13 +200,18 @@ ToneResult measureTone(int midi, List<ToneReading> readings, int toneMs) {
               LongTonesRules.tuneFull,
               LongTonesRules.tuneZero,
             ) +
-        LongTonesRules.lipPoints *
-            part(
-              t.mostLipped?.abs(),
-              LongTonesRules.lipFull,
-              LongTonesRules.lipZero,
-            );
-    final points = p.round();
+        (t.mostLipped == null
+            ? 0
+            : LongTonesRules.lipPoints *
+                  part(
+                    t.mostLipped!.abs(),
+                    LongTonesRules.lipFull,
+                    LongTonesRules.lipZero,
+                  ));
+    // No lipping reading: scored on the rest, out of 100 all the same.
+    final points =
+        (t.mostLipped == null ? p * 100 / (100 - LongTonesRules.lipPoints) : p)
+            .round();
     total += points;
     out.add(t.withPoints(points));
   }

@@ -174,22 +174,24 @@ void main() {
   });
 
   group('Settle', () {
-    test('settles once slide and pitch hold still; shows the means', () {
-      final s = Settle(holdMs: 400, mmTolerance: 2, centsTolerance: 8);
-      // Landing: the slide still moving.
+    test('settles once the pitch holds still; the slide is its median', () {
+      final s = Settle(holdMs: 400, centsTolerance: 8);
+      // Landing: the pitch still sliding in from well off.
       for (var ms = 0; ms < 200; ms += 20) {
-        s.add(ms, 300 + ms / 4, 0);
+        s.add(ms, 300 + ms / 4, 90 - ms / 4);
         expect(s.isSettled, isFalse);
       }
-      // Still at 350 ± 1 mm, +5 ± 3 cents.
+      // Pitch still at +5 ± 3 cents; the slide's reading wandering ±30 mm
+      // with an outlier (as out at 7th): it settles all the same.
       var ms = 200;
-      for (; ms < 600; ms += 20) {
-        s.add(ms, ms.isEven && ms % 40 == 0 ? 351 : 349, ms % 40 == 0 ? 8 : 2);
+      for (; ms < 800 && !s.isSettled; ms += 20) {
+        final k = ms ~/ 20;
+        s.add(ms, k == 15 ? 900 : 650 + (k.isEven ? 30 : -30), k.isEven ? 8 : 2);
+        // Not before 400 ms of it held still.
+        if (ms < 600) expect(s.isSettled, isFalse);
       }
-      expect(s.isSettled, isFalse);
-      s.add(ms, 350, 5);
       expect(s.isSettled, isTrue);
-      expect(s.settled!.$1, closeTo(350, 1));
+      expect(s.settled!.$1, closeTo(650, 30)); // the median, not 900's pull
       expect(s.settled!.$2, closeTo(5, 1));
 
       // Settled stays settled until reset.
@@ -199,18 +201,66 @@ void main() {
       expect(s.isSettled, isFalse);
     });
 
-    test('losing the note starts it over', () {
+    test('the pitch wandering keeps it from settling', () {
+      final s = Settle(holdMs: 400, centsTolerance: 8);
+      for (var ms = 0; ms < 1000; ms += 20) {
+        s.add(ms, 350, (ms ~/ 20).isEven ? 6 : -6);
+      }
+      expect(s.isSettled, isFalse);
+    });
+
+    test('losing the note starts it over; a blink of a dropout doesn\'t',
+        () {
       final s = Settle(holdMs: 400);
       for (var ms = 0; ms < 300; ms += 20) {
         s.add(ms, 350, 0);
       }
-      s.add(300, 350, null);
-      for (var ms = 320; ms < 700; ms += 20) {
+      // Gone for 200 ms: over.
+      for (var ms = 300; ms < 500; ms += 20) {
+        s.add(ms, 350, null);
+      }
+      for (var ms = 500; ms < 900; ms += 20) {
         s.add(ms, 350, 0);
       }
       expect(s.isSettled, isFalse);
-      s.add(720, 350, 0);
+      s.add(920, 350, 0);
       expect(s.isSettled, isTrue);
+
+      // Over the limit, gone, and back before a null shows it (as the
+      // review found: pitch to 352, nulls to 480, back at 512): over too.
+      final u = Settle(holdMs: 400);
+      for (var ms = 0; ms <= 352; ms += 32) {
+        u.add(ms, 350, 0);
+      }
+      for (var ms = 384; ms <= 480; ms += 32) {
+        u.add(ms, 350, null);
+      }
+      for (var ms = 512; ms < 900; ms += 32) {
+        u.add(ms, 350, 0);
+      }
+      expect(u.isSettled, isFalse); // 512 + 400 not reached yet
+      u.add(928, 350, 0);
+      expect(u.isSettled, isTrue);
+
+      // A 40 ms blink (the pod's pitch on a pedal) rides through.
+      final t = Settle(holdMs: 400);
+      for (var ms = 0; ms <= 420; ms += 20) {
+        t.add(ms, 350, ms == 200 || ms == 220 ? null : 0);
+      }
+      expect(t.isSettled, isTrue);
+    });
+
+    test('a pedal: jitter and the odd octave-jumping reading still settle',
+        () {
+      // As an F1 on a rev 0.3 pod: −30 ± 12¢, every 7th reading +3700.
+      final s = Settle(holdMs: 500, centsTolerance: 30);
+      var ms = 0;
+      for (var k = 0; k < 60 && !s.isSettled; k++, ms += 10) {
+        const jitter = [-12.0, 8.0, -4.0, 12.0, -8.0, 2.0];
+        s.add(ms, 25, k % 7 == 6 ? 3700.0 : -30 + jitter[k % 6]);
+      }
+      expect(s.isSettled, isTrue);
+      expect(s.settled!.$2, closeTo(-30, 8));
     });
   });
 
@@ -294,6 +344,36 @@ void main() {
         expect(tester.takeException(), isNull);
       }
       expect(find.bySemanticsLabel('Bass clef, 4/4'), findsOneWidget);
+    });
+  });
+
+  group('SlideSteady', () {
+    test('steady once a full window holds within the tolerance', () {
+      final s = SlideSteady(windowMs: 300, toleranceCents: 10);
+      var ms = 0;
+      // Not yet a full window.
+      for (; ms < 240; ms += 30) {
+        expect(s.add(ms, (ms ~/ 30).isEven ? 2.0 : 2.05), isFalse);
+      }
+      for (; ms < 600; ms += 30) {
+        s.add(ms, (ms ~/ 30).isEven ? 2.0 : 2.08);
+      }
+      expect(s.add(ms, 2.04), isTrue);
+    });
+
+    test('a wandering reading (7th) is not steady; a gap starts over', () {
+      final s = SlideSteady(windowMs: 300, toleranceCents: 10);
+      var steady = 0;
+      for (var ms = 0; ms < 3000; ms += 32) {
+        if (s.add(ms, (ms ~/ 32).isEven ? 5.8 : 6.2)) steady++;
+      }
+      expect(steady, 0);
+      final t = SlideSteady(windowMs: 300, toleranceCents: 10);
+      for (var ms = 0; ms < 400; ms += 30) {
+        t.add(ms, 3.0);
+      }
+      t.add(400, null);
+      expect(t.add(430, 3.0), isFalse);
     });
   });
 }

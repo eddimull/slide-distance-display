@@ -65,6 +65,7 @@ String? targetNeeds(TargetRange r) => switch (r.needs) {
 
 /// "+3 mm long · −6¢".
 String shotLabel(Shot s) {
+  if (TargetRules.wrongNote(s)) return 'Wrong note';
   final mm = s.mm.round(), c = s.cents.round();
   final slide = mm == 0
       ? 'on the mark'
@@ -289,17 +290,22 @@ class _TargetLevelsScreenState extends State<TargetLevelsScreen> {
 }
 
 /// Where the round is.
-enum TargetPhase { aim, reset }
+enum TargetPhase { aim, reset, between }
 
 /// A round: for each note, play it, settle and hold still; the shot lands
-/// where it settled. Between shots, the reset: shake out the slide (out
-/// past 5th and back), lower the horn, raise it. Pops with the round once
-/// the last shot lands; stopped early, with nothing.
+/// where it settled. Between shots, the reset: shake out the slide (two
+/// positions from the shot), lower the horn, raise it. After a note's 5th
+/// shot, no reset: its score and the next note show for a few seconds
+/// ([betweenNotes], or tap on), then the next note. Pops with the round
+/// once the last shot lands; stopped early, with nothing.
 class TargetShootScreen extends StatefulWidget {
   final TargetInput input;
   final TargetRange range;
   final List<int> notes;
   final int Function()? clock;
+
+  /// How long a finished note's score shows before the next note.
+  final Duration betweenNotes;
 
   const TargetShootScreen({
     super.key,
@@ -307,6 +313,7 @@ class TargetShootScreen extends StatefulWidget {
     required this.range,
     required this.notes,
     this.clock,
+    this.betweenNotes = const Duration(seconds: 4),
   });
 
   @override
@@ -315,7 +322,11 @@ class TargetShootScreen extends StatefulWidget {
 
 class _TargetShootScreenState extends State<TargetShootScreen> {
   late final List<List<Shot>> _shots = [for (final _ in widget.notes) []];
-  final _settle = Settle(holdMs: 500, mmTolerance: 2, centsTolerance: 8);
+
+  /// A shot lands once the note's held still; how still, by register.
+  late Settle _settle = _settleFor();
+  Settle _settleFor() =>
+      Settle(holdMs: 500, centsTolerance: TargetRules.settleCents(_midi));
   final _tilt = TiltTracker();
   ResetTracker? _reset;
   StreamSubscription<CalFrame>? _sub;
@@ -323,8 +334,36 @@ class _TargetShootScreenState extends State<TargetShootScreen> {
   int _note = 0;
   bool _sounding = false;
 
-  TargetPhase get _phase =>
-      _reset == null ? TargetPhase.aim : TargetPhase.reset;
+  /// A note's 5 done: counting down to the next note (seconds left).
+  Timer? _between;
+  int _betweenLeft = 0;
+
+  TargetPhase get _phase => _between != null
+      ? TargetPhase.between
+      : _reset == null
+      ? TargetPhase.aim
+      : TargetPhase.reset;
+
+  void _startBetween() {
+    _betweenLeft = widget.betweenNotes.inSeconds;
+    _between = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (--_betweenLeft <= 0) {
+        _nextNote();
+      } else {
+        setState(() {});
+      }
+    });
+  }
+
+  /// On to the next note (the countdown run out, or tapped on).
+  void _nextNote() {
+    _between?.cancel();
+    _between = null;
+    _note++;
+    _settle = _settleFor();
+    _sounding = false;
+    if (mounted) setState(() {});
+  }
 
   @override
   void initState() {
@@ -336,6 +375,7 @@ class _TargetShootScreenState extends State<TargetShootScreen> {
   @override
   void dispose() {
     _sub?.cancel();
+    _between?.cancel();
     super.dispose();
   }
 
@@ -348,8 +388,11 @@ class _TargetShootScreenState extends State<TargetShootScreen> {
     final cents = freq == null || freq <= 0
         ? null
         : 1200 * math.log(freq / target) / math.ln2;
-    final isNote = cents != null && cents.abs() <= TargetRules.notTheNoteCents;
-    _tilt.feed(widget.input.gravity?.value, playing: isNote);
+    // How the horn's held to play: learned while any note sounds (the
+    // wrong one too; a round can start on it).
+    _tilt.feed(widget.input.gravity?.value, playing: cents != null);
+    // Between notes: nothing to shoot until the next one's up.
+    if (_between != null) return;
     final reset = _reset;
     if (reset != null) {
       reset.feed(
@@ -359,29 +402,32 @@ class _TargetShootScreenState extends State<TargetShootScreen> {
       if (reset.done) {
         _reset = null;
         _settle.reset();
-        // A note's 5 done: on to the next.
-        if (_shots[_note].length == TargetRules.shots) _note++;
       }
       setState(() {});
       return;
     }
     final mm = f.mm;
     final was = _sounding;
-    _sounding = isNote && mm != null;
+    // Any note held still lands a shot: the wrong one is a miss.
+    _sounding = cents != null && mm != null;
     if (mm == null) return;
-    _settle.add(ms, mm, isNote ? cents : null);
+    _settle.add(ms, mm, cents);
     final at = _settle.settled;
     if (at == null) {
       if (was != _sounding) setState(() {});
       return;
     }
-    final off = mmOff(widget.input.cal, _midi, at.$1);
-    if (off == null) {
-      // No position gives the note anywhere near: not a shot.
+    final shot = TargetRules.shotAt(
+      mmOff(widget.input.cal, _midi, at.$1),
+      at.$2,
+    );
+    if (shot == null) {
+      // The note, but no position near gives it (the slide's reading far
+      // off): not a shot, as a bad reading mustn't cost one.
       _settle.reset();
       return;
     }
-    _shots[_note].add((mm: off, cents: at.$2));
+    _shots[_note].add(shot);
     if (_shots[_note].length == TargetRules.shots) {
       if (_note == widget.notes.length - 1) {
         Navigator.of(context).pop(
@@ -392,16 +438,20 @@ class _TargetShootScreenState extends State<TargetShootScreen> {
         _sub?.cancel();
         return;
       }
+      // The note's done: no reset, its score, then the next note.
+      _startBetween();
+      setState(() {});
+      return;
     }
-    _reset = ResetTracker();
+    _reset = ResetTracker(from: widget.input.cal.semitonesFromMm(at.$1));
     setState(() {});
   }
 
   @override
   Widget build(BuildContext context) {
     final shots = _shots[_note];
-    final last = _phase == TargetPhase.reset ? _shots[_note].last : null;
-    final shotNo = _phase == TargetPhase.reset
+    final last = _phase == TargetPhase.aim ? null : _shots[_note].last;
+    final shotNo = _phase != TargetPhase.aim
         ? _shots[_note].length
         : shots.length + 1;
     final soFar = _shots
@@ -441,10 +491,10 @@ class _TargetShootScreenState extends State<TargetShootScreen> {
               ],
             ),
             const SizedBox(height: 10),
-            if (_phase == TargetPhase.reset)
-              _resetPanel(last!)
-            else
-              _aimPanel(shots),
+            // One view for both: after a shot the target stays up with it
+            // marked, and the card below shows where it landed and the
+            // reset before the next.
+            _aimPanel(shots, last),
             const SizedBox(height: 14),
             _ends(_shots[_note]),
             const SizedBox(height: 10),
@@ -459,7 +509,7 @@ class _TargetShootScreenState extends State<TargetShootScreen> {
     );
   }
 
-  Widget _aimPanel(List<Shot> shots) => Column(
+  Widget _aimPanel(List<Shot> shots, Shot? last) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Center(
@@ -469,7 +519,14 @@ class _TargetShootScreenState extends State<TargetShootScreen> {
         ),
       ),
       const SizedBox(height: 12),
-      Center(child: TargetFace(shots: shots, size: 280)),
+      Center(
+        child: TargetFace(
+          shots: shots,
+          size: 260,
+          latest: last != null,
+          axes: true,
+        ),
+      ),
       const SizedBox(height: 12),
       Container(
         padding: const EdgeInsets.all(14),
@@ -477,40 +534,122 @@ class _TargetShootScreenState extends State<TargetShootScreen> {
           color: Seventh.card,
           borderRadius: BorderRadius.circular(14),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              _sounding ? 'Settling' : 'Play it, settle, and hold still',
-              key: const Key('target-prompt'),
-              style: Seventh.heading.copyWith(fontSize: 15),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              _sounding
-                  ? 'Hold still. Slide and pitch show once the note '
-                        'settles.'
-                  : 'No clock.',
-              style: Seventh.small,
-            ),
-          ],
-        ),
+        child: last == null
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _sounding ? 'Settling' : 'Play it, settle, and hold still',
+                    key: const Key('target-prompt'),
+                    style: Seventh.heading.copyWith(fontSize: 15),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    _sounding
+                        ? 'Hold still. Slide and pitch show once the note '
+                              'settles.'
+                        : 'No clock.',
+                    style: Seventh.small,
+                  ),
+                ],
+              )
+            : _phase == TargetPhase.between
+            ? _betweenCard(last)
+            : _resetCard(last),
       ),
     ],
   );
 
-  Widget _resetPanel(Shot last) {
+  /// A note's 5 done: the last shot, the note's score, and the next note,
+  /// counting down (or tap on).
+  Widget _betweenCard(Shot last) {
+    final pts = _shots[_note].fold<int>(
+      0,
+      (s, x) => s + TargetRules.points(x.mm, x.cents),
+    );
+    final next = widget.notes[_note + 1];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            Text(
+              TargetRules.ring(last.mm, last.cents),
+              key: const Key('target-ring'),
+              style: Seventh.mono.copyWith(
+                fontSize: 32,
+                fontWeight: FontWeight.w600,
+                color: Seventh.text,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                shotLabel(last),
+                key: const Key('target-shot'),
+                style: Seventh.mono.copyWith(color: Seventh.body),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Text(
+          '${noteName(_midi).toUpperCase()} DONE · $pts OF '
+          '${10 * TargetRules.shots}',
+          key: const Key('target-note-done'),
+          style: Seventh.label,
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Semantics(
+              label: 'Next note ${noteName(next)}',
+              child: StaffNote(next, space: 7),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Next: ${noteName(next)}',
+                    key: const Key('target-next-note'),
+                    style: Seventh.heading.copyWith(fontSize: 15),
+                  ),
+                  Text(
+                    'Up in $_betweenLeft s',
+                    key: const Key('target-next-in'),
+                    style: Seventh.small,
+                  ),
+                ],
+              ),
+            ),
+            TextButton(
+              key: const Key('target-next'),
+              onPressed: _nextNote,
+              child: const Text('Next note now'),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  /// Where the shot landed, and the reset before the next: shake, lower,
+  /// raise, ticked off in a row.
+  Widget _resetCard(Shot last) {
     final step = _reset!.step;
-    Widget row(ResetStep s, String title, String sub) {
+    Widget stage(ResetStep s, String title) {
       final done = step.index > s.index;
       final now = step == s;
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
+      return Expanded(
         child: Row(
           children: [
             Container(
-              width: 30,
-              height: 30,
+              width: 22,
+              height: 22,
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
@@ -523,26 +662,19 @@ class _TargetShootScreenState extends State<TargetShootScreen> {
                       ),
               ),
               child: done
-                  ? const Icon(Icons.check, size: 16, color: Seventh.inTune)
+                  ? const Icon(Icons.check, size: 13, color: Seventh.inTune)
                   : null,
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    key: Key('reset-${s.name}${now ? '-now' : ''}'),
-                    style: Seventh.heading.copyWith(
-                      fontSize: 15,
-                      color: s.index > step.index
-                          ? Seventh.muted
-                          : Seventh.text,
-                    ),
-                  ),
-                  Text(sub, style: Seventh.small),
-                ],
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                title,
+                key: Key('reset-${s.name}${now ? '-now' : ''}'),
+                overflow: TextOverflow.ellipsis,
+                style: Seventh.heading.copyWith(
+                  fontSize: 14,
+                  color: s.index > step.index ? Seventh.muted : Seventh.text,
+                ),
               ),
             ),
           ],
@@ -550,52 +682,55 @@ class _TargetShootScreenState extends State<TargetShootScreen> {
       );
     }
 
+    final hint = switch (step) {
+      ResetStep.shake => 'Shake out the slide: two positions from your shot.',
+      ResetStep.lower => 'Lower the horn: the pod feels it tip down.',
+      ResetStep.raise => 'Raise the horn: the next shot starts then.',
+      ResetStep.done => '',
+    };
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
           children: [
-            TargetFace(shots: _shots[_note], size: 132, latest: true),
-            const SizedBox(width: 14),
+            Text(
+              TargetRules.ring(last.mm, last.cents),
+              key: const Key('target-ring'),
+              style: Seventh.mono.copyWith(
+                fontSize: 32,
+                fontWeight: FontWeight.w600,
+                color: Seventh.text,
+              ),
+            ),
+            const SizedBox(width: 12),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    TargetRules.ring(last.mm, last.cents),
-                    key: const Key('target-ring'),
-                    style: Seventh.mono.copyWith(
-                      fontSize: 36,
-                      fontWeight: FontWeight.w600,
-                      color: Seventh.text,
-                    ),
-                  ),
-                  Text(
-                    'Shot ${_shots[_note].length} of ${TargetRules.shots} · '
-                    '${noteName(_midi)}',
-                    style: Seventh.small,
-                  ),
-                  Text(
-                    shotLabel(last),
-                    key: const Key('target-shot'),
-                    style: Seventh.mono.copyWith(color: Seventh.body),
-                  ),
-                ],
+              child: Text(
+                shotLabel(last),
+                key: const Key('target-shot'),
+                style: Seventh.mono.copyWith(color: Seventh.body),
               ),
             ),
           ],
         ),
-        const SizedBox(height: 14),
-        const Text('BEFORE THE NEXT SHOT', style: Seventh.label),
-        const SizedBox(height: 4),
-        row(ResetStep.shake, 'Shake out the slide', 'Out past 5th and back'),
-        row(ResetStep.lower, 'Lower the horn', 'The pod feels it tip down'),
-        row(ResetStep.raise, 'Raise the horn', 'The next shot starts then'),
-        const SizedBox(height: 6),
-        const Text(
-          'No clock. Take the time you need: the reset is part of the shot.',
+        Text(
+          'Shot ${_shots[_note].length} of ${TargetRules.shots} · '
+          '${noteName(_midi)}',
           style: Seventh.small,
         ),
+        const SizedBox(height: 12),
+        const Text('BEFORE THE NEXT SHOT', style: Seventh.label),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            stage(ResetStep.shake, 'Shake'),
+            stage(ResetStep.lower, 'Lower'),
+            stage(ResetStep.raise, 'Raise'),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Text(hint, key: const Key('reset-hint'), style: Seventh.small),
       ],
     );
   }
@@ -661,29 +796,69 @@ class TargetFace extends StatelessWidget {
   /// Mark the latest shot.
   final bool latest;
 
+  /// Label the axes: across, the slide (short, long); up and down, the
+  /// pitch (sharp, flat).
+  final bool axes;
+
   const TargetFace({
     super.key,
     required this.shots,
     this.size = 280,
     this.latest = false,
+    this.axes = false,
   });
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    label: shots.isEmpty
-        ? 'Target, no shots yet'
-        : 'Target: ${[for (final s in shots) TargetRules.ring(s.mm, s.cents)].join(', ')}',
-    child: SizedBox.square(
-      dimension: size,
-      child: CustomPaint(painter: _FacePainter(shots, latest)),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final face = Semantics(
+      label: shots.isEmpty
+          ? 'Target, no shots yet'
+          : 'Target: ${[for (final s in shots) TargetRules.ring(s.mm, s.cents)].join(', ')}',
+      child: SizedBox.square(
+        dimension: size,
+        child: CustomPaint(painter: _FacePainter(shots, latest, axes)),
+      ),
+    );
+    if (!axes) return face;
+    Widget side(String text, int turns) => RotatedBox(
+      quarterTurns: turns,
+      child: Text(text, style: Seventh.label),
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Text('SHARP', key: Key('axis-sharp'), style: Seventh.label),
+        const SizedBox(height: 4),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            side('SHORT · SLIDE IN', 3),
+            const SizedBox(width: 6),
+            face,
+            const SizedBox(width: 6),
+            side('LONG · SLIDE OUT', 1),
+          ],
+        ),
+        const SizedBox(height: 4),
+        const Text('FLAT', style: Seventh.label),
+        const SizedBox(height: 6),
+        const Text(
+          'Across: the slide, short or long of where your horn plays the '
+          'note (mm). Up and down: the pitch (cents). A millimetre counts '
+          'as a cent.',
+          key: Key('axis-key'),
+          textAlign: TextAlign.center,
+          style: Seventh.small,
+        ),
+      ],
+    );
+  }
 }
 
 class _FacePainter extends CustomPainter {
   final List<Shot> shots;
-  final bool latest;
-  _FacePainter(this.shots, this.latest);
+  final bool latest, axes;
+  _FacePainter(this.shots, this.latest, this.axes);
 
   // Fills and edges, out to in: 6, 7, 8 grey; 9 amber (the Live screen's
   // close); 10 green (its in tune); X.
@@ -711,6 +886,15 @@ class _FacePainter extends CustomPainter {
           ..color = edge
           ..style = PaintingStyle.stroke,
       );
+    }
+    if (axes) {
+      // The axes through the middle: slide across, pitch up and down.
+      final line = Paint()
+        ..color = const Color(0x55FFFFFF)
+        ..strokeWidth = 1;
+      final r = size.width / 2;
+      canvas.drawLine(c - Offset(r, 0), c + Offset(r, 0), line);
+      canvas.drawLine(c - Offset(0, r), c + Offset(0, r), line);
     }
     for (final (i, s) in shots.indexed) {
       final last = latest && i == shots.length - 1;
