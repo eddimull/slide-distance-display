@@ -33,6 +33,29 @@ ScanResult scan(
   timeStamp: DateTime(2026),
 );
 
+void systemPodTests() {
+  group('pods the phone is connected to already', () {
+    test('are listed alongside the scan, once', () {
+      final scanned = [scan('AA:01', name: 'Mine', serial: [1, 2, 3, 4, 5, 6, 7, 8])];
+      final out = SlidePodBle.withSystemPods(scanned, [
+        BluetoothDevice.fromId('AA:01'), // also advertising: already there
+        BluetoothDevice.fromId('AA:02'), // connected by iOS, not advertising
+      ], DateTime(2026));
+      expect([for (final r in out) r.device.remoteId.str], ['AA:01', 'AA:02']);
+      expect(out.first, same(scanned.first));
+      final sys = FoundPod.of(out[1]);
+      expect(sys.name, 'SlidePod'); // no advert: the default name
+      expect(sys.serial, isNull);
+      expect(signalBars(sys.rssi), 4); // connected to this phone: near
+    });
+
+    test('none: the scan as it was', () {
+      final scanned = [scan('AA:01')];
+      expect(SlidePodBle.withSystemPods(scanned, const [], DateTime(2026)), scanned);
+    });
+  });
+}
+
 /// A connected pod with no timers (the mock's 50 Hz stream never settles).
 class _FakePod implements SlidePodSource {
   PodInfo _pod = const PodInfo(
@@ -98,6 +121,8 @@ class _FakePod implements SlidePodSource {
 }
 
 void main() {
+  systemPodTests();
+
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   group('identity', () {

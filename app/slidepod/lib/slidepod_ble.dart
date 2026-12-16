@@ -502,8 +502,44 @@ class SlidePodBle implements SlidePodSource {
     // to end it before dropping the listener.
     await FlutterBluePlus.isScanning.where((s) => !s).first;
     await sub.cancel();
-    return results;
+    List<BluetoothDevice> system = const [];
+    try {
+      system = await FlutterBluePlus.systemDevices([_svcUuid]);
+    } catch (_) {
+      // Not on this platform: the scan's all there is.
+    }
+    return withSystemPods(results, system, DateTime.now());
   }
+
+  /// [scanned] plus pods the phone is connected to already, which don't
+  /// advertise to a scan: iOS reconnects a pod it's paired with as a
+  /// keyboard by itself as soon as the pod starts, and older firmware then
+  /// stops advertising. Such a pod has no advert (so no serial) and is
+  /// shown at full signal: it's connected to this phone, so it's near.
+  @visibleForTesting
+  static List<ScanResult> withSystemPods(
+    List<ScanResult> scanned,
+    List<BluetoothDevice> system,
+    DateTime now,
+  ) => [
+    ...scanned,
+    for (final d in system)
+      if (!scanned.any((r) => r.device.remoteId == d.remoteId))
+        ScanResult(
+          device: d,
+          advertisementData: AdvertisementData(
+            advName: d.platformName,
+            txPowerLevel: null,
+            appearance: null,
+            connectable: true,
+            manufacturerData: const {},
+            serviceData: const {},
+            serviceUuids: [_svcUuid],
+          ),
+          rssi: -50,
+          timeStamp: now,
+        ),
+  ];
 
   /// Device Information (0x180A): lets the web build read the pod's serial
   /// once the firmware reports one.
