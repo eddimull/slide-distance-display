@@ -510,7 +510,7 @@ static volatile uint8_t g_ledLevel = LED_LEVEL_MAX;
 #define SLIDEPOD_KEYS_UUID "d5e4000b-7537-4463-a441-27f2d3140fab"
 
 // Firmware version, reported in the info characteristic.
-#define SLIDEPOD_FW "0.6.9"
+#define SLIDEPOD_FW "0.6.10"
 
 // Longest name, in UTF-8 bytes: fits the scan response (31 bytes) with room
 // to spare, and the app's lists.
@@ -714,13 +714,17 @@ static void ble_adv_update() {
   a->setScanResponseData(rsp);
 }
 
-// Advertise when someone could still join: nobody on, or (keys on) just one
-// of the app and the tablet.
+// Advertise while someone else could still join (up to two connections).
+// Not only with keys on: a phone the pod's paired with as a keyboard (iOS
+// does that whenever it's been opened in the app) reconnects at the system
+// level as soon as the pod starts, and with advertising stopped the app's
+// scan never found it.
+static constexpr int BLE_MAX_CONNS = 2;
 static void ble_adv_refresh() {
   auto* a = NimBLEDevice::getAdvertising();
   auto* srv = NimBLEDevice::getServer();
   const int n = srv ? srv->getConnectedCount() : 0;
-  const bool want = n == 0 || (keys_on() && n < 2);
+  const bool want = n < BLE_MAX_CONNS;
   if (a->isAdvertising()) a->stop();
   ble_adv_update();
   if (want) a->start();
@@ -728,8 +732,8 @@ static void ble_adv_refresh() {
 
 class ServerCb : public NimBLEServerCallbacks {
   void onConnect(NimBLEServer* srv) override {
-    // Advertising stops on a connection: carry on if the other can join.
-    if (keys_on() && srv->getConnectedCount() < 2)
+    // Advertising stops on a connection: carry on if another can join.
+    if (srv->getConnectedCount() < BLE_MAX_CONNS)
       NimBLEDevice::getAdvertising()->start();
   }
 };
@@ -1475,8 +1479,12 @@ static void power_off() {
   // Off by the button: wait for it to be let go, or (rev 0.3) the held
   // button would wake the pod straight back up.
   while (button_down()) delay(10);
-  delay(50);  // let it settle
-  Serial.flush();
+  // Not Serial.flush(): on USB-Serial-JTAG it waits, with no timeout, for a
+  // host to read what's queued, and on battery or a wall charger none ever
+  // does. The pod hung here awake (LEDs off, Bluetooth still connected, the
+  // button dead) until a computer drained it. This pause lets the button
+  // settle and gives a monitor that is reading the last lines.
+  delay(50);
   esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
 #if !defined(WOKWI_SIM) && SLIDEPOD_REV >= 3
   // SW1 pulls IO14 to GND against its 100k board pull-up: wake on low.
