@@ -2,7 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
-import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb, visibleForTesting;
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 
 import 'firmware_update.dart';
@@ -502,8 +503,51 @@ class SlidePodBle implements SlidePodSource {
     // to end it before dropping the listener.
     await FlutterBluePlus.isScanning.where((s) => !s).first;
     await sub.cancel();
-    return results;
+    // Only where the service filter holds: Android ignores it and returns
+    // every connected device (a watch, earbuds), which would be listed as
+    // pods. There, firmware 0.6.10 keeps advertising instead.
+    List<BluetoothDevice> system = const [];
+    if (defaultTargetPlatform == TargetPlatform.iOS ||
+        defaultTargetPlatform == TargetPlatform.macOS) {
+      try {
+        system = await FlutterBluePlus.systemDevices([_svcUuid]);
+      } catch (_) {
+        // Not available: the scan's all there is.
+      }
+    }
+    return withSystemPods(results, system, DateTime.now());
   }
+
+  /// [scanned] plus pods the phone is connected to already (iOS and macOS,
+  /// where the lookup filters by service), which don't advertise to a scan:
+  /// iOS reconnects a pod it's paired with as a
+  /// keyboard by itself as soon as the pod starts, and older firmware then
+  /// stops advertising. Such a pod has no advert (so no serial) and is
+  /// shown at full signal: it's connected to this phone, so it's near.
+  @visibleForTesting
+  static List<ScanResult> withSystemPods(
+    List<ScanResult> scanned,
+    List<BluetoothDevice> system,
+    DateTime now,
+  ) => [
+    ...scanned,
+    for (final d in system)
+      if (!scanned.any((r) => r.device.remoteId == d.remoteId))
+        ScanResult(
+          device: d,
+          advertisementData: AdvertisementData(
+            advName: d.platformName,
+            txPowerLevel: null,
+            appearance: null,
+            connectable: true,
+            manufacturerData: const {},
+            serviceData: const {},
+            serviceUuids: [_svcUuid],
+          ),
+          rssi: -50,
+          timeStamp: now,
+        ),
+  ];
 
   /// Device Information (0x180A): lets the web build read the pod's serial
   /// once the firmware reports one.
