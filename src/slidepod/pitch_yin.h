@@ -17,7 +17,14 @@
 // function misses it and lands an octave low.
 // Window: samples analysed per detect(); 60 ms is ~2 periods of pedal C
 // (C1, 33 Hz). At 48 ms it read C1 a minor third up now and then.
-template <int RateHz, int Window>
+// MaxStride: at a lag of tau the difference function sums every
+// (tau / 32)-th sample of the window, up to every MaxStride-th (every lag
+// is still tried). Input upsampled by interpolation (the accelerometer's,
+// 4x) holds no more than every 4th sample says, and the long lags (low
+// notes) were most of the time: 9 ms of every 20 ms hop on the pod for the
+// 62 ms window. Short lags (high notes) sum every sample: summing every
+// 4th there read a B♭5 an octave low.
+template <int RateHz, int Window, int MaxStride = 1>
 class PitchYinT {
  public:
   static constexpr float kSampleRate = (float)RateHz;
@@ -64,40 +71,60 @@ class PitchYinT {
 
   /// Returns the fundamental in Hz, or 0 if there's no clear pitch.
   /// Also sets rms() for the window that was analysed.
-  float detect() {
-    if (filled_ < kWindow) return 0;
+  float detect() { return detect(kWindow, kMinHz); }
 
-    // Unroll the ring buffer into analysis order.
-    for (int i = 0; i < kWindow; i++) win_[i] = buf_[(head_ + i) % kWindow];
+  /// The same on only the newest [window] samples (up to kWindow), looking
+  /// no lower than [minHz] (kMinHz or higher). A shorter window answers
+  /// sooner after a change of note, since the old note leaves it sooner,
+  /// but needs ~2 periods of the lowest note in it.
+  float detect(int window, float minHz) {
+    if (window > kWindow) window = kWindow;
+    if (minHz < kMinHz) minHz = kMinHz;
+    if (filled_ < window) return 0;
+    const int tauMax = (int)(kSampleRate / minHz);
+    const int integrate = window - tauMax;
+    if (integrate <= 0) return 0;
+    tauMax_ = tauMax;
+
+    // Unroll the newest [window] samples of the ring buffer in order.
+    const int start = head_ + kWindow - window;
+    for (int i = 0; i < window; i++) win_[i] = buf_[(start + i) % kWindow];
 
     float sumSq = 0;
-    for (int i = 0; i < kWindow; i++) sumSq += win_[i] * win_[i];
-    rms_ = sqrtf(sumSq / kWindow);
+    for (int i = 0; i < window; i++) sumSq += win_[i] * win_[i];
+    rms_ = sqrtf(sumSq / window);
     if (rms_ < minRms) return 0;
 
     // Step 2–3: difference function, cumulative-mean normalised.
     d_[0] = 1.0f;
     float running = 0;
-    for (int tau = 1; tau <= kTauMax; tau++) {
+    for (int tau = 1; tau <= tauMax; tau++) {
+      int stride = tau / 32;
+      if (stride < 1) stride = 1;
+      if (stride > MaxStride) stride = MaxStride;
       float sum = 0;
-      for (int i = 0; i < kIntegrate; i++) {
+      for (int i = 0; i < integrate; i += stride) {
         const float delta = win_[i] - win_[i + tau];
         sum += delta * delta;
       }
+      sum *= stride;   // as if every sample had been summed
       running += sum;
+      cum_[tau] = running;
       d_[tau] = running > 0 ? sum * tau / running : 1.0f;
     }
 
     // Step 4: first dip under the threshold, then walk to its bottom.
     int tau = -1;
-    for (int t = kTauMin; t < kTauMax; t++) {
+    for (int t = kTauMin; t < tauMax_; t++) {
       if (d_[t] < threshold) {
-        while (t + 1 < kTauMax && d_[t + 1] < d_[t]) t++;
+        while (t + 1 < tauMax_ && d_[t + 1] < d_[t]) t++;
         tau = t;
         break;
       }
     }
-    if (tau < 0) return 0;
+    // Still falling at the last lag: the period is longer than this window
+    // looks (the 48 ms one under a pedal), not here.
+    if (tau < 0 || (tau == tauMax_ - 1 && d_[tauMax_] < d_[tau])) return 0;
 
     // The dips' bottoms are compared where they really are, between lags:
     // a high note's period is only ~20 lags (683 Hz: 19.5), and its d' at
@@ -107,15 +134,35 @@ class PitchYinT {
     if (octaveCheck && d1 > octaveMinD) {
       const int lo = (int)(tau * 1.9f), hi = (int)(tau * 2.1f) + 1;
       int t2 = -1;
-      for (int t = lo; t <= hi && t < kTauMax; t++)
+      for (int t = lo; t <= hi && t < tauMax_; t++)
         if (t2 < 0 || d_[t] < d_[t2]) t2 = t;
       if (t2 > 0 && dipFloor(t2) < octaveRatio * d1 && kSampleRate / t2 >= octaveMinHz)
         tau = t2;
     }
 
+    // Summed every few samples, d' ripples from lag to lag (on
+    // interpolated input, lags in step with the original samples compare
+    // originals with originals), which put pedals' readings 3-5 cents out.
+    // So around the dip it's summed again in full, and its bottom found
+    // there.
+    if (MaxStride > 1 && tau / 32 > 1) {
+      const int lo = tau - 2 > 1 ? tau - 2 : 1;
+      const int hi = tau + 2 < tauMax_ ? tau + 2 : tauMax_;
+      for (int t = lo; t <= hi; t++) {
+        float sum = 0;
+        for (int i = 0; i < integrate; i++) {
+          const float delta = win_[i] - win_[i + t];
+          sum += delta * delta;
+        }
+        d_[t] = cum_[t] > 0 ? sum * t / cum_[t] : 1.0f;
+      }
+      for (int t = lo; t <= hi; t++)
+        if (d_[t] < d_[tau]) tau = t;
+    }
+
     // Step 5: parabolic interpolation for sub-sample period.
     float betterTau = (float)tau;
-    if (tau > kTauMin && tau < kTauMax) {
+    if (tau > kTauMin && tau < tauMax_) {
       const float s0 = d_[tau - 1], s1 = d_[tau], s2 = d_[tau + 1];
       const float denom = s0 - 2 * s1 + s2;
       if (fabsf(denom) > 1e-9f) betterTau += 0.5f * (s0 - s2) / denom;
@@ -129,7 +176,7 @@ class PitchYinT {
   /// parabola through t-1, t, t+1): d' at a whole lag overstates the depth
   /// when the period falls between lags.
   float dipFloor(int t) const {
-    if (t <= kTauMin || t >= kTauMax) return d_[t];
+    if (t <= kTauMin || t >= tauMax_) return d_[t];
     const float s0 = d_[t - 1], s1 = d_[t], s2 = d_[t + 1];
     const float denom = s0 - 2 * s1 + s2;
     if (denom <= 1e-9f) return s1;   // not a dip's bottom
@@ -144,7 +191,7 @@ class PitchYinT {
     const float c = kSampleRate / hz;
     int lo = (int)(c * 0.95f), hi = (int)(c * 1.05f) + 1;
     if (lo < kTauMin) lo = kTauMin;
-    if (hi > kTauMax) hi = kTauMax;
+    if (hi > tauMax_) hi = tauMax_;
     float best = 1.0f;
     for (int t = lo; t <= hi; t++) best = fminf(best, d_[t]);
     return best;
@@ -158,10 +205,12 @@ class PitchYinT {
   float buf_[kWindow] = {};
   float win_[kWindow] = {};
   float d_[kTauMax + 1] = {};
+  float cum_[kTauMax + 1] = {};   // the difference function summed to each lag
   int head_ = 0;
   int filled_ = 0;
   float hpPrevIn_ = 0, hpPrevOut_ = 0, lp_ = 0;
   float rms_ = 0;
+  int tauMax_ = kTauMax;   // the longest lag the last detect() looked at
 };
 
 // The piezo pickup's detector (rev 0.1): 16 kHz ADC, 48 ms window.

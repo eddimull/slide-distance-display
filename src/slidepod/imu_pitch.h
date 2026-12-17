@@ -29,8 +29,28 @@ class ImuPitch {
  public:
   static constexpr float kNominalRate = 3330.0f;   // LSM6 ODR setting
   static constexpr int kUp = 4;
+  // The difference function's widest stride (see PitchYinT).
+#ifndef IMU_PITCH_STRIDE
+#define IMU_PITCH_STRIDE 4
+#endif
+  static constexpr int kStride = IMU_PITCH_STRIDE;
   // 13.3 kHz after upsampling, 62 ms window (~2 periods of pedal C, C1).
-  using Yin = PitchYinT<(int)kNominalRate * kUp, 832>;
+  using Yin = PitchYinT<(int)kNominalRate * kUp, 832, kStride>;
+  // Each hop looks at the newest 48 ms first, down to 50 Hz: a new note
+  // fills it a hop (20 ms) sooner than the full window. On a 2026-12-16
+  // capture (pod 5688) the full window alone came in a hop later at every
+  // note than the 48 ms one did, but 48 ms alone missed every pedal from
+  // G1 down, read F1 as F2 (its 2nd harmonic), and once B♭2 as B♭1.
+  // So under kCheckBelowHz (2x B♭1, the highest pedal) or with nothing
+  // found, the full 62 ms down to 30 Hz is looked at too: it decides when
+  // it heard an octave away (or the short window heard nothing), and the
+  // short window's reading stands when they agree. With the full window
+  // still unsure (the old note still in it), a short reading under
+  // kShortFloorHz waits for it.
+  static constexpr int kShortWindow = 640;
+  static constexpr float kShortMinHz = 50.0f;
+  static constexpr float kCheckBelowHz = 120.0f;
+  static constexpr float kShortFloorHz = 60.0f;
 
   // The real sample rate, measured by the caller.
   float rateHz = kNominalRate;
@@ -87,12 +107,23 @@ class ImuPitch {
 
   // Fundamental in Hz, or 0 when nothing clear is sounding. Call every hop.
   float detect() {
-    const float f = yin_.detect();
+    float f = yin_.detect(kShortWindow, kShortMinHz);
+    // The level the sustain check goes by is always the short window's, so
+    // the hops it compares were measured alike.
     const float r = yin_.rms();
+    if (r >= yin_.minRms && f < kCheckBelowHz) {
+      const float fs = f;
+      const float fl = yin_.detect();
+      if (fl > 0)
+        f = fs > 0 && fabsf(1200 * log2f(fl / fs)) < 60 ? fs : fl;
+      else if (fs < kShortFloorHz)
+        f = 0;
+    }
     float peak = r;
     for (float h : recent_) peak = fmaxf(peak, h);
     recent_[recentAt_] = r;
     recentAt_ = (recentAt_ + 1) % kPeakHops;
+    rms_ = r;
     if (f <= 0 || r < sustainRatio * peak) {
       last_ = 0;
       return 0;
@@ -116,7 +147,7 @@ class ImuPitch {
   }
   static constexpr int kOctaveHoldHops = 15;   // 300 ms
 
-  float rms() const { return yin_.rms(); }   // mg, the window just analysed
+  float rms() const { return rms_; }   // mg, the newest 48 ms
   int axis() const { return axis_; }         // 0 = X, 1 = Y, 2 = Z
 
  private:
@@ -125,6 +156,7 @@ class ImuPitch {
   const float kEnergyA = 1 - expf(-1 / (0.25f * kNominalRate));
 
   Yin yin_;
+  float rms_ = 0;
   float hp_[3] = {}, prevIn_[3] = {}, prevHp_[3] = {}, energy_[3] = {};
   float recent_[kPeakHops] = {};   // window levels of the last hops, mg
   int recentAt_ = 0;
