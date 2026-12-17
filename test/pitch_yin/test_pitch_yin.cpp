@@ -258,6 +258,33 @@ int main() {
     if (wrong) failures++;
   }
 
+  // The 3rd harmonic far louder than the fundamental (0.35 : 1): two of its
+  // periods, 2/3 of the note's, got under the threshold first and the note
+  // read a fifth high (E2 as 123 Hz). 70 Hz to C4 in ~9¢ steps. (Older
+  // problems with this tone, before the 48 ms window as after: C2-C♯2,
+  // 65-69 Hz, reads a twelfth or a fifth high, and 289-320 Hz an octave
+  // low.)
+  {
+    int wrong = 0;
+    for (float f = 70.0f; f <= 261.63f; f *= 1.005f) {
+      ImuPitch p;
+      float ph = 0;
+      for (int i = 0, h = 0; i < 20 * 3330 / 50; i++) {
+        ph += 2 * (float)M_PI * f / 3330;
+        p.push(0, 100 * (0.35f * sinf(ph) + sinf(3 * ph + 2)), 0);
+        if ((i + 1) % (3330 / 50)) continue;
+        const float got = p.detect();
+        if (h++ >= 6 && !(got > 0 && fabsf(centsOff(got, f)) < 10)) {
+          wrong++;
+          printf("  3rd harmonic dominant: %.2f Hz read %.2f\n", f, got);
+          break;
+        }
+      }
+    }
+    printf("70 Hz-C4, 3rd harmonic dominant: %d wrong  %s\n", wrong, wrong ? "FAIL" : "ok");
+    if (wrong) failures++;
+  }
+
   printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);
   return failures ? 1 : 0;
 }

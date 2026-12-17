@@ -43,8 +43,9 @@ class ImuPitch {
   // G1 down, read F1 as F2 (its 2nd harmonic), and once B♭2 as B♭1.
   // So under kCheckBelowHz (2x B♭1, the highest pedal) or with nothing
   // found, the full 62 ms down to 30 Hz is looked at too: it decides when
-  // it heard an octave away (or the short window heard nothing), and the
-  // short window's reading stands when they agree. With the full window
+  // it heard another partial of the note (harmonicsApart) or the short
+  // window heard nothing; otherwise the short window's reading stands, the
+  // newer one when the note is changing. With the full window
   // still unsure (the old note still in it), a short reading under
   // kShortFloorHz waits for it.
   static constexpr int kShortWindow = 640;
@@ -107,17 +108,23 @@ class ImuPitch {
 
   // Fundamental in Hz, or 0 when nothing clear is sounding. Call every hop.
   float detect() {
-    float f = yin_.detect(kShortWindow, kShortMinHz);
+    const float fs = yin_.detect(kShortWindow, kShortMinHz);
     // The level the sustain check goes by is always the short window's, so
     // the hops it compares were measured alike.
     const float r = yin_.rms();
-    if (r >= yin_.minRms && f < kCheckBelowHz) {
-      const float fs = f;
+    // How well the reading's period, and twice it, fit: taken from the
+    // window the reading came from, before the other overwrites d'.
+    float f = fs, fit = 1, halfFit = 1;
+    if (fs > 0) fit = yin_.fitAt(fs), halfFit = yin_.fitAt(fs / 2);
+    if (r >= yin_.minRms && fs < kCheckBelowHz) {
       const float fl = yin_.detect();
-      if (fl > 0)
-        f = fs > 0 && fabsf(1200 * log2f(fl / fs)) < 60 ? fs : fl;
-      else if (fs < kShortFloorHz)
-        f = 0;
+      if (fl > 0 ? fs <= 0 || harmonicsApart(fs, fl) : fs < kShortFloorHz) {
+        f = fl;
+        if (fl > 0) fit = yin_.fitAt(fl);
+      }
+      // Twice the period: the full window has the room for it (under 50 Hz
+      // the 48 ms one has none), so it says whether the old note still fits.
+      if (f > 0) halfFit = yin_.fitAt(f / 2);
     }
     float peak = r;
     for (float h : recent_) peak = fmaxf(peak, h);
@@ -135,25 +142,38 @@ class ImuPitch {
     // slurs) passed through 2-6 hops with no pitch, and every false octave
     // came straight from a pitched hop. Held for at most kOctaveHoldHops, so
     // a slur up an octave with no break still gets through.
-    if (last_ > 0 && fabsf(1200 * log2f(f / (2 * last_))) < 60 &&
-        yin_.fitAt(f / 2) < yin_.threshold && octaveHeld_ < kOctaveHoldHops) {
+    // The old period has to fit closely (kHoldFit): on the 2026-12-16
+    // capture every false octave fit it at 0.065 or under, while a new note
+    // an octave up fits it at 0.10-0.14 across a short break or none.
+    if (last_ > 0 && fabsf(1200 * log2f(f / (2 * last_))) < 60 && halfFit < kHoldFit &&
+        octaveHeld_ < kOctaveHoldHops) {
       out = f / 2;
       octaveHeld_++;
+      last_ = out;
     } else {
       octaveHeld_ = 0;
+      // A hop whose period only roughly fits (old and new note both in the
+      // window, across a break or an attack) doesn't count as the pitched
+      // hop before an octave jump. The full window read most such hops as
+      // no pitch; the 48 ms one reads the old note, and held a slur up an
+      // octave after a short break at the old note for 300 ms. On the
+      // 2026-12-16 capture the hops before every false octave fit under
+      // 0.04; the one at a B♭2 attack read an octave low fit 0.10.
+      last_ = fit < kClearFit ? out : 0;
     }
-    // A hop whose period only roughly fits (old and new note both in the
-    // window, across a break or an attack) doesn't count as the pitched hop
-    // before an octave jump. The full window used to read most such hops
-    // as no pitch; the 48 ms one reads the old note, and would hold a slur
-    // up an octave after a short break at the old note for 300 ms. On the
-    // 2026-12-16 capture the hops before every false octave fit under
-    // 0.04; the one at a B♭2 attack read an octave low fit 0.10.
-    last_ = yin_.fitAt(out) < kClearFit ? out : 0;
     return out * rateHz / kNominalRate;
+  }
+  // The two windows heard different partials of one note (an octave, a
+  // fifth or a twelfth apart): the full window, which has more periods of
+  // a low note in it, decides. Any other disagreement is the note
+  // changing, and the short window has more of the new note.
+  static bool harmonicsApart(float a, float b) {
+    const float c = fabsf(1200 * log2f(b / a));
+    return fabsf(c - 702) < 60 || fabsf(c - 1200) < 60 || fabsf(c - 1902) < 60;
   }
   static constexpr int kOctaveHoldHops = 15;   // 300 ms
   static constexpr float kClearFit = 0.06f;    // d' at the period
+  static constexpr float kHoldFit = 0.09f;     // d' at the old period
 
   float rms() const { return rms_; }   // mg, the newest 48 ms
   int axis() const { return axis_; }         // 0 = X, 1 = Y, 2 = Z

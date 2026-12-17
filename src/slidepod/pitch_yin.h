@@ -142,8 +142,21 @@ class PitchYinT {
       // Not where d' is still falling at the last lag: the double period
       // is longer than this window looks (as in step 4).
       if (t2 == tauMax_ - 1 && d_[tauMax_] < d_[t2]) t2 = -1;
-      if (t2 > 0 && dipFloor(t2) < octaveRatio * d1 && kSampleRate / t2 >= octaveMinHz)
+      if (t2 > 0 && dipFloor(t2) < octaveRatio * d1 && kSampleRate / t2 >= octaveMinHz) {
         tau = t2;
+      } else {
+        // The same at 1.5 periods: with the 3rd harmonic far louder than
+        // the fundamental, a dip at 2/3 of the period (two of its periods)
+        // gets under the threshold first, and the note reads a fifth high.
+        // (Looking at 3 periods too, for one of its periods, read notes
+        // near 900 Hz and some at 65 Hz wrong.)
+        const int lo3 = (int)(tau * 1.45f), hi3 = (int)(tau * 1.55f) + 1;
+        int t3 = -1;
+        for (int t = lo3; t <= hi3 && t < tauMax_; t++)
+          if (t3 < 0 || d_[t] < d_[t3]) t3 = t;
+        if (t3 > 0 && dipFloor(t3) < octaveRatio * d1 && kSampleRate / t3 >= octaveMinHz)
+          tau = t3;
+      }
     }
 
     // Summed every few samples, d' ripples from lag to lag (on
@@ -165,6 +178,9 @@ class PitchYinT {
       for (int t = lo; t <= hi; t++)
         if (d_[t] < d_[tau]) tau = t;
     }
+    // Moved to the window's last lags by the checks above: as in step 4, a
+    // dip there can't be told from one past the window.
+    if (tau >= tauMax_ - 1) return 0;
 
     // Step 5: parabolic interpolation for sub-sample period.
     float betterTau = (float)tau;
