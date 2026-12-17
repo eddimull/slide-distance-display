@@ -337,7 +337,11 @@ class _HomePageState extends State<HomePage> {
           DateTime.now().difference(_lastPacket) > _quietAfter) {
         _onReading(null);
       } else {
-        setState(() {});
+        // The mic's reading is the tuner's when the pod has no pitch: it,
+        // not the next pod packet, moves the band (see [_onReading]).
+        setState(() {
+          if (_freqSource == 'mic') _addToBand(DateTime.now());
+        });
       }
     });
     _quietTimer = Timer.periodic(const Duration(milliseconds: 50), (_) {
@@ -551,8 +555,9 @@ class _HomePageState extends State<HomePage> {
     }
     setState(() {
       _data = d;
-      final (note, c) = _tunerNote();
-      _band.add(now, note?.midi, c);
+      // A pod packet with no pitch of its own would add the mic's last
+      // reading again, which [_pitchSub] added when it came.
+      if (raw == null || _freqSource != 'mic') _addToBand(now);
     });
   }
   int _diagTick = 0;
@@ -1376,6 +1381,12 @@ class _HomePageState extends State<HomePage> {
 
   /// Where the tuner's readings have been lately, behind its marker.
   final _band = CentsBand();
+
+  /// The tuner's reading now, into the band (no note starts it afresh).
+  void _addToBand(DateTime now) {
+    final (note, c) = _tunerNote();
+    _band.add(now, note?.midi, c);
+  }
 
   /// The note the tuner shows and how far off it is (cents); nulls when
   /// nothing clear sounds.
