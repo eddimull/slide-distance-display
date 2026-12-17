@@ -84,7 +84,6 @@ class PitchYinT {
     const int tauMax = (int)(kSampleRate / minHz);
     const int integrate = window - tauMax;
     if (integrate <= 0) return 0;
-    tauMax_ = tauMax;
 
     // Unroll the newest [window] samples of the ring buffer in order.
     const int start = head_ + kWindow - window;
@@ -94,6 +93,10 @@ class PitchYinT {
     for (int i = 0; i < window; i++) sumSq += win_[i] * win_[i];
     rms_ = sqrtf(sumSq / window);
     if (rms_ < minRms) return 0;
+    // Only now: d' is about to be filled to this lag. Set before a quiet
+    // window returned, fitAt() would read the lags past the last window's
+    // from an older hop.
+    tauMax_ = tauMax;
 
     // Step 2–3: difference function, cumulative-mean normalised.
     d_[0] = 1.0f;
@@ -136,6 +139,9 @@ class PitchYinT {
       int t2 = -1;
       for (int t = lo; t <= hi && t < tauMax_; t++)
         if (t2 < 0 || d_[t] < d_[t2]) t2 = t;
+      // Not where d' is still falling at the last lag: the double period
+      // is longer than this window looks (as in step 4).
+      if (t2 == tauMax_ - 1 && d_[tauMax_] < d_[t2]) t2 = -1;
       if (t2 > 0 && dipFloor(t2) < octaveRatio * d1 && kSampleRate / t2 >= octaveMinHz)
         tau = t2;
     }

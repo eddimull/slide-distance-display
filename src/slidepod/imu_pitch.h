@@ -142,10 +142,18 @@ class ImuPitch {
     } else {
       octaveHeld_ = 0;
     }
-    last_ = out;
+    // A hop whose period only roughly fits (old and new note both in the
+    // window, across a break or an attack) doesn't count as the pitched hop
+    // before an octave jump. The full window used to read most such hops
+    // as no pitch; the 48 ms one reads the old note, and would hold a slur
+    // up an octave after a short break at the old note for 300 ms. On the
+    // 2026-12-16 capture the hops before every false octave fit under
+    // 0.04; the one at a B♭2 attack read an octave low fit 0.10.
+    last_ = yin_.fitAt(out) < kClearFit ? out : 0;
     return out * rateHz / kNominalRate;
   }
   static constexpr int kOctaveHoldHops = 15;   // 300 ms
+  static constexpr float kClearFit = 0.06f;    // d' at the period
 
   float rms() const { return rms_; }   // mg, the newest 48 ms
   int axis() const { return axis_; }         // 0 = X, 1 = Y, 2 = Z

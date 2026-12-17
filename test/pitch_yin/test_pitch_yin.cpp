@@ -204,6 +204,60 @@ int main() {
     if (!ok) failures++;
   }
 
+  // A slur up an octave (F3 to F4, B♭2 to B♭3), with a 10 ms break or none:
+  // the new note within 3 hops of its start. The octave guard (a 2nd
+  // harmonic taking over for a moment) held these at the old note for
+  // 300 ms when the hop across the change read the old note.
+  {
+    struct Slur { float a, b, gapMs; } slurs[] = {
+        {174.61f, 349.23f, 10}, {174.61f, 349.23f, 0}, {116.54f, 233.08f, 10}};
+    // The change anywhere in a hop: a quarter hop apart.
+    for (const Slur& s : slurs)
+    for (int q = 0; q < 4; q++) {
+      ImuPitch p;
+      float ph = 0;
+      int late = -1;
+      const int hop = 3330 / 50, start = 30 * hop + q * hop / 4, gap = (int)(s.gapMs * 3.33f);
+      for (int i = 0, h = 0; i < start + gap + 10 * hop; i++) {
+        const float f = i < start ? s.a : s.b;
+        ph += 2 * (float)M_PI * f / 3330;
+        const bool on = i < start || i >= start + gap;
+        p.push(0, on ? 100 * sinf(ph) + 50 * sinf(2 * ph + 1) + 30 * sinf(3 * ph + 2) : 0, 0);
+        if ((i + 1) % hop) continue;
+        const float got = p.detect();
+        if (i >= start + gap && h++ >= 3 && fabsf(centsOff(got, s.b)) > 20 && late < 0) late = h;
+      }
+      const bool ok = late < 0;
+      printf("slur %.0f -> %.0f Hz, %.0f ms break, %d/4 into a hop: %s\n", s.a, s.b, s.gapMs, q,
+             ok ? "ok" : "FAIL (still the old note)");
+      if (!ok) failures++;
+    }
+  }
+
+  // Pedals from 40 to 60 Hz with the 2nd harmonic far louder than the
+  // fundamental: the 48 ms window's octave check mustn't pick a double
+  // period that runs off its end (d' still falling at the last lag).
+  {
+    int wrong = 0;
+    for (float f = 40; f <= 60; f += 0.5f) {
+      ImuPitch p;
+      float ph = 0;
+      for (int i = 0, h = 0; i < 20 * 3330 / 50; i++) {
+        ph += 2 * (float)M_PI * f / 3330;
+        p.push(0, 30 * sinf(ph) + 100 * sinf(2 * ph + 1) + 20 * sinf(3 * ph + 2), 0);
+        if ((i + 1) % (3330 / 50)) continue;
+        const float got = p.detect();
+        if (h++ >= 6 && !(got > 0 && fabsf(centsOff(got, f)) < 10)) {
+          wrong++;
+          printf("  pedal %.1f Hz read %.2f\n", f, got);
+          break;
+        }
+      }
+    }
+    printf("pedals 40-60 Hz, 2nd harmonic dominant: %d wrong  %s\n", wrong, wrong ? "FAIL" : "ok");
+    if (wrong) failures++;
+  }
+
   printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);
   return failures ? 1 : 0;
 }
