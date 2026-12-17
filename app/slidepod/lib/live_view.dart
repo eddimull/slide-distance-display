@@ -22,10 +22,6 @@ class LiveReading {
   final ChartNote? note;
   final double? cents;
 
-  /// Lowest, highest and average cents of the note's last 150 ms, behind
-  /// the meter's marker ([CentsBand]); null until there's a span.
-  final ({double lo, double hi, double mid})? band;
-
   /// Pitch vs what the horn gives where the slide is (+ = sharper).
   final double? lipCents;
   final double? freq;
@@ -41,7 +37,6 @@ class LiveReading {
     this.mm,
     this.note,
     this.cents,
-    this.band,
     this.lipCents,
     this.freq,
     this.freqSource,
@@ -412,7 +407,7 @@ class _PlayingCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 10),
-          CentsMeter(cents: hearing ? c : null, band: hearing ? r.band : null),
+          CentsMeter(cents: hearing ? c : null),
           if (detail) ...[
             const SizedBox(height: 10),
             const Divider(),
