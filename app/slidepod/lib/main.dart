@@ -40,6 +40,7 @@ import 'train_screen.dart';
 import 'training.dart';
 import 'trombone_chart.dart';
 import 'calibration_keeper.dart';
+import 'cents_band.dart';
 import 'ui/seventh.dart';
 import 'ui/top_bar.dart';
 
@@ -336,7 +337,11 @@ class _HomePageState extends State<HomePage> {
           DateTime.now().difference(_lastPacket) > _quietAfter) {
         _onReading(null);
       } else {
-        setState(() {});
+        // The mic's reading is the tuner's when the pod has no pitch: it,
+        // not the next pod packet, moves the band (see [_onReading]).
+        setState(() {
+          if (_freqSource == 'mic') _addToBand(DateTime.now());
+        });
       }
     });
     _quietTimer = Timer.periodic(const Duration(milliseconds: 50), (_) {
@@ -398,6 +403,7 @@ class _HomePageState extends State<HomePage> {
             _posHistory.clear();
             _timeHistory.clear();
             _livePos.reset();
+            _band.reset();
             _smooth.reset();
             _pitchHistory.clear();
             _lip = null;
@@ -547,7 +553,12 @@ class _HomePageState extends State<HomePage> {
           'pos=${(1 + 6 * position).toStringAsFixed(2)} '
           'freq=${freq?.toStringAsFixed(1) ?? '-'} vel=${(_velocity * 6).toStringAsFixed(2)}');
     }
-    setState(() => _data = d);
+    setState(() {
+      _data = d;
+      // A pod packet with no pitch of its own would add the mic's last
+      // reading again, which [_pitchSub] added when it came.
+      if (raw == null || _freqSource != 'mic') _addToBand(now);
+    });
   }
   int _diagTick = 0;
 
@@ -1095,6 +1106,7 @@ class _HomePageState extends State<HomePage> {
     _posHistory.clear();
     _timeHistory.clear();
     _livePos.reset();
+    _band.reset();
     _smooth.reset();
     _pitchHistory.clear();
     // Mock mode fakes _detectedFreq; don't carry it over to the real pod.
@@ -1367,6 +1379,28 @@ class _HomePageState extends State<HomePage> {
   final _livePos = LivePosition();
   int _slide = 1;
 
+  /// Where the tuner's readings have been lately, behind its marker.
+  final _band = CentsBand();
+
+  /// The tuner's reading now, into the band (no note starts it afresh).
+  void _addToBand(DateTime now) {
+    final (note, c) = _tunerNote();
+    _band.add(now, note?.midi, c);
+  }
+
+  /// The note the tuner shows and how far off it is (cents); nulls when
+  /// nothing clear sounds.
+  (ChartNote?, double?) _tunerNote() {
+    final freq = _freq;
+    if (!_connected || freq == null || freq <= 30) return (null, null);
+    // Where the note's played: the open position, or a valve's when the
+    // pitch says the trigger is down.
+    final (note, c) = TromboneChart.closestAtSpot(
+        _livePos.spot ?? Spot(_slide), freq,
+        horn: _cal.horn);
+    return c.abs() < 100 ? (note, c) : (null, null);
+  }
+
   @override
   Widget build(BuildContext context) {
     final slideNum = _connected ? _slide : null;
@@ -1375,21 +1409,8 @@ class _HomePageState extends State<HomePage> {
     final velocityPosPerSec = _velocity * 6.0 < 0.2 ? 0.0 : _velocity * 6.0;
 
     // Find active note for tuner display
-    ChartNote? activeNote;
-    double? activeCents;
-    final freq = _freq;
-    // Where the note's played: the open position, or a valve's when the
-    // pitch says the trigger is down.
+    final (activeNote, activeCents) = _tunerNote();
     final spot = _connected ? _livePos.spot : null;
-    if (_connected && freq != null && freq > 30) {
-      final (note, c) = TromboneChart.closestAtSpot(
-          spot ?? Spot(slideNum ?? 1), freq,
-          horn: _cal.horn);
-      if (c.abs() < 100) {
-        activeNote = note;
-        activeCents = c;
-      }
-    }
 
     final live = SafeArea(
         child: Column(
@@ -1453,6 +1474,7 @@ class _HomePageState extends State<HomePage> {
                   mm: _blind ? null : _data.filtMm,
                   note: activeNote,
                   cents: activeCents,
+                  band: activeNote != null ? _band.range : null,
                   lipCents: activeNote != null ? _lip?.$2 : null,
                   freq: _freq,
                   freqSource: _freqSource,
