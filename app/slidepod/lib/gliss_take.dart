@@ -23,7 +23,10 @@ typedef CalFrame = ({DateTime t, double? mm, double? freq});
 /// - **Too fast** samples are dropped quietly ([tooFast] says so while it
 ///   lasts); the boxes just fill slower.
 /// - **Short arms:** boxes 1–[requiredBoxes] must fill; 6th and 7th fill if
-///   reached, else the curve's straight-line extension covers them.
+///   reached within [graceSeconds] more playing, else the curve's
+///   straight-line extension covers them.
+/// - **A stuck sensor** (one reading while the pitch moves) empties the
+///   boxes and says so ([sensorStuck]) until the reading moves again.
 class GlissTake {
   final int partial;
 
@@ -130,18 +133,45 @@ class GlissTake {
   /// Whether the slide is moving too fast to count right now.
   bool tooFast = false;
 
-  /// Whether a first breath has started in 1st, so this partial is known.
-  bool get started => _started;
+  /// Whether a first breath has started in 1st with the sensor reading, so
+  /// this partial is known and there's something to check later breaths
+  /// against.
+  bool get started => _started && samples.isNotEmpty;
 
-  /// All the required boxes are full, and the 6th and 7th are full, never
-  /// reached, or given up on.
+  /// A breath that can't be placed yet: nothing heard near this slide
+  /// reading and not enough to extrapolate. Going back to 1st places it.
+  bool get lost =>
+      _inBreath &&
+      _trust == _Trust.pending &&
+      _pending.length >= lostFrames;
+
+  /// Pending frames (~0.3 s) before a breath counts as [lost].
+  static const int lostFrames = 17;
+
+  /// The slide reading stopped moving while the pitch went on moving: the
+  /// sensor is stuck. The boxes were emptied; this stays until the reading
+  /// moves again.
+  bool sensorStuck = false;
+
+  /// Looking back from the newest sample (at most [stuckWindow] of them),
+  /// a pitch span of [stuckSemis] with the reading within [stuckMm] is a
+  /// stuck sensor: the slide covers well over 100 mm in two semitones, and
+  /// the ToF's noise is a few mm.
+  static const int stuckWindow = 400;
+  static const double stuckSemis = 2;
+  static const double stuckMm = 10;
+
+  /// All the required boxes are full, and the 6th and 7th are full or
+  /// given up on: [graceSeconds] more playing after 1st–5th fill, whether
+  /// they were reached or not.
   bool get done {
+    if (sensorStuck) return false;
     for (var p = 1; p <= requiredBoxes; p++) {
       if (boxFill(p) < 1) return false;
     }
     if (_graceUsed >= graceSeconds) return true;
     for (var p = requiredBoxes + 1; p <= 7; p++) {
-      if (_fill[p - 1] > 0 && boxFill(p) < 1) return false;
+      if (boxFill(p) < 1) return false;
     }
     return true;
   }
@@ -203,6 +233,8 @@ class GlissTake {
   DateTime? _lastHeard, _lastT;
   double? _lastS;
   final _recent = <(DateTime, double)>[]; // this breath's pitch, newest last
+  // A breath's first samples, until its pace is known.
+  final _unpaced = <(double?, double, double)>[]; // mm, semis, seconds
   int _outliers = 0;
 
   void feed(CalFrame f) {
@@ -213,10 +245,20 @@ class GlissTake {
       _mmHist.removeAt(0);
     }
 
+    if (sensorStuck && _mmMoved) sensorStuck = false;
+
     final freq = f.freq;
     final s = freq == null || freq <= 30
         ? null
         : 12 * math.log(partial * horn.f0 / freq) / math.ln2;
+    // A long enough gap ends the breath, even if it was never heard as
+    // quiet (a dropped link sends one quiet frame at most).
+    final last = _lastHeard;
+    if (s != null && last != null && t.difference(last) >= gap) {
+      wrongNote = false;
+      _stray = 0;
+      if (_inBreath) _endBreath();
+    }
     if (s != null && (s < -1 || s > 7)) {
       // A note, but nowhere on this partial.
       _semis = null;
@@ -255,12 +297,49 @@ class GlissTake {
     final dt = math.min(t.difference(_lastT!).inMicroseconds / 1e6, 0.1);
     _lastS = s;
     _lastT = t;
-    tooFast = _paceAt(t, s) > fastPace;
+    final pace = _paceAt(t, s);
+    if (pace == null) {
+      // Too early in the breath to know the pace: held until it is.
+      _unpaced.add((mm, s, dt));
+      return;
+    }
+    tooFast = pace > fastPace;
+    _flushUnpaced(keep: !tooFast);
     if (!tooFast) _take(mm, s, dt);
+  }
+
+  /// The held first samples of a breath: counted if the pace was slow
+  /// enough, else dropped.
+  void _flushUnpaced({required bool keep}) {
+    final held = List.of(_unpaced);
+    _unpaced.clear();
+    if (!keep) return;
+    for (final (m, ps, pdt) in held) {
+      if (sensorStuck || !_inBreath) return; // emptied meanwhile
+      _take(m, ps, pdt);
+    }
+  }
+
+  /// Whether the slide reading has moved over the recent history.
+  bool get _mmMoved {
+    if (_mmHist.length < 3) return false;
+    var lo = double.infinity, hi = double.negativeInfinity;
+    for (final (_, m) in _mmHist) {
+      lo = math.min(lo, m);
+      hi = math.max(hi, m);
+    }
+    return hi - lo > stuckMm * 2;
   }
 
   /// Empties the boxes (the "Start over" button).
   void restart() {
+    _unpaced.clear();
+    sensorStuck = false;
+    _clear();
+  }
+
+  void _clear() {
+    _unpaced.clear();
     _fill.fillRange(0, 7, 0);
     samples.clear();
     _started = false;
@@ -284,9 +363,14 @@ class GlissTake {
     tooFast = false;
   }
 
-  /// Semitones a second over the last [paceWindow]; 0 until the breath
+  /// Semitones a second over the last [paceWindow]; null until the breath
   /// is that long.
-  double _paceAt(DateTime t, double s) {
+  ///
+  /// Net movement, not the path: frame to frame a held note's wobble and
+  /// vibrato add up to more than [fastPace]. Quick back-and-forth inside
+  /// the window cancels here, but it cancels in the fit too: both ways land
+  /// in the same bins, so their opposite pitch lags average out.
+  double? _paceAt(DateTime t, double s) {
     _recent.add((t, s));
     final from = t.subtract(paceWindow);
     while (_recent.length > 2 && !_recent[1].$1.isAfter(from)) {
@@ -294,11 +378,19 @@ class GlissTake {
     }
     final (t0, s0) = _recent.first;
     final span = t.difference(t0).inMicroseconds / 1e6;
-    if (span < paceWindow.inMicroseconds / 1e6 * 0.9) return 0;
+    if (span < paceWindow.inMicroseconds / 1e6 * 0.9) return null;
     return (s - s0).abs() / span;
   }
 
   void _endBreath() {
+    // A breath too short to have a pace: judged on what it covered.
+    if (_unpaced.isNotEmpty && _recent.length >= 2) {
+      final (t0, s0) = _recent.first;
+      final (t1, s1) = _recent.last;
+      final span = t1.difference(t0).inMicroseconds / 1e6;
+      _flushUnpaced(keep: span >= 0.1 && (s1 - s0).abs() / span <= fastPace);
+    }
+    _unpaced.clear();
     _inBreath = false;
     _recent.clear();
     _pending.clear();
@@ -330,10 +422,12 @@ class GlissTake {
         _trust = _Trust.trusted;
         wrongNote = false;
         _started = true;
-        for (final (m, ps, pdt) in _pending) {
+        final held = List.of(_pending);
+        _pending.clear();
+        for (final (m, ps, pdt) in held) {
+          if (sensorStuck) return; // emptied meanwhile
           _count(m.isNaN ? null : m, ps, pdt);
         }
-        _pending.clear();
     }
   }
 
@@ -341,13 +435,11 @@ class GlissTake {
   /// with no earlier calibration to place the slide) maybe just this note
   /// not started in 1st.
   void _judge(double? mm, double s) {
-    if (_started) {
+    if (started) {
       wrongNote = true;
       return;
     }
-    final at = slideAt;
-    if (at == null || mm == null) return;
-    if ((at(mm) - s).abs() > extrapolateSemis) wrongNote = true;
+    if (_slideDisagrees(mm, s)) wrongNote = true;
   }
 
   /// Whether a breath is on this partial: null while it can't yet tell.
@@ -355,7 +447,14 @@ class GlissTake {
     // The first breath: only one that starts in 1st. (Another partial
     // further out can sound like this one in 1st, but not from its start
     // there: coming in or out, it enters this partial's range at an end.)
-    if (!_started) return _pending.length == 1 && s.abs() <= startRange;
+    // An earlier note's calibration, where there is one, has to agree too:
+    // pitch alone can't tell this note in 1st from the next partial up
+    // further out.
+    if (!started) {
+      return _pending.length == 1 &&
+          s.abs() <= startRange &&
+          !_slideDisagrees(mm, s);
+    }
     if (mm == null) return null;
     var sum = 0.0, n = 0;
     for (final (m, ps) in samples) {
@@ -367,18 +466,52 @@ class GlissTake {
     if (n >= 5) return (s - sum / n).abs() <= agreeSemis;
     // Somewhere not heard before: the line through what has been.
     final line = _line();
-    if (line == null) return null;
-    final (a, b) = line;
-    return (s - (mm - a) / b).abs() <= extrapolateSemis;
+    if (line != null) {
+      final (a, b) = line;
+      return (s - (mm - a) / b).abs() <= extrapolateSemis;
+    }
+    // Or, too little heard to extrapolate, an earlier note's calibration.
+    final at = slideAt;
+    if (at != null) return (at(mm) - s).abs() <= extrapolateSemis;
+    return null;
+  }
+
+  bool _slideDisagrees(double? mm, double s) {
+    final at = slideAt;
+    return at != null && mm != null && (at(mm) - s).abs() > extrapolateSemis;
   }
 
   void _count(double? mm, double s, double dt) {
+    if (sensorStuck) return;
     final wasFull = _requiredFull;
     if (mm != null) {
       samples.add((mm, s));
-      _fill[_box(s) - 1] += dt;
+      _fill[boxOf(s) - 1] += dt;
+      if (_stuck()) {
+        // Everything heard since it stuck is wrong, and when it stuck
+        // isn't known: start the note again once it reads.
+        _clear();
+        sensorStuck = true;
+        return;
+      }
     }
     if (wasFull) _graceUsed += dt;
+  }
+
+  bool _stuck() {
+    var mLo = double.infinity, mHi = double.negativeInfinity;
+    var sLo = double.infinity, sHi = double.negativeInfinity;
+    final from = math.max(0, samples.length - stuckWindow);
+    for (var i = samples.length - 1; i >= from; i--) {
+      final (m, ps) = samples[i];
+      mLo = math.min(mLo, m);
+      mHi = math.max(mHi, m);
+      if (mHi - mLo > stuckMm) return false; // it moves (the usual case)
+      sLo = math.min(sLo, ps);
+      sHi = math.max(sHi, ps);
+      if (sHi - sLo >= stuckSemis) return true;
+    }
+    return false;
   }
 
   bool get _requiredFull {
@@ -389,7 +522,7 @@ class GlissTake {
   }
 
   /// The position box (1–7) for [s] semitones out.
-  static int _box(double s) => ((s + 0.5).floor() + 1).clamp(1, 7);
+  static int boxOf(double s) => ((s + 0.5).floor() + 1).clamp(1, 7);
 
   void _outlier() {
     if (++_outliers >= maxOutliers) {

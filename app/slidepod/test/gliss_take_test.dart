@@ -302,6 +302,123 @@ void main() {
     });
   });
 
+  group('review fixes', () {
+    final t0 = DateTime(2026, 11, 20);
+    DateTime at(double sec) =>
+        t0.add(Duration(microseconds: (sec * 1e6).round()));
+
+    test('a sensor stuck mid-take empties the boxes and says so', () {
+      final take = GlissTake(3);
+      final frames = pathFrames(3, inAndOut());
+      var stuck = false;
+      for (final f in frames) {
+        final sec = f.t.difference(t0).inMicroseconds / 1e6;
+        take.feed(sec > 6 ? (t: f.t, mm: 2.0, freq: f.freq) : f);
+        stuck |= take.sensorStuck;
+        expect(take.done, isFalse);
+      }
+      expect(stuck, isTrue);
+      expect(take.sensorStuck, isTrue);
+      expect(fills(take), everyElement(0.0));
+      // Reading again: a fresh take from 1st completes.
+      for (final f in pathFrames(3, inAndOut(), start: at(60))) {
+        take.feed(f);
+      }
+      expect(take.sensorStuck, isFalse);
+      expect(take.done, isTrue);
+      final cal = SlideCalibration()..addGliss(3, take.fitSamples, take.closedMm!);
+      expect(cal.semitonesFromMm(mmAt(3)), closeTo(3, 0.05));
+    });
+
+    test('holding in order measures 6th and 7th before finishing', () {
+      final path = <(double, double)>[(0, 0)];
+      var t = 0.0;
+      for (var p = 0; p < 7; p++) {
+        if (p > 0) path.add((t += 0.33, p.toDouble()));
+        path.add((t += 1.7, p.toDouble()));
+      }
+      final take = GlissTake(3);
+      for (final f in pathFrames(3, path)) {
+        take.feed(f);
+        if (take.done) break;
+      }
+      expect(take.done, isTrue);
+      expect(take.boxFill(6), 1.0);
+      expect(take.boxFill(7), 1.0);
+    });
+
+    test("short fast breaths don't fill the boxes", () {
+      final take = GlissTake(3);
+      pathFrames(3, [(0, 0), (1, 0)]).forEach(take.feed); // started in 1st
+      final before = fills(take);
+      // 0.25 s breaths sweeping 1.5 semitones (6 a second), 0.3 s apart.
+      for (var i = 0; i < 20; i++) {
+        final from = 1.0 + (i % 3);
+        pathFrames(3, [(0, from), (0.25, from + 1.5)],
+                start: at(10 + i * 0.6))
+            .take(15)
+            .forEach(take.feed);
+        take.feed((t: at(10 + i * 0.6 + 0.45), mm: null, freq: null));
+      }
+      for (var p = 3; p <= 5; p++) {
+        expect(take.boxFill(p), lessThan(before[p - 1] + 0.1), reason: 'box $p');
+      }
+    });
+
+    test("the next partial up in 6th, first thing, doesn't start the F3 note", () {
+      final take = GlissTake(3, slideAt: glissCalibrated().semitonesFromMm);
+      // B♭3 (4th partial) in 6th: F3's pitch, with the slide out.
+      var wrong = false;
+      for (final f in pathFrames(4, [(0, 5), (2, 5)])) {
+        take.feed(f);
+        wrong |= take.wrongNote;
+      }
+      expect(take.started, isFalse);
+      expect(fills(take), everyElement(0.0));
+      expect(wrong, isTrue);
+    });
+
+    test("a first breath with the sensor blind doesn't count as the start", () {
+      final take = GlissTake(3);
+      pathFrames(3, [(0, 0), (1, 0)], blind: (_) => true).forEach(take.feed);
+      expect(take.started, isFalse);
+      pathFrames(3, inAndOut(), start: at(10)).forEach(take.feed);
+      expect(take.done, isTrue);
+    });
+
+    test('a breath with nothing to check it against says go back to 1st', () {
+      final take = GlissTake(3);
+      pathFrames(3, [(0, 0), (1, 0)]).forEach(take.feed);
+      var lost = false;
+      for (final f in pathFrames(3, [(0, 1), (1.5, 1)], start: at(5))) {
+        take.feed(f);
+        lost |= take.lost;
+      }
+      expect(lost, isTrue);
+    });
+
+    test('a gap with no quiet frame (a dropped link) still ends the breath', () {
+      final take = GlissTake(3);
+      pathFrames(3, inAndOut(passes: 1)).forEach(take.feed);
+      // A breath held at 3rd...
+      final f3 = freqAt(3, 2);
+      for (var i = 0; i < 40; i++) {
+        final t = at(20 + i * 0.0176);
+        take.feed((t: t, mm: mmAt(2), freq: f3));
+      }
+      final n = take.samples.length;
+      // ...then nothing for 2 s, and the same pitch with the slide at 6th.
+      var counted = false;
+      for (var i = 0; i < 40; i++) {
+        final t = at(23 + i * 0.0176);
+        take.feed((t: t, mm: mmAt(5), freq: f3));
+        counted |= take.samples.length > n;
+      }
+      expect(counted, isFalse);
+      expect(take.wrongNote, isTrue);
+    });
+  });
+
   test('start over empties the boxes', () {
     final take = runTake(3, pathFrames(3, inAndOut()));
     take.restart();

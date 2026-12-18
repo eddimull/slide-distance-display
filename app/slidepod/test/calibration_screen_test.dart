@@ -130,4 +130,51 @@ void main() {
     await tester.pump(); // and show
     expect(find.text('Wrong note: play B♭2'), findsOneWidget);
   });
+
+  testWidgets('start over during the green check stays on the note',
+      (tester) async {
+    await open(tester);
+    await play(tester, pathFrames(2, inAndOut()));
+    expect(find.text('Got it!'), findsWidgets);
+    // Pressed by keyboard or screen reader: a tap can't reach it.
+    tester
+        .widget<OutlinedButton>(find.widgetWithText(OutlinedButton, 'Start over'))
+        .onPressed!();
+    await tester.pump(const Duration(seconds: 2));
+    expect(tester.takeException(), isNull);
+    expect(find.text('B♭2'), findsOneWidget); // didn't move on
+    expect(find.text('Start in 1st'), findsOneWidget);
+  });
+
+  testWidgets('landscape: the note page scrolls instead of overflowing',
+      (tester) async {
+    await open(tester);
+    tester.view.physicalSize = const Size(844, 390) * 3;
+    await play(tester, pathFrames(2, inAndOut(passes: 1)));
+    expect(tester.takeException(), isNull);
+    await tester.scrollUntilVisible(find.text('Start over'), 100);
+    expect(find.text('Start over').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets("a stuck sensor says the pod can't see the slide",
+      (tester) async {
+    await open(tester);
+    final t0 = DateTime(2026, 11, 20);
+    final f = [
+      for (final fr in pathFrames(2, inAndOut(passes: 1)))
+        fr.t.difference(t0).inMilliseconds > 3000
+            ? (t: fr.t, mm: 2.0, freq: fr.freq)
+            : fr,
+    ];
+    await play(tester, f.take(f.length - 30).toList());
+    expect(find.text("Pod can't see the slide"), findsOneWidget);
+  });
+
+  testWidgets('the marker reads out the position it is over', (tester) async {
+    final handle = tester.ensureSemantics();
+    await open(tester);
+    await play(tester, pathFrames(2, [(0, 0), (0.5, 0), (2.5, 2), (4, 2)]).take(180).toList());
+    expect(find.bySemanticsLabel('Slide at 3rd'), findsOneWidget);
+    handle.dispose();
+  });
 }

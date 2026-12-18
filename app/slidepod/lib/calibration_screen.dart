@@ -154,7 +154,12 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
         horn: _horn,
         take: _take!,
         onBack: () => _goTo(1),
-        onRestart: () => setState(() => _take!.restart()),
+        onRestart: () => setState(() {
+          // Not mid-advance: the take is about to be emptied.
+          _advance?.cancel();
+          _advance = null;
+          _take!.restart();
+        }),
         onSkip: _staged.calibrated ? () => _goTo(_step + 1) : null,
       ),
     };
@@ -179,6 +184,33 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
 
 // ── Shared pieces ───────────────────────────────────────────────────────
 
+/// A page laid out to fill the screen, with [Spacer]s between its parts;
+/// shorter than [tall] (landscape, or large text) it scrolls instead, with
+/// fixed gaps.
+class _Fit extends StatelessWidget {
+  final double tall;
+  final Widget Function(Widget Function() space) builder;
+  const _Fit({required this.tall, required this.builder});
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, c) {
+      final text = MediaQuery.textScalerOf(context).scale(16) / 16;
+      if (c.maxHeight >= tall * text) return builder(Spacer.new);
+      return SingleChildScrollView(
+        child: builder(() => const SizedBox(height: 24)),
+      );
+    },
+  );
+}
+
+String _ordinal(int p) => switch (p) {
+  1 => '1st',
+  2 => '2nd',
+  3 => '3rd',
+  _ => '${p}th',
+};
+
 /// The full-screen green check between notes.
 class _GotIt extends StatelessWidget {
   const _GotIt();
@@ -195,13 +227,13 @@ class _GotIt extends StatelessWidget {
     child: const Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(Icons.check_rounded, color: Colors.white, size: 180),
+        Icon(Icons.check_rounded, color: _ground, size: 180),
         Text(
           'Got it!',
           style: TextStyle(
             fontSize: 44,
             fontWeight: FontWeight.w700,
-            color: Colors.white,
+            color: _ground,
           ),
         ),
       ],
@@ -393,10 +425,11 @@ class _BoxesDemoState extends State<_BoxesDemo>
     with SingleTickerProviderStateMixin {
   static const _legs = 4;
 
-  // A second and a half a leg, then a second and a half to see them full.
+  // Three seconds a leg (2 semitones/s, under GlissTake.fastPace: copying
+  // it fills the boxes), then three seconds to see them full.
   late final _c = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1500 * (_legs + 1)),
+    duration: const Duration(milliseconds: 3000 * (_legs + 1)),
   )..repeat();
 
   @override
@@ -454,15 +487,19 @@ class _GlissPage extends StatelessWidget {
     final note = _note(take.partial, horn);
     final (String cue, Color cueColor) = take.done
         ? ('Got it!', _good)
+        : take.sensorStuck
+        ? ("Pod can't see the slide", _warn)
         : take.wrongNote
         ? ('Wrong note: play $note', _warn)
-        : !take.started
+        : !take.started || take.lost
         ? ('Start in 1st', _accent)
         : take.tooFast
         ? ('Slower', _warn)
         : ('Fill the boxes', _text);
 
-    return Column(
+    return _Fit(
+      tall: 560,
+      builder: (space) => Column(
       children: [
         // Close, the three notes, and the pod.
         Row(
@@ -492,7 +529,7 @@ class _GlissPage extends StatelessWidget {
             if (pod != null) ...[const SizedBox(width: 10), pod!],
           ],
         ),
-        const Spacer(),
+        space(),
         const Text('Play', style: TextStyle(fontSize: 18, color: _muted)),
         FittedBox(
           fit: BoxFit.scaleDown,
@@ -529,7 +566,7 @@ class _GlissPage extends StatelessWidget {
           marker: take.semis,
           done: take.done,
         ),
-        const Spacer(),
+        space(),
         Row(
           children: [
             Expanded(
@@ -554,6 +591,7 @@ class _GlissPage extends StatelessWidget {
           ],
         ),
       ],
+      ),
     );
   }
 }
@@ -589,10 +627,18 @@ class _Boxes extends StatelessWidget {
                             _gap / 2 -
                             _marker / 2)
                         .clamp(0.0, c.maxWidth - _marker),
-                    child: const Icon(
-                      Icons.arrow_drop_down,
-                      size: _marker,
-                      color: _text,
+                    // Read out as the box it's over; the label only changes
+                    // at a box boundary, so that's when it's announced.
+                    child: Semantics(
+                      liveRegion: true,
+                      label: 'Slide at ${_ordinal(GlissTake.boxOf(m))}',
+                      child: const ExcludeSemantics(
+                        child: Icon(
+                          Icons.arrow_drop_down,
+                          size: _marker,
+                          color: _text,
+                        ),
+                      ),
                     ),
                   ),
               ],
@@ -661,8 +707,7 @@ class _Box extends StatelessWidget {
   Widget build(BuildContext context) {
     final colour = PositionColors.screen[p - 1];
     return Semantics(
-      label: '${p == 1 ? '1st' : p == 2 ? '2nd' : p == 3 ? '3rd' : '${p}th'}'
-          ' position${optional ? ', if you can reach' : ''}',
+      label: '${_ordinal(p)} position${optional ? ', if you can reach' : ''}',
       value: '${(fill * 100).round()}%',
       child: Container(
         width: width,
@@ -699,10 +744,12 @@ class _Done extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
+    return _Fit(
+      tall: 380,
+      builder: (space) => Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Spacer(),
+        space(),
         Container(
           width: 64,
           height: 64,
@@ -726,7 +773,7 @@ class _Done extends StatelessWidget {
           'Saved. Redo it if you change horns or move the pod.',
           style: TextStyle(fontSize: 16, height: 1.5, color: _muted),
         ),
-        const Spacer(),
+        space(),
         _PrimaryButton('Start playing', onFinish),
         const SizedBox(height: 8),
         SizedBox(
@@ -742,6 +789,7 @@ class _Done extends StatelessWidget {
           ),
         ),
       ],
+      ),
     );
   }
 }
