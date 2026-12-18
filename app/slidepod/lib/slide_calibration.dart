@@ -473,7 +473,8 @@ class SlideCalibration {
     _tangents = _fritschCarlson(mono);
     _headSlope = _secant(mono, fromEnd: false);
     _tailSlope = _secant(mono, fromEnd: true);
-    _setOut(a);
+    // From the anchors kept, so it starts where the curve ends.
+    _setOut([...mono]..sort((x, y) => x.$2.compareTo(y.$2)));
   }
 
   /// [_outRatio], [_outEnd] and [_outG] from anchors sorted by semitones.

@@ -452,10 +452,12 @@ class GlissTake {
     // An earlier note's calibration, where there is one, has to agree too:
     // pitch alone can't tell this note in 1st from the next partial up
     // further out.
+    // And it waits for a slide reading to check that against: trusted on
+    // pitch alone, a breath could run on into readings that disagree.
     if (!started) {
-      return _pending.length == 1 &&
-          s.abs() <= startRange &&
-          !_slideDisagrees(mm, s);
+      if (_pending.first.$2.abs() > startRange) return false;
+      if (mm == null) return null;
+      return !_slideDisagrees(mm, s);
     }
     if (mm == null) return null;
     var sum = 0.0, n = 0;

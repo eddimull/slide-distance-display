@@ -99,6 +99,25 @@ void main() {
     });
   }
 
+  test('past a dropped last anchor, the estimate starts where the curve ends',
+      () {
+    // A gliss to 4.2 whose last bit the ToF read back in (not monotone):
+    // that anchor is dropped, and the estimate past the end must start
+    // from the one kept, not jump.
+    final cal = SlideCalibration()
+      ..addGliss(2, [
+        for (var s = 0.0; s <= 4.0; s += 0.05) (mmAt(s), s),
+        for (var s = 4.05; s <= 4.25; s += 0.05) (mmAt(3.6), s),
+      ], mmAt(0));
+    var prev = cal.semitonesFromMm(mmAt(3.0));
+    for (var mm = mmAt(3.0) + 1; mm <= mmAt(6.0); mm += 1) {
+      final now = cal.semitonesFromMm(mm);
+      // (Taken from the dropped anchor, it jumped 0.7 here.)
+      expect(now - prev, inInclusiveRange(0, 0.2), reason: 'at $mm mm');
+      prev = now;
+    }
+  });
+
   test('one gliss is already enough to map the slide', () {
     final cal = SlideCalibration();
     final take = runTake(3, glissFrames(3));

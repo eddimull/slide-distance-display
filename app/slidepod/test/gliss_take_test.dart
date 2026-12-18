@@ -397,6 +397,28 @@ void main() {
       expect(wrong, isTrue);
     });
 
+    test('a first breath that starts blind waits for the sensor to check it',
+        () {
+      // B♭3 in 6th during the F3 note, the sensor coming back after 0.3 s.
+      final take = GlissTake(3, slideAt: glissCalibrated().semitonesFromMm);
+      var wrong = false;
+      for (final f in pathFrames(4, [(0, 5), (2, 5)])) {
+        final sec = f.t.difference(t0).inMicroseconds / 1e6;
+        take.feed(sec < 0.3 ? (t: f.t, mm: null, freq: f.freq) : f);
+        wrong |= take.wrongNote;
+      }
+      expect(take.started, isFalse);
+      expect(take.samples, isEmpty);
+      expect(wrong, isTrue);
+      // The right note, starting blind the same way, does start.
+      final right = GlissTake(3, slideAt: glissCalibrated().semitonesFromMm);
+      for (final f in pathFrames(3, [(0, 0), (1, 0)])) {
+        final sec = f.t.difference(t0).inMicroseconds / 1e6;
+        right.feed(sec < 0.3 ? (t: f.t, mm: null, freq: f.freq) : f);
+      }
+      expect(right.started, isTrue);
+    });
+
     test("a first breath with the sensor blind doesn't count as the start", () {
       final take = GlissTake(3);
       pathFrames(3, [(0, 0), (1, 0)], blind: (_) => true).forEach(take.feed);
