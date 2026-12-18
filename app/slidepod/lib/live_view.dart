@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
 import 'horn.dart';
+import 'temperature.dart';
 import 'note_diagnosis.dart' show ordinal;
 import 'take_style.dart' show prettyNote;
 import 'trombone_chart.dart';
@@ -102,8 +103,11 @@ class LiveView extends StatelessWidget {
   final double? driftCents;
   final VoidCallback? onResetDrift;
 
-  /// The pod's temperature (°C), when it says.
+  /// The pod's temperature (°C), when it says, shown in °F when
+  /// [fahrenheit]. Tapping it calls [onToggleTempUnit].
   final double? podTempC;
+  final bool fahrenheit;
+  final VoidCallback? onToggleTempUnit;
 
   /// The instrument whose calibration this is (signed in).
   final String? instrument;
@@ -134,6 +138,8 @@ class LiveView extends StatelessWidget {
     this.driftCents,
     this.onResetDrift,
     this.podTempC,
+    this.fahrenheit = false,
+    this.onToggleTempUnit,
     this.instrument,
     required this.positionHistory,
     required this.pitchHistory,
@@ -176,6 +182,8 @@ class LiveView extends StatelessWidget {
                       driftCents: driftCents,
                       onResetDrift: onResetDrift,
                       podTempC: podTempC,
+                      fahrenheit: fahrenheit,
+                      onToggleTempUnit: onToggleTempUnit,
                       instrument: instrument,
                       onCalibrate: onCalibrate),
                 ],
@@ -741,6 +749,8 @@ class _CalibrationLine extends StatelessWidget {
   final double? driftCents;
   final VoidCallback? onResetDrift;
   final double? podTempC;
+  final bool fahrenheit;
+  final VoidCallback? onToggleTempUnit;
   final String? instrument;
   final VoidCallback onCalibrate;
   const _CalibrationLine(
@@ -749,20 +759,55 @@ class _CalibrationLine extends StatelessWidget {
       this.driftCents,
       this.onResetDrift,
       this.podTempC,
+      this.fahrenheit = false,
+      this.onToggleTempUnit,
       this.instrument,
       required this.onCalibrate});
 
   @override
-  Widget build(BuildContext context) => Row(
+  Widget build(BuildContext context) {
+    final before = [
+      calibrated ? 'Calibrated · upper $upperLearned/4' : 'Not calibrated',
+      if (calibrated && driftCents != null) driftLabel(driftCents!),
+    ].join(' · ');
+    final temp = podTempC;
+    final tempText =
+        temp == null ? null : formatTemp(temp, fahrenheit: fahrenheit);
+    return Row(
         children: [
           Expanded(
-            child: Text(
-              [
-                calibrated ? 'Calibrated · upper $upperLearned/4' : 'Not calibrated',
-                if (calibrated && driftCents != null) driftLabel(driftCents!),
-                if (podTempC != null) '${podTempC!.toStringAsFixed(1)}\u00A0°C',
-                ?instrument,
-              ].join(' · '),
+            child: Text.rich(
+              TextSpan(children: [
+                TextSpan(text: before),
+                if (tempText != null) ...[
+                  const TextSpan(text: ' · '),
+                  // Tap to switch °C/°F.
+                  WidgetSpan(
+                    alignment: PlaceholderAlignment.baseline,
+                    baseline: TextBaseline.alphabetic,
+                    // Red past 150 °F, else green; a screen reader
+                    // hears "hot" too. InkWell: focusable, Enter/Space.
+                    child: Semantics(
+                      container: true,
+                      button: onToggleTempUnit != null,
+                      value: isHot(temp!) ? 'Hot' : null,
+                      hint: onToggleTempUnit == null
+                          ? null
+                          : 'Show in ${fahrenheit ? '°C' : '°F'}',
+                      child: InkWell(
+                        onTap: onToggleTempUnit,
+                        borderRadius: BorderRadius.circular(4),
+                        child: Text(tempText,
+                            style: Seventh.small.copyWith(
+                                color: isHot(temp)
+                                    ? Seventh.off
+                                    : Seventh.inTune)),
+                      ),
+                    ),
+                  ),
+                ],
+                if (instrument != null) TextSpan(text: ' · $instrument'),
+              ]),
               style: Seventh.small,
             ),
           ),
@@ -779,6 +824,7 @@ class _CalibrationLine extends StatelessWidget {
           ),
         ],
       );
+  }
 }
 
 class _MicRow extends StatelessWidget {

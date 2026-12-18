@@ -36,6 +36,7 @@ import 'slidepod_ble.dart';
 import 'take.dart';
 import 'take_store.dart';
 import 'takes_screen.dart';
+import 'temperature.dart';
 import 'train_screen.dart';
 import 'training.dart';
 import 'trombone_chart.dart';
@@ -276,6 +277,13 @@ class _HomePageState extends State<HomePage> {
   // Easy mode's "Practise your positions" card, until it's closed.
   bool _practiceHidden = false;
   static const _practiceKey = 'ui_practice_card_hidden';
+  // °F or °C for the pod's temperature: the player's choice (tap it), else
+  // from the phone's region.
+  bool? _fahrenheitChosen;
+  static const _fahrenheitKey = 'ui_temp_fahrenheit';
+  bool get _fahrenheit =>
+      _fahrenheitChosen ??
+      fahrenheitFor(WidgetsBinding.instance.platformDispatcher.locale);
 
   @override
   void initState() {
@@ -309,6 +317,7 @@ class _HomePageState extends State<HomePage> {
         setState(() {
           _easy = p.getBool(_easyKey) ?? false;
           _practiceHidden = p.getBool(_practiceKey) ?? false;
+          _fahrenheitChosen = p.getBool(_fahrenheitKey);
         });
       }
     });
@@ -991,6 +1000,12 @@ class _HomePageState extends State<HomePage> {
     ));
   }
 
+  void _toggleTempUnit() {
+    final f = !_fahrenheit;
+    setState(() => _fahrenheitChosen = f);
+    _prefs?.setBool(_fahrenheitKey, f);
+  }
+
   void _setPracticeHidden(bool hidden) {
     setState(() => _practiceHidden = hidden);
     _prefs?.setBool(_practiceKey, hidden);
@@ -1493,6 +1508,8 @@ class _HomePageState extends State<HomePage> {
                     _keeper.drift.notes.isEmpty ? null : _cal.driftCents,
                 onResetDrift: () => setState(_keeper.drift.reset),
                 podTempC: _source.isMock ? null : _source.power?.tempC,
+                fahrenheit: _fahrenheit,
+                onToggleTempUnit: _toggleTempUnit,
                 instrument: _acct?.currentInstrument?.name,
                 onCalibrate: _openCalibration,
                 positionHistory: _posHistory,
