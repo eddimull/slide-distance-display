@@ -785,18 +785,21 @@ class _CalibrationLine extends StatelessWidget {
                   WidgetSpan(
                     alignment: PlaceholderAlignment.baseline,
                     baseline: TextBaseline.alphabetic,
+                    // Red past 150 °F, else green; a screen reader
+                    // hears "hot" too. InkWell: focusable, Enter/Space.
                     child: Semantics(
+                      container: true,
                       button: onToggleTempUnit != null,
+                      value: isHot(temp!) ? 'Hot' : null,
                       hint: onToggleTempUnit == null
                           ? null
                           : 'Show in ${fahrenheit ? '°C' : '°F'}',
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
+                      child: InkWell(
                         onTap: onToggleTempUnit,
+                        borderRadius: BorderRadius.circular(4),
                         child: Text(tempText,
-                            // Red past 150 °F, else green.
                             style: Seventh.small.copyWith(
-                                color: isHot(temp!)
+                                color: isHot(temp)
                                     ? Seventh.off
                                     : Seventh.inTune)),
                       ),
