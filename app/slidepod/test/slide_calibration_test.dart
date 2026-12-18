@@ -82,6 +82,23 @@ void main() {
     expect(cal.semitonesFromMm(mmAt(6.0) + 40), lessThan(7.2));
   });
 
+  for (final rising in [true, false]) {
+    test('stopped short of 6th: 6th and 7th follow the shrinking spacing '
+        '(sensor reading ${rising ? 'rises' : 'falls'} going out)', () {
+      double read(double semis) => rising ? mmAt(semis) : 700 - mmAt(semis);
+      final cal = SlideCalibration()
+        ..addGliss(2, [for (var s = 0.0; s <= 4.2; s += 0.05) (read(s), s)],
+            read(0));
+      for (final p in [6, 7]) {
+        expect(cal.semitonesFromMm(read(p - 1.0)), closeTo(p - 1.0, 0.2),
+            reason: 'position $p');
+      }
+      // Past 7th it carries on, without running away.
+      expect(cal.semitonesFromMm(read(6) + (rising ? 60 : -60)),
+          inInclusiveRange(6.3, 7.5));
+    });
+  }
+
   test('one gliss is already enough to map the slide', () {
     final cal = SlideCalibration();
     final take = runTake(3, glissFrames(3));

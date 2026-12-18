@@ -346,6 +346,24 @@ void main() {
       expect(take.done, isTrue);
       expect(take.boxFill(6), 0.0);
       expect(take.boxFill(7), 0.0);
+      // Estimated out there from how the spacing shrank along 1st–5th
+      // (a straight line read 7th at 5.5). This pod's spacing shrinks a
+      // little faster out there than along the rest: 7th reads ~5.85.
+      final cal = SlideCalibration()..addGliss(3, take.fitSamples, take.closedMm!);
+      for (final p in [6, 7]) {
+        expect(cal.semitonesFromMm(mmAt(p - 1.0)), closeTo(p - 1.0, 0.2),
+            reason: 'position $p');
+      }
+    });
+
+    test('in and out short of 6th: 6th and 7th estimated close', () {
+      final take = runTake(3, pathFrames(3, inAndOut(to: 4.4)));
+      expect(take.done, isTrue);
+      final cal = SlideCalibration()..addGliss(3, take.fitSamples, take.closedMm!);
+      for (final p in [6, 7]) {
+        expect(cal.semitonesFromMm(mmAt(p - 1.0)), closeTo(p - 1.0, 0.15),
+            reason: 'position $p');
+      }
     });
 
     test("short fast breaths don't fill the boxes", () {
