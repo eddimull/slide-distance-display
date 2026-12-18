@@ -5,6 +5,7 @@
 #include <stdlib.h>
 
 #include "pitch_yin.h"
+#include "imu_pitch.h"
 
 static int failures = 0;
 static const int kHop = PitchYin::kSampleRate / 50;  // 20 ms, matches firmware
@@ -135,7 +136,7 @@ int main() {
   // before it compared the dips' interpolated bottoms). Every pitch from
   // C1 (pedal C) to B♭5 in ~9¢ steps, with the check on.
   {
-    using ImuYin = PitchYinT<13320, 832>;  // ImuPitch::Yin
+    using ImuYin = ImuPitch::Yin;
     int wrongPitches = 0, pitches = 0;
     for (float f = 32.70f; f <= 932.33f; f *= 1.005f) {
       pitches++;
@@ -161,6 +162,127 @@ int main() {
     printf("imu rate, octave check, C1-Bb5: %d of %d pitches wrong  %s\n", wrongPitches,
            pitches, wrongPitches ? "FAIL" : "ok");
     if (wrongPitches) failures++;
+  }
+
+  // The whole accelerometer path (ImuPitch: 3.33 kHz in, 4x upsampled, the
+  // 48 ms window first and the 62 ms one under 120 Hz or with nothing
+  // found, strided sums refined at the dip): every pitch C1-B♭5 in ~9¢
+  // steps, right and within a few cents once the note has filled the
+  // window.
+  {
+    int wrongPitches = 0, pitches = 0;
+    float worst = 0;
+    for (float f = 32.70f; f <= 932.33f; f *= 1.005f) {
+      pitches++;
+      ImuPitch p;
+      int wrong = 0;
+      for (int m = 0, frame = 0; frame < 15; frame++) {
+        for (int i = 0; i < 3330 / 50; i++, m++) {
+          const float w = 2 * (float)M_PI * f * m / 3330.0f;
+          // Harmonics under 1150 Hz only. With a 2nd harmonic at 1.2-1.5
+          // kHz (599-611 and 727-750 Hz here) the octave check halves the
+          // note, before the 48 ms window and strided sums as after: a
+          // separate, older problem.
+          float v = 100 * sinf(w);
+          if (2 * f < 1150) v += 50 * sinf(2 * w + 1);
+          if (3 * f < 1150) v += 30 * sinf(3 * w + 2);
+          p.push(0, v, 0);
+        }
+        const float got = p.detect();
+        if (frame < 5) continue;
+        if (!(got > 0 && fabsf(centsOff(got, f)) < 20)) { wrong++; continue; }
+        worst = fmaxf(worst, fabsf(centsOff(got, f)));
+      }
+      if (wrong) {
+        wrongPitches++;
+        printf("  ImuPitch: %.1f Hz wrong in %d frames\n", f, wrong);
+      }
+    }
+    const bool ok = wrongPitches == 0 && worst < 8;   // 0.6.10 reached 5.6
+    printf("ImuPitch, C1-Bb5: %d of %d pitches wrong, worst %.1f cents  %s\n", wrongPitches,
+           pitches, worst, ok ? "ok" : "FAIL");
+    if (!ok) failures++;
+  }
+
+  // A slur up an octave (F3 to F4, B♭2 to B♭3), with a 10 ms break or none:
+  // the new note within 3 hops of its start. The octave guard (a 2nd
+  // harmonic taking over for a moment) held these at the old note for
+  // 300 ms when the hop across the change read the old note.
+  {
+    struct Slur { float a, b, gapMs; } slurs[] = {
+        {174.61f, 349.23f, 10}, {174.61f, 349.23f, 0}, {116.54f, 233.08f, 10}};
+    // The change anywhere in a hop: a quarter hop apart.
+    for (const Slur& s : slurs)
+    for (int q = 0; q < 4; q++) {
+      ImuPitch p;
+      float ph = 0;
+      int late = -1;
+      const int hop = 3330 / 50, start = 30 * hop + q * hop / 4, gap = (int)(s.gapMs * 3.33f);
+      for (int i = 0, h = 0; i < start + gap + 10 * hop; i++) {
+        const float f = i < start ? s.a : s.b;
+        ph += 2 * (float)M_PI * f / 3330;
+        const bool on = i < start || i >= start + gap;
+        p.push(0, on ? 100 * sinf(ph) + 50 * sinf(2 * ph + 1) + 30 * sinf(3 * ph + 2) : 0, 0);
+        if ((i + 1) % hop) continue;
+        const float got = p.detect();
+        if (i >= start + gap && h++ >= 3 && fabsf(centsOff(got, s.b)) > 20 && late < 0) late = h;
+      }
+      const bool ok = late < 0;
+      printf("slur %.0f -> %.0f Hz, %.0f ms break, %d/4 into a hop: %s\n", s.a, s.b, s.gapMs, q,
+             ok ? "ok" : "FAIL (still the old note)");
+      if (!ok) failures++;
+    }
+  }
+
+  // Pedals from 40 to 60 Hz with the 2nd harmonic far louder than the
+  // fundamental: the 48 ms window's octave check mustn't pick a double
+  // period that runs off its end (d' still falling at the last lag).
+  {
+    int wrong = 0;
+    for (float f = 40; f <= 60; f += 0.5f) {
+      ImuPitch p;
+      float ph = 0;
+      for (int i = 0, h = 0; i < 20 * 3330 / 50; i++) {
+        ph += 2 * (float)M_PI * f / 3330;
+        p.push(0, 30 * sinf(ph) + 100 * sinf(2 * ph + 1) + 20 * sinf(3 * ph + 2), 0);
+        if ((i + 1) % (3330 / 50)) continue;
+        const float got = p.detect();
+        if (h++ >= 6 && !(got > 0 && fabsf(centsOff(got, f)) < 10)) {
+          wrong++;
+          printf("  pedal %.1f Hz read %.2f\n", f, got);
+          break;
+        }
+      }
+    }
+    printf("pedals 40-60 Hz, 2nd harmonic dominant: %d wrong  %s\n", wrong, wrong ? "FAIL" : "ok");
+    if (wrong) failures++;
+  }
+
+  // The 3rd harmonic far louder than the fundamental (0.35 : 1): two of its
+  // periods, 2/3 of the note's, got under the threshold first and the note
+  // read a fifth high (E2 as 123 Hz). 70 Hz to C4 in ~9¢ steps. (Older
+  // problems with this tone, before the 48 ms window as after: C2-C♯2,
+  // 65-69 Hz, reads a twelfth or a fifth high, and 289-320 Hz an octave
+  // low.)
+  {
+    int wrong = 0;
+    for (float f = 70.0f; f <= 261.63f; f *= 1.005f) {
+      ImuPitch p;
+      float ph = 0;
+      for (int i = 0, h = 0; i < 20 * 3330 / 50; i++) {
+        ph += 2 * (float)M_PI * f / 3330;
+        p.push(0, 100 * (0.35f * sinf(ph) + sinf(3 * ph + 2)), 0);
+        if ((i + 1) % (3330 / 50)) continue;
+        const float got = p.detect();
+        if (h++ >= 6 && !(got > 0 && fabsf(centsOff(got, f)) < 10)) {
+          wrong++;
+          printf("  3rd harmonic dominant: %.2f Hz read %.2f\n", f, got);
+          break;
+        }
+      }
+    }
+    printf("70 Hz-C4, 3rd harmonic dominant: %d wrong  %s\n", wrong, wrong ? "FAIL" : "ok");
+    if (wrong) failures++;
   }
 
   printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);

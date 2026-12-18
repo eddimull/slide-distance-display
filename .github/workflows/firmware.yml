@@ -50,7 +50,7 @@ jobs:
           key: platformio-${{ hashFiles('platformio.ini') }}
       - run: pip install platformio
       - name: Build
-        run: pio run -e slidepod -e slidepod-rev2 -e slidepod-sim | tee build.log
+        run: pio run -e slidepod -e slidepod-rev2 -e slidepod-rev3 -e slidepod-sim | tee build.log
       # The pods run what's tested on them: Arduino core 2.0.14 with NimBLE
       # 1.4.3. Built on core 3.x, NimBLE 1.4 corrupts the heap at boot and
       # the pod boot-loops (0.5.0 and 0.5.1 did). Fail rather than publish
@@ -73,6 +73,8 @@ jobs:
           cp .pio/build/slidepod/firmware.elf "out/slidepod-rev1-$v.elf"
           cp .pio/build/slidepod-rev2/firmware.bin "out/slidepod-rev2-$v.bin"
           cp .pio/build/slidepod-rev2/firmware.elf "out/slidepod-rev2-$v.elf"
+          cp .pio/build/slidepod-rev3/firmware.bin "out/slidepod-rev3-$v.bin"
+          cp .pio/build/slidepod-rev3/firmware.elf "out/slidepod-rev3-$v.elf"
       - uses: actions/upload-artifact@v4
         with:
           name: firmware
@@ -110,7 +112,7 @@ jobs:
           # The public key the pods were built with, from ota_key.h.
           sed -n 's/^ *"\(.*\)\\n";\{0,1\}$/\1/p' src/slidepod/ota_key.h > "$RUNNER_TEMP/pub.pem"
           cd out
-          for rev in 1 2; do
+          for rev in 1 2 3; do
             f="slidepod-rev$rev-$VERSION.bin"
             openssl dgst -sha256 -sign "$RUNNER_TEMP/key.pem" -out "$f.sig" "$f"
             openssl dgst -sha256 -verify "$RUNNER_TEMP/pub.pem" -signature "$f.sig" "$f"
@@ -123,7 +125,7 @@ jobs:
           import base64, hashlib, json, os
           v = os.environ['VERSION']
           builds = {}
-          for rev in (1, 2):
+          for rev in (1, 2, 3):
               f = f'slidepod-rev{rev}-{v}.bin'
               data = open(f, 'rb').read()
               builds[str(rev)] = {
