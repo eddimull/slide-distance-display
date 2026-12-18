@@ -330,7 +330,8 @@ void main() {
       expect(cal.semitonesFromMm(mmAt(3)), closeTo(3, 0.05));
     });
 
-    test('holding in order measures 6th and 7th before finishing', () {
+    test('holding in order finishes at 5th: 6th and 7th are estimated', () {
+      // A young player may not reach them, and shouldn't have to wait.
       final path = <(double, double)>[(0, 0)];
       var t = 0.0;
       for (var p = 0; p < 7; p++) {
@@ -343,8 +344,8 @@ void main() {
         if (take.done) break;
       }
       expect(take.done, isTrue);
-      expect(take.boxFill(6), 1.0);
-      expect(take.boxFill(7), 1.0);
+      expect(take.boxFill(6), 0.0);
+      expect(take.boxFill(7), 0.0);
     });
 
     test("short fast breaths don't fill the boxes", () {

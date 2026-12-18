@@ -22,9 +22,12 @@ typedef CalFrame = ({DateTime t, double? mm, double? freq});
 ///   agrees with what's been heard.
 /// - **Too fast** samples are dropped quietly ([tooFast] says so while it
 ///   lasts); the boxes just fill slower.
-/// - **Short arms:** boxes 1–[requiredBoxes] must fill; 6th and 7th fill if
-///   reached within [graceSeconds] more playing, else the curve's
-///   straight-line extension covers them.
+/// - **Short arms:** boxes 1–[requiredBoxes] must fill. The note finishes
+///   then unless 6th or 7th was started, which gets [graceSeconds] more
+///   playing to fill; what isn't measured, the curve's straight-line
+///   extension covers. A young player who can't reach out there shouldn't
+///   have to wait (someone filling the boxes in order is finished at 5th:
+///   decided, 2026-12-18).
 /// - **A stuck sensor** (one reading while the pitch moves) empties the
 ///   boxes and says so ([sensorStuck]) until the reading moves again.
 class GlissTake {
@@ -161,9 +164,8 @@ class GlissTake {
   static const double stuckSemis = 2;
   static const double stuckMm = 10;
 
-  /// All the required boxes are full, and the 6th and 7th are full or
-  /// given up on: [graceSeconds] more playing after 1st–5th fill, whether
-  /// they were reached or not.
+  /// All the required boxes are full, and the 6th and 7th are full, never
+  /// reached, or given up on ([graceSeconds] after 1st–5th filled).
   bool get done {
     if (sensorStuck) return false;
     for (var p = 1; p <= requiredBoxes; p++) {
@@ -171,7 +173,7 @@ class GlissTake {
     }
     if (_graceUsed >= graceSeconds) return true;
     for (var p = requiredBoxes + 1; p <= 7; p++) {
-      if (boxFill(p) < 1) return false;
+      if (_fill[p - 1] > 0 && boxFill(p) < 1) return false;
     }
     return true;
   }

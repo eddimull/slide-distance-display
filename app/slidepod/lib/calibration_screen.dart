@@ -708,7 +708,7 @@ class _Box extends StatelessWidget {
     final colour = PositionColors.screen[p - 1];
     return Semantics(
       label: '${_ordinal(p)} position${optional ? ', if you can reach' : ''}',
-      value: '${(fill * 100).round()}%',
+      value: fill >= 1 ? 'Full' : '${(fill * 100).round()}%',
       child: Container(
         width: width,
         height: 72,
@@ -721,15 +721,25 @@ class _Box extends StatelessWidget {
             width: 2,
           ),
         ),
-        child: Align(
-          alignment: Alignment.bottomCenter,
-          child: FractionallySizedBox(
-            heightFactor: fill.clamp(0.0, 1.0),
-            widthFactor: 1,
-            child: ColoredBox(
-              color: colour.withValues(alpha: optional ? 0.6 : 1),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Align(
+              alignment: Alignment.bottomCenter,
+              child: FractionallySizedBox(
+                heightFactor: fill.clamp(0.0, 1.0),
+                widthFactor: 1,
+                child: ColoredBox(
+                  color: colour.withValues(alpha: optional ? 0.6 : 1),
+                ),
+              ),
             ),
-          ),
+            // Full: a check, so it reads as done whatever the colour.
+            if (fill >= 1)
+              const Center(
+                child: Icon(Icons.check_rounded, color: _ground, size: 30),
+              ),
+          ],
         ),
       ),
     );
