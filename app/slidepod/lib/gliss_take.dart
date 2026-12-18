@@ -36,9 +36,19 @@ class GlissTake {
   /// earlier. Not yet measured on the phone.
   final Duration pitchLag;
 
+  /// Where an earlier calibration puts the slide (semitones out) for a ToF
+  /// reading, if there is one: before the first breath it tells a wrong
+  /// note in 1st from this note further out, which sound the same.
+  final double Function(double mm)? slideAt;
+
   GlissTake(this.partial,
       {this.horn = Horn.tenor,
-      this.pitchLag = const Duration(milliseconds: 40)});
+      this.pitchLag = const Duration(milliseconds: 40),
+      this.slideAt});
+
+  /// A steady note this many frames running that's nowhere on this
+  /// partial is a wrong note.
+  static const int strayFrames = 6;
 
   /// The first breath counts once it's within this many semitones of 1st.
   static const double startRange = 0.7;
@@ -105,9 +115,17 @@ class GlissTake {
     return [for (final (mm, _) in samples) (mm, sum[spot(mm)]! / n[spot(mm)]!)];
   }
 
-  /// Where the pitch puts the slide now (semitones), if a note on this
-  /// partial is heard.
-  double? semis;
+  /// Where the pitch puts the slide now (semitones), once the note is
+  /// known to be this one: a wrong note can sound like this one further
+  /// out, so the marker waits for the ToF to agree.
+  double? get semis =>
+      _inBreath && _trust == _Trust.trusted ? _semis : null;
+  double? _semis;
+
+  /// Whether the note being played isn't this one: off this partial, or on
+  /// it by pitch but not by where the slide is.
+  bool wrongNote = false;
+  int _stray = 0;
 
   /// Whether the slide is moving too fast to count right now.
   bool tooFast = false;
@@ -201,24 +219,26 @@ class GlissTake {
         : 12 * math.log(partial * horn.f0 / freq) / math.ln2;
     if (s != null && (s < -1 || s > 7)) {
       // A note, but nowhere on this partial.
-      semis = null;
-      if (_inBreath) {
-        _lastHeard = t;
-        _outlier();
-      }
+      _semis = null;
+      if (++_stray >= strayFrames) wrongNote = true;
+      _lastHeard = t;
+      if (_inBreath) _outlier();
       return;
     }
     if (s == null) {
-      semis = null;
+      _semis = null;
       tooFast = false;
       final last = _lastHeard;
-      if (_inBreath && last != null && t.difference(last) >= gap) {
-        _endBreath();
+      if (last == null || t.difference(last) >= gap) {
+        wrongNote = false; // quiet: ready to try again
+        _stray = 0;
+        if (_inBreath) _endBreath();
       }
       return;
     }
+    _stray = 0;
     _lastHeard = t;
-    semis = s;
+    _semis = s;
     final mm = _mmAt(t.subtract(pitchLag));
 
     if (!_inBreath) {
@@ -246,7 +266,9 @@ class GlissTake {
     _started = false;
     _graceUsed = 0;
     _endBreath();
-    semis = null;
+    wrongNote = false;
+    _stray = 0;
+    _semis = null;
   }
 
   void _startBreath(DateTime t, double s) {
@@ -290,8 +312,10 @@ class GlissTake {
   void _take(double? mm, double s, double dt) {
     switch (_trust) {
       case _Trust.rejected:
+        _judge(mm, s);
         return;
       case _Trust.trusted:
+        wrongNote = false;
         _count(mm, s, dt);
       case _Trust.pending:
         _pending.add((mm ?? double.nan, s, dt));
@@ -300,15 +324,30 @@ class GlissTake {
         if (!ok) {
           _trust = _Trust.rejected;
           _pending.clear();
+          _judge(mm, s);
           return;
         }
         _trust = _Trust.trusted;
+        wrongNote = false;
         _started = true;
         for (final (m, ps, pdt) in _pending) {
           _count(m.isNaN ? null : m, ps, pdt);
         }
         _pending.clear();
     }
+  }
+
+  /// A breath that didn't count: a wrong note, or (before the first breath,
+  /// with no earlier calibration to place the slide) maybe just this note
+  /// not started in 1st.
+  void _judge(double? mm, double s) {
+    if (_started) {
+      wrongNote = true;
+      return;
+    }
+    final at = slideAt;
+    if (at == null || mm == null) return;
+    if ((at(mm) - s).abs() > extrapolateSemis) wrongNote = true;
   }
 
   /// Whether a breath is on this partial: null while it can't yet tell.

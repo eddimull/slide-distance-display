@@ -211,6 +211,97 @@ void main() {
     expect(take.done, isTrue);
   });
 
+  group('a wrong note', () {
+    // F3 (3rd partial) in 1st sounds like B♭3 (4th) in 6th.
+    List<CalFrame> f3InFirst(DateTime start) =>
+        pathFrames(3, [(0, 0), (2, 0)], start: start);
+    final t0 = DateTime(2026, 11, 20), later = DateTime(2026, 11, 21);
+
+    test('once the note is known: says so, no marker, nothing fills', () {
+      final take = GlissTake(4);
+      pathFrames(4, inAndOut(passes: 1), start: t0).forEach(take.feed);
+      final before = fills(take);
+      var marker = false, wrong = false;
+      for (final f in f3InFirst(later)) {
+        take.feed(f);
+        marker |= take.semis != null;
+        wrong |= take.wrongNote;
+      }
+      expect(wrong, isTrue);
+      expect(marker, isFalse);
+      expect(fills(take), before);
+    });
+
+    test('first thing, the notes already done tell it apart', () {
+      final cal = glissCalibrated();
+      final take = GlissTake(4, slideAt: cal.semitonesFromMm);
+      var marker = false, wrong = false;
+      for (final f in f3InFirst(t0)) {
+        take.feed(f);
+        marker |= take.semis != null;
+        wrong |= take.wrongNote;
+      }
+      expect(wrong, isTrue);
+      expect(marker, isFalse);
+      expect(take.started, isFalse);
+      expect(take.wrongNote, isFalse, reason: 'cleared by the quiet after');
+    });
+
+    test('first thing, with nothing to go on: just "start in 1st"', () {
+      final take = GlissTake(4);
+      for (final f in f3InFirst(t0)) {
+        take.feed(f);
+        expect(take.wrongNote, isFalse);
+      }
+      expect(take.started, isFalse);
+    });
+
+    test('the right note further out, first thing, isn\'t a wrong note', () {
+      final take = GlissTake(4, slideAt: glissCalibrated().semitonesFromMm);
+      for (final f in pathFrames(4, [(0, 5), (2, 5)], start: t0)) {
+        take.feed(f);
+        expect(take.wrongNote, isFalse);
+      }
+      expect(take.started, isFalse);
+    });
+
+    test('nowhere on this partial (F2 for B♭3)', () {
+      final take = GlissTake(4);
+      final frames = pathFrames(2, [(0, 5), (1, 5)], start: t0);
+      for (final f in frames.take(10)) {
+        take.feed(f);
+      }
+      expect(take.wrongNote, isTrue);
+      expect(take.semis, isNull);
+    });
+
+    test('stop, play the right one, and it clears and fills', () {
+      final take = GlissTake(4);
+      pathFrames(4, inAndOut(passes: 1), start: t0).forEach(take.feed);
+      f3InFirst(later).forEach(take.feed); // ends with 0.4 s quiet
+      expect(take.wrongNote, isFalse);
+      final before = take.boxFill(1);
+      final right = pathFrames(4, [(0, 0), (1, 0)],
+          start: later.add(const Duration(minutes: 1)));
+      for (final f in right.take(30)) {
+        take.feed(f);
+      }
+      expect(take.wrongNote, isFalse);
+      expect(take.semis, isNotNull);
+      expect(take.boxFill(1), greaterThan(before));
+    });
+
+    test('never flagged on the right note, wobble, breaths and all', () {
+      final take = GlissTake(3);
+      for (final f in pathFrames(3, inAndOut(),
+          tamper: wobbly, quiet: (t) => (t > 2.2 && t < 2.6) || (t > 6.5 && t < 6.9))) {
+        take.feed(f);
+        expect(take.wrongNote, isFalse, reason: '${f.t}');
+      }
+      expect(take.done, isTrue);
+    });
+  });
+
   test('start over empties the boxes', () {
     final take = runTake(3, pathFrames(3, inAndOut()));
     take.restart();

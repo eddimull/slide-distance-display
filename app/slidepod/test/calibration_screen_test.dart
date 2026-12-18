@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slidepod/calibration_screen.dart';
+import 'package:slidepod/staff_note.dart';
 import 'package:slidepod/gliss_take.dart';
 import 'package:slidepod/slide_calibration.dart';
 
@@ -110,5 +111,23 @@ void main() {
     await tester.tap(find.text('Start over'));
     await tester.pump();
     expect(find.text('Start in 1st'), findsOneWidget);
+  });
+
+  testWidgets('a wrong note says which to play, on a staff too',
+      (tester) async {
+    await open(tester);
+    expect(find.byType(StaffNote), findsOneWidget);
+    // F3 on the B♭2 note: nowhere on the 2nd partial.
+    final seen = await play(tester, pathFrames(3, [(0, 0), (1.5, 0)]));
+    expect(seen, isNot(contains('Fill the boxes')));
+    expect(find.text('Wrong note: play B♭2'), findsNothing); // quiet again
+    final f = pathFrames(3, [(0, 0), (1.5, 0)],
+        start: DateTime(2026, 11, 21));
+    for (final frame in f.take(30)) {
+      frames.add(frame);
+    }
+    await tester.pump(); // the frames arrive
+    await tester.pump(); // and show
+    expect(find.text('Wrong note: play B♭2'), findsOneWidget);
   });
 }

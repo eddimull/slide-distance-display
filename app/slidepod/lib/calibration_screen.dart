@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'gliss_take.dart';
 import 'position_colors.dart';
 import 'slide_calibration.dart';
+import 'staff_note.dart';
 import 'trombone_chart.dart';
 import 'ui/seventh.dart';
 
@@ -116,7 +117,13 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
       if (step < _firstGliss) _staged = SlideCalibration(horn: _horn);
       _step = step;
       _take = step >= _firstGliss && step < _done
-          ? GlissTake(_partials[step - _firstGliss], horn: _horn)
+          ? GlissTake(
+              _partials[step - _firstGliss],
+              horn: _horn,
+              // The notes already done place the slide: a wrong note in
+              // 1st can then be told from this one further out.
+              slideAt: _staged.calibrated ? _staged.semitonesFromMm : null,
+            )
           : null;
     });
     widget.onHorn?.call(_horn);
@@ -447,6 +454,8 @@ class _GlissPage extends StatelessWidget {
     final note = _note(take.partial, horn);
     final (String cue, Color cueColor) = take.done
         ? ('Got it!', _good)
+        : take.wrongNote
+        ? ('Wrong note: play $note', _warn)
         : !take.started
         ? ('Start in 1st', _accent)
         : take.tooFast
@@ -485,14 +494,24 @@ class _GlissPage extends StatelessWidget {
         ),
         const Spacer(),
         const Text('Play', style: TextStyle(fontSize: 18, color: _muted)),
-        Text(
-          note,
-          style: const TextStyle(
-            fontFamily: Seventh.titleFont,
-            fontSize: 88,
-            fontWeight: FontWeight.w700,
-            color: _text,
-            height: 1.05,
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              note,
+              style: const TextStyle(
+                fontFamily: Seventh.titleFont,
+                fontSize: 88,
+                fontWeight: FontWeight.w700,
+                color: _text,
+                height: 1.05,
+              ),
+            ),
+            const SizedBox(width: 16),
+            StaffNote(horn.midiAt(take.partial, 1), space: 9, color: _text),
+          ],
           ),
         ),
         const SizedBox(height: 8),
