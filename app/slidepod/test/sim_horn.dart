@@ -70,6 +70,69 @@ List<CalFrame> glissFrames(
   return frames;
 }
 
+/// Frames of playing [partial] along [path]: (seconds, semitones out)
+/// waypoints joined by straight lines, silent while [quiet] says so (a
+/// breath). ToF every 17.6 ms; the pitch lags the slide by [pitchLag].
+List<CalFrame> pathFrames(
+  int partial,
+  List<(double, double)> path, {
+  bool Function(double t)? quiet,
+  Duration pitchLag = const Duration(milliseconds: 40),
+  int seed = 1,
+  DateTime? start,
+  double? Function(double t, double? f)? tamper,
+  bool Function(double mm)? blind,
+  double Function(double semis)? mmOf,
+}) {
+  final rng = math.Random(seed);
+  final t0 = start ?? DateTime(2026, 11, 20);
+  final lag = pitchLag.inMicroseconds / 1e6;
+  double semisAt(double t) {
+    if (t <= path.first.$1) return path.first.$2;
+    for (var i = 1; i < path.length; i++) {
+      final (ta, sa) = path[i - 1];
+      final (tb, sb) = path[i];
+      if (t <= tb) return sa + (sb - sa) * (t - ta) / (tb - ta);
+    }
+    return path.last.$2;
+  }
+
+  final frames = <CalFrame>[];
+  final end = path.last.$1 + 0.4;
+  for (var t = 0.0; t < end; t += 0.0176) {
+    final trueMm = (mmOf ?? mmAt)(semisAt(t));
+    final double? mm = blind != null && blind(trueMm)
+        ? null
+        : trueMm + (rng.nextDouble() - 0.5) * 3;
+    double? f = t < path.last.$1 && !(quiet?.call(t) ?? false)
+        ? freqAt(partial, semisAt(math.max(0, t - lag)),
+            (rng.nextDouble() - 0.5) * 6)
+        : null;
+    if (tamper != null) f = tamper(t, f);
+    frames.add((
+      t: t0.add(Duration(microseconds: (t * 1e6).round())),
+      mm: mm,
+      freq: f,
+    ));
+  }
+  return frames;
+}
+
+/// A path from 1st out to [to] semitones and back, [passes] times, each
+/// way taking [seconds].
+List<(double, double)> inAndOut(
+    {int passes = 3, double seconds = 4, double to = 6.1}) {
+  final path = <(double, double)>[(0, 0), (0.5, 0)];
+  var t = 0.5;
+  for (var i = 0; i < passes; i++) {
+    t += seconds;
+    path.add((t, to));
+    t += seconds;
+    path.add((t, 0));
+  }
+  return path;
+}
+
 /// Runs [frames] through a fresh take and returns it.
 GlissTake runTake(int partial, List<CalFrame> frames) {
   final take = GlissTake(partial);
@@ -77,13 +140,14 @@ GlissTake runTake(int partial, List<CalFrame> frames) {
   return take;
 }
 
-/// A calibration from the three guided glisses.
+/// A calibration from one slow gliss on each guided partial (not enough to
+/// fill the boxes, but every sample counts).
 SlideCalibration glissCalibrated() {
   final cal = SlideCalibration();
   for (final (i, n) in SlideCalibration.glissPartials.indexed) {
     final take = runTake(n, glissFrames(n, seed: i + 1));
-    if (take.phase != GlissPhase.done) throw StateError('take $n failed');
-    cal.addGliss(n, take.samples, take.closedMm!);
+    if (!take.started) throw StateError('take $n never started');
+    cal.addGliss(n, take.fitSamples, take.closedMm!);
   }
   return cal;
 }

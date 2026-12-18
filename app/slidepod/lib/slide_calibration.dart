@@ -127,6 +127,23 @@ class SlideCalibration {
   /// vertical, and 7th read 9-13 semitones (2026-12-09).
   static const endSpan = 1.5;
 
+  /// Past the far-out end (6th–7th, when a player didn't reach them) the
+  /// mm per semitone keeps changing at the rate measured along the curve:
+  /// on the pod measured 2026-11-19 it shrinks ~12% a semitone (120 mm
+  /// 1st→2nd, 63 mm 6th→7th), and a straight line from 5th read 7th
+  /// half a semitone short. This is that rate, per semitone, clamped to
+  /// [minOutRatio]–[maxOutRatio]; 1 (the straight line, [endSpan]) without
+  /// enough curve to measure it, or when the curve reaches 7th's box
+  /// ([measuredOut] semitones): then little is left to estimate, and the
+  /// far end, where the ToF is noisiest, would set the rate.
+  double _outRatio = 1;
+  static const double minOutRatio = 0.8, maxOutRatio = 1.1;
+  static const double measuredOut = 5.5;
+
+  /// The far-out end anchor, and the curve's mm per semitone there.
+  (double, double) _outEnd = (0, 0);
+  double _outG = 0;
+
   /// True once the slide is mapped (two anchors, two semitones apart).
   bool get calibrated => _anchors.length >= 2;
 
@@ -456,6 +473,68 @@ class SlideCalibration {
     _tangents = _fritschCarlson(mono);
     _headSlope = _secant(mono, fromEnd: false);
     _tailSlope = _secant(mono, fromEnd: true);
+    // From the anchors kept, so it starts where the curve ends.
+    _setOut([...mono]..sort((x, y) => x.$2.compareTo(y.$2)));
+  }
+
+  /// [_outRatio], [_outEnd] and [_outG] from anchors sorted by semitones.
+  void _setOut(List<(double, double)> bySemis) {
+    // mm per semitone over about a semitone, all along the curve.
+    final xs = <double>[], ys = <double>[];
+    for (var i = 0; i < bySemis.length; i++) {
+      final (m0, s0) = bySemis[i];
+      for (var j = i + 1; j < bySemis.length; j++) {
+        final (m1, s1) = bySemis[j];
+        if (s1 - s0 < 0.75) continue;
+        if (s1 - s0 <= 1.5 && m1 != m0) {
+          xs.add((s0 + s1) / 2);
+          ys.add(math.log(((m1 - m0) / (s1 - s0)).abs()));
+        }
+        break;
+      }
+    }
+    // log(spacing) = a + b·s: the spacing changes by e^b a semitone.
+    var ratio = 1.0;
+    if (bySemis.last.$2 < measuredOut &&
+        xs.length >= 3 &&
+        xs.last - xs.first >= 2) {
+      final n = xs.length;
+      final mx = xs.reduce((a, b) => a + b) / n;
+      final my = ys.reduce((a, b) => a + b) / n;
+      var sxy = 0.0, sxx = 0.0;
+      for (var i = 0; i < n; i++) {
+        sxy += (xs[i] - mx) * (ys[i] - my);
+        sxx += (xs[i] - mx) * (xs[i] - mx);
+      }
+      ratio = math.exp(sxy / sxx).clamp(minOutRatio, maxOutRatio);
+    }
+    _outRatio = ratio;
+    // The spacing at the end: the secant over the last [endSpan], moved
+    // from its middle to the end at that rate.
+    final end = bySemis.last;
+    var from = bySemis.first;
+    for (final q in bySemis.reversed.skip(1)) {
+      if (end.$2 - q.$2 >= endSpan) {
+        from = q;
+        break;
+      }
+    }
+    final span = end.$2 - from.$2;
+    _outEnd = end;
+    _outG = (end.$1 - from.$1) / span * math.pow(ratio, span / 2);
+  }
+
+  /// Semitones for a reading past the far-out end: the spacing changing by
+  /// [_outRatio] a semitone out to 7th, then straight on.
+  double _beyondOut(double mm) {
+    final (m0, s0) = _outEnd;
+    final g = _outG, r = _outRatio, x = mm - m0;
+    if ((r - 1).abs() < 1e-6) return s0 + x / g;
+    final lr = math.log(r);
+    final dMax = math.max(0.0, maxSemitones + 0.5 - s0);
+    final xMax = g * (math.pow(r, dMax) - 1) / lr;
+    if (x.abs() <= xMax.abs()) return s0 + math.log(1 + x * lr / g) / lr;
+    return s0 + dMax + (x - xMax) / (g * math.pow(r, dMax));
   }
 
   /// Slope from the end anchor to the first one [endSpan] semitones or more
@@ -502,9 +581,14 @@ class SlideCalibration {
     return m;
   }
 
-  /// Curve through the anchors; straight-line extension past the ends.
+  /// Curve through the anchors; past the far-out end, [_beyondOut]; past
+  /// the closed end, a straight line.
   double _interp(double mm) {
     final p = _anchors, m = _tangents;
+    final rising = p.last.$2 > p.first.$2;
+    if (_outRatio != 1 && (rising ? mm > p.last.$1 : mm < p.first.$1)) {
+      return _beyondOut(mm);
+    }
     if (mm <= p.first.$1) return p.first.$2 + (mm - p.first.$1) * _headSlope;
     if (mm >= p.last.$1) return p.last.$2 + (mm - p.last.$1) * _tailSlope;
     var i = 0;

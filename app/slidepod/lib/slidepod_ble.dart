@@ -301,9 +301,9 @@ class SlidePodMock implements SlidePodSource {
     _holdTicks = 0;
   }
 
-  /// Calibration demo: instead of random moves, repeat a gliss: hold in
-  /// 1st for 1 s, slide out to 7th over 5 s, hold 0.5 s, then go quiet and
-  /// return. [sounding] says when the mock player is blowing.
+  /// Calibration demo: instead of random moves, gliss in and out like a
+  /// player would: start in 1st, out to 7th over 5 s and back over 5 s,
+  /// then a breath. [sounding] says when the mock player is blowing.
   bool get glissMode => _glissTick >= 0;
   set glissMode(bool on) {
     if (on == glissMode) return;
@@ -311,21 +311,19 @@ class SlidePodMock implements SlidePodSource {
   }
 
   int _glissTick = -1; // 20 ms ticks into the gliss cycle; -1 = off
-  static const _glissCycle = 400; // 8 s
+  static const _glissCycle = 540; // 10.8 s
 
-  bool get sounding => glissMode && _glissTick < 325;
+  bool get sounding => glissMode && _glissTick < 515;
 
   void _tick(Timer _) {
     if (glissMode) {
       _glissTick = (_glissTick + 1) % _glissCycle;
       final t = _glissTick;
-      _rawMm = t < 50
+      _rawMm = t < 15
           ? 50
-          : t < 300
-              ? 50 + 500 * (t - 50) / 250
-              : t < 325
-                  ? 550
-                  : 550 - 500 * ((t - 325) / 75).clamp(0.0, 1.0);
+          : t < 265
+              ? 50 + 500 * (t - 15) / 250
+              : 550 - 500 * ((t - 265) / 250).clamp(0.0, 1.0);
     } else if (_holdTicks > 0) {
       _holdTicks--;
       if (_holdTicks == 0) _pickNewTarget();
