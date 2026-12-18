@@ -85,7 +85,7 @@ void main() {
   test('one gliss is already enough to map the slide', () {
     final cal = SlideCalibration();
     final take = runTake(3, glissFrames(3));
-    cal.addGliss(3, take.samples, take.closedMm!);
+    cal.addGliss(3, take.fitSamples, take.closedMm!);
     expect(cal.calibrated, isTrue);
     for (var p = 1; p <= 7; p++) {
       expect(

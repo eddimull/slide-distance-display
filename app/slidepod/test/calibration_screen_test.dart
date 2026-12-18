@@ -9,16 +9,18 @@ import 'package:slidepod/slide_calibration.dart';
 import 'sim_horn.dart';
 
 void main() {
-  testWidgets('instructions, three glisses, then a calibration comes back', (
-    tester,
-  ) async {
+  late StreamController<CalFrame> frames;
+  late List<int?> asked;
+  SlideCalibration? result;
+
+  Future<void> open(WidgetTester tester) async {
     tester.view.physicalSize = const Size(390, 844) * 3;
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
-
-    final frames = StreamController<CalFrame>.broadcast();
-    final asked = <int?>[];
-    SlideCalibration? result;
+    frames = StreamController<CalFrame>.broadcast();
+    addTearDown(frames.close);
+    asked = [];
+    result = null;
     await tester.pumpWidget(
       MaterialApp(
         home: Builder(
@@ -41,41 +43,51 @@ void main() {
     );
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
-
-    // Which horn first: a tenor, as it was opened with.
     expect(find.text('Which trombone?'), findsOneWidget);
     await tester.tap(find.text('Next'));
-    await tester.pumpAndSettle();
-    expect(find.text('Calibrate your slide'), findsOneWidget);
-    expect(find.text('B♭2 → E2'), findsOneWidget);
-    await tester.tap(find.text('Start calibration'));
     await tester.pump();
+    expect(find.text('Calibrate your slide'), findsOneWidget);
+    await tester.tap(find.text('Start'));
+    await tester.pump();
+  }
 
+  /// Sends [f] to the screen, pumping now and then; returns the cues seen.
+  Future<Set<String>> play(WidgetTester tester, List<CalFrame> f) async {
+    final cues = <String>{};
+    for (final (i, frame) in f.indexed) {
+      frames.add(frame);
+      if (i % 20 == 0) {
+        await tester.pump();
+        for (final c in ['Start in 1st', 'Fill the boxes', 'Slower', 'Got it!']) {
+          if (find.text(c).evaluate().isNotEmpty) cues.add(c);
+        }
+      }
+    }
+    await tester.pump();
+    return cues;
+  }
+
+  testWidgets('in and out, with a breath and a rush, through all three notes',
+      (tester) async {
+    await open(tester);
     var start = DateTime(2026, 11, 20);
+    DateTime next() => start = start.add(const Duration(minutes: 1));
     for (final (i, n) in SlideCalibration.glissPartials.indexed) {
-      expect(
-        find.text(
-          'Gliss ${i + 1} of 3 · ${['2nd', '3rd', '4th'][i]} partial'
-              .toUpperCase(),
-        ),
-        findsOneWidget,
+      expect(find.text(['B♭2', 'F3', 'B♭3'][i]), findsOneWidget);
+      expect(find.text('Start in 1st'), findsOneWidget);
+      // Rushed: the screen says slower, and the boxes stay near empty.
+      final rushed = await play(
+          tester, pathFrames(n, inAndOut(passes: 2, seconds: 1), start: next()));
+      expect(rushed, contains('Slower'));
+      // Then in and out slowly, with a breath at 4th on the way.
+      final slow = await play(
+        tester,
+        pathFrames(n, inAndOut(), start: next(),
+            quiet: (t) => t > 3.0 && t < 3.4),
       );
-      // A rushed attempt first: the screen says so and waits for another.
-      for (final f in glissFrames(
-        n,
-        start: start,
-        sweep: const Duration(seconds: 1),
-      )) {
-        frames.add(f);
-      }
-      await tester.pump();
-      expect(find.text('A bit too fast'), findsOneWidget);
-      start = start.add(const Duration(seconds: 10));
-      for (final f in glissFrames(n, start: start)) {
-        frames.add(f);
-      }
-      await tester.pump();
-      start = start.add(const Duration(seconds: 10));
+      expect(slow, containsAll(['Fill the boxes', 'Got it!']));
+      // A moment on the check, then the next note by itself.
+      await tester.pump(const Duration(milliseconds: 1200));
     }
 
     expect(find.text('Slide calibrated'), findsOneWidget);
@@ -85,6 +97,18 @@ void main() {
     expect(result, isNotNull);
     expect(result!.calibrated, isTrue);
     expect(result!.glissedPartials, [2, 3, 4]);
-    await frames.close();
+    for (final p in [1, 2, 4, 6]) {
+      expect(result!.semitonesFromMm(mmAt(p - 1.0)), closeTo(p - 1.0, 0.05),
+          reason: 'position $p');
+    }
+  });
+
+  testWidgets('start over empties the boxes', (tester) async {
+    await open(tester);
+    await play(tester, pathFrames(2, inAndOut(passes: 1)));
+    expect(find.text('Fill the boxes'), findsOneWidget);
+    await tester.tap(find.text('Start over'));
+    await tester.pump();
+    expect(find.text('Start in 1st'), findsOneWidget);
   });
 }
