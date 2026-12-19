@@ -538,6 +538,7 @@ class _ProfileTrainingScreenState extends State<ProfileTrainingScreen> {
     TrainDrill.longTones => 'Average tone',
     TrainDrill.rangeExpansion => 'Highest',
     TrainDrill.targetPractice => 'Group size',
+    TrainDrill.slideSpeed => 'Best round',
   };
 
   /// A trend's value as it reads: a note for Range Expansion.

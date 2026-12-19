@@ -21,6 +21,7 @@ import 'high_scores_screen.dart';
 import 'instruments_screen.dart';
 import 'long_tones_screen.dart';
 import 'range_screen.dart';
+import 'slide_speed_screen.dart';
 import 'target_screen.dart';
 import 'learn_screen.dart';
 import 'live_position.dart';
@@ -964,6 +965,19 @@ class _HomePageState extends State<HomePage> {
               account: kept ? account : null,
               horn: _cal.horn,
               best: kept ? training.history?.target ?? const {} : const {},
+              onRoundPlayed: () => played = true),
+        ));
+        if (kept) unawaited(training.load());
+      case TrainDrill.slideSpeed:
+        final training = await _openTraining();
+        if (!mounted) return false;
+        await Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) => SpeedLevelsScreen(
+              input: LongTonesInput(
+                  frames: _frames.stream, cal: _cal, ensureMic: _ensurePitch),
+              pod: () => _source.isMock ? null : _source.pod,
+              account: kept ? account : null,
+              best: kept ? training.history?.speed ?? const {} : const {},
               onRoundPlayed: () => played = true),
         ));
         if (kept) unawaited(training.load());

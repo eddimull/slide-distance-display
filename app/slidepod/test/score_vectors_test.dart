@@ -7,6 +7,7 @@ import 'package:slidepod/flash_card_game.dart';
 import 'package:slidepod/flash_card_screen.dart';
 import 'package:slidepod/long_tones.dart';
 import 'package:slidepod/range_expansion.dart';
+import 'package:slidepod/slide_speed.dart';
 import 'package:slidepod/target_practice.dart';
 
 /// Rounds with known scores, shared with the server (slidepod-server's
@@ -57,6 +58,66 @@ Map<String, Object?> playTarget(TargetRange range, int seed) {
           .where((x) => TargetRules.points(x.mm, x.cents) >= 10)
           .length,
       'group': r.group,
+    },
+  };
+}
+
+/// Slide Speed rounds, likewise.
+const speedFixture = 'test/fixtures/speed_vectors.json';
+
+/// One seeded Slide Speed round: how early the slide lands, how near, and
+/// where (if anywhere) each figure stops being clean come from the seed.
+Map<String, Object?> playSpeed(SpeedLevel level, int seed) {
+  final rng = math.Random(seed);
+  // Every 6th round clean all the way up; the next, always late.
+  final perfect = seed % 6 == 4, late = seed % 6 == 5;
+  final spread = perfect ? 1.5 : 2 + rng.nextDouble() * (seed.isEven ? 10 : 25);
+  final figures = <SpeedFigure>[];
+  for (final i in pickFigures(level, rng)) {
+    final f = SpeedFigure(i, []);
+    figures.add(f);
+    while (f.goesOn) {
+      final bpm = SpeedRules.ladder[f.passes.length];
+      final beat = SpeedRules.msPerBeat(bpm);
+      // Slower to land the faster it goes.
+      final lag = perfect ? -0.2 : f.passes.length * 0.06 + (late ? 0.6 : 0);
+      f.passes.add([
+        for (final _ in level.pass(i))
+          !perfect && rng.nextDouble() < 0.04
+              ? (arriveMs: null, mm: null, cents: null)
+              : (
+                  // Within the note's window: a quarter beat before to
+                  // three quarters after.
+                  arriveMs:
+                      (math.min(
+                                0.74,
+                                (late ? 0.3 : -0.25) +
+                                    rng.nextDouble() * (0.4 + lag),
+                              ) *
+                              beat)
+                          .round(),
+                  mm: (rng.nextDouble() - 0.4) * 2 * spread,
+                  cents: !perfect && rng.nextDouble() < 0.03
+                      ? null
+                      : (rng.nextDouble() - 0.5) * 2 * spread,
+                ),
+      ]);
+    }
+  }
+  final log = SpeedRound(level, figures).log;
+  final r = SpeedRound.fromLog(level, log);
+  return {
+    'name': '${level.game} seed $seed',
+    'game': level.game,
+    'rules_version': SpeedRules.version,
+    'cards': log,
+    'expected': {
+      'score': r.score,
+      'found': r.cleared,
+      'answered': r.notes,
+      'best_combo': 0,
+      'in_tune': r.inTune,
+      'top': r.top,
     },
   };
 }
@@ -371,6 +432,29 @@ void main() {
           'Target Practice scoring changed: regenerate with '
           'UPDATE_VECTORS=1, bump TargetRules.version, and update the server.',
     );
+    final speedRounds = [
+      for (final level in SpeedLevel.values)
+        for (var seed = 0; seed < 6; seed++)
+          playSpeed(level, seed + 10 * level.index),
+    ];
+    final sj =
+        '${jsonEncode({'about': 'Slide Speed rounds and their scores from the app (test/score_vectors_test.dart).', 'rounds': speedRounds})}\n';
+    final sFile = File(speedFixture);
+    if (Platform.environment['UPDATE_VECTORS'] == '1' || !sFile.existsSync()) {
+      sFile.writeAsStringSync(sj);
+    }
+    expect(
+      sFile.readAsStringSync(),
+      sj,
+      reason:
+          'Slide Speed scoring changed: regenerate with '
+          'UPDATE_VECTORS=1, bump SpeedRules.version, and update the server.',
+    );
+    final se = speedRounds.map((r) => r['expected'] as Map).toList();
+    expect(se.any((e) => e['top'] == null), isTrue); // nothing clean
+    expect(se.any((e) => (e['top'] as int? ?? 0) >= 105), isTrue); // fast
+    expect(se.any((e) => e['top'] == SpeedRules.ladder.last), isTrue);
+
     final te = targetRounds.map((r) => r['expected'] as Map).toList();
     expect(te.any((e) => (e['found'] as int) > 0), isTrue); // Xs
     expect(te.any((e) => (e['score'] as int) < 100), isTrue); // misses

@@ -23,7 +23,8 @@ enum TrainDrill {
     'Alternate Universe',
     'The usual position is off: find another',
   ),
-  rangeExpansion('Range Expansion', 'Climb or dive, an octave slurred');
+  rangeExpansion('Range Expansion', 'Climb or dive, an octave slurred'),
+  slideSpeed('Slide Speed', 'A figure to the click, faster each time');
 
   final String title, blurb;
   const TrainDrill(this.title, this.blurb);
