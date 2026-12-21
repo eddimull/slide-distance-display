@@ -1025,6 +1025,102 @@ void main() {
       expect(round!.figures.single.top, isNull);
     });
 
+    testWidgets('the trainer: the figure again and again, − and + set the bpm', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(400, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final m = Metronome();
+      var now = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SpeedPlayScreen(
+            input: LongTonesInput(
+              frames: const Stream.empty(),
+              cal: SlideCalibration(),
+            ),
+            level: SpeedLevel.twoNotes,
+            figures: const [3],
+            metronome: m,
+            click: ({required bool accent}) {},
+            clock: () => now,
+            freeBpm: 60,
+          ),
+        ),
+      );
+      Future<void> run(int ms) async {
+        final end = now + ms;
+        while (now < end) {
+          now += 20;
+          await tester.pump();
+        }
+      }
+
+      expect(find.text('TWO NOTES · PRACTICE'), findsOneWidget);
+      expect(find.byKey(const Key('speed-bpm')), findsOneWidget);
+      // Missed, and missed again: never over, still at 60, no pause.
+      await run(8000 * 3);
+      expect(find.textContaining('DONE'), findsNothing);
+      expect(m.running, isTrue);
+      expect(m.bpm, 60);
+      expect(find.text('Not clean at 60. Again at 60…'), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.byKey(const Key('speed-streak'))).data,
+        '0',
+      );
+      // Faster: from the next count-in.
+      await tester.tap(find.byKey(const Key('speed-free-up')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('speed-free-up')));
+      await tester.pump();
+      expect(
+        tester.widget<Text>(find.byKey(const Key('speed-bpm'))).data,
+        '70',
+      );
+      // The pass at 60 counting in already plays out; then 70.
+      await run(8000 + 500);
+      expect(m.bpm, 70);
+      expect(find.text('Not clean at 60. Again at 70…'), findsOneWidget);
+      await run(8 * 60000 ~/ 70);
+      expect(find.text('Not clean at 70. Again at 70…'), findsOneWidget);
+    });
+
+    testWidgets('the trainer picker: a level, a figure, a tempo', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(400, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      (SpeedLevel, int, int)? got;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async => got = await Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) =>
+                      const SpeedTrainerScreen(level: SpeedLevel.twoNotes),
+                ),
+              ),
+              child: const Text('go'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('go'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('trainer-twoNotesIn')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('trainer-figure-2')));
+      await tester.tap(find.byKey(const Key('speed-free-down')));
+      await tester.pump();
+      await tester.ensureVisible(find.byKey(const Key('trainer-start')));
+      await tester.tap(find.byKey(const Key('trainer-start')));
+      await tester.pumpAndSettle();
+      expect(got, (SpeedLevel.twoNotesIn, 2, 55));
+    });
+
     testWidgets('heard 300 ms late, with the delay measured: still clean', (
       tester,
     ) async {

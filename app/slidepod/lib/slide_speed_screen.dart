@@ -129,25 +129,66 @@ class _SpeedLevelsScreenState extends State<SpeedLevelsScreen> {
     return d;
   }
 
-  Future<void> _play() async {
-    final m = _metronome;
-    if (m == null) return;
-    // A pod that dates its readings (0.6.12+), and clicks that sound on
-    // their beat: the round lines them up as they are. Without both, the
-    // delay the practice bar measured is allowed for (the first time, a bar
-    // of practice measures it).
+  /// The clicks a round or the trainer plays to: a pod that dates its
+  /// readings (0.6.12+), and clicks that sound on their beat, line up as
+  /// they are. Without both, the delay the practice bar measured is
+  /// allowed for (the first time, a bar of practice measures it).
+  /// Null: not to play (gone, or nothing measured).
+  Future<({NativeClicks? native})?> _clicks(Metronome m) async {
     final clicks = widget.input.timed?.call() ?? false
         ? (widget.openClicks ?? NativeClicks.open)()
         : Future<NativeClicks?>.value();
     final native = await clicks;
     if (!mounted) {
       await native?.close();
-      return;
+      return null;
     }
     if (native == null && _delay == null) {
       await _practice(m);
-      if (!mounted || _delay == null) return;
+      if (!mounted || _delay == null) return null;
     }
+    return (native: native);
+  }
+
+  /// The trainer: a figure picked, played again and again at the bpm the
+  /// player sets. Not scored, nothing kept.
+  Future<void> _train() async {
+    final m = _metronome;
+    if (m == null) return;
+    final picked = await Navigator.of(context).push<(SpeedLevel, int, int)>(
+      MaterialPageRoute(builder: (_) => SpeedTrainerScreen(level: _picked)),
+    );
+    if (picked == null || !mounted) return;
+    final (level, figure, bpm) = picked;
+    final c = await _clicks(m);
+    if (c == null || !mounted) return;
+    final native = c.native;
+    try {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => SpeedPlayScreen(
+            input: widget.input,
+            level: level,
+            figures: [figure],
+            metronome: m,
+            click: widget.click,
+            delayMs: native != null ? NativeClicks.heardLateMs : _delay ?? 0,
+            scheduleClicks: native?.on,
+            freeBpm: bpm,
+          ),
+        ),
+      );
+    } finally {
+      await native?.close();
+    }
+  }
+
+  Future<void> _play() async {
+    final m = _metronome;
+    if (m == null) return;
+    final c = await _clicks(m);
+    if (c == null || !mounted) return;
+    final native = c.native;
     final level = _picked;
     final pod = widget.pod();
     final started = DateTime.now();
@@ -286,13 +327,13 @@ class _SpeedLevelsScreenState extends State<SpeedLevelsScreen> {
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
             ),
           ),
-          if (_delay != null && m != null && cant == null) ...[
+          if (m != null && cant == null) ...[
             const SizedBox(height: 8),
             TextButton(
               key: const Key('speed-practice'),
               style: TextButton.styleFrom(foregroundColor: Seventh.body),
-              onPressed: () => _practice(m),
-              child: const Text('Practice bar'),
+              onPressed: _train,
+              child: const Text('Practice a figure'),
             ),
           ],
         ],
@@ -585,7 +626,13 @@ class SpeedPlayScreen extends StatefulWidget {
     this.clock,
     this.delayMs = 0,
     this.scheduleClicks,
+    this.freeBpm,
   });
+
+  /// The trainer: its one figure played again and again at this bpm (the
+  /// player changes it as they go), not scored, until stopped. Null: a
+  /// round, up the tempo ladder.
+  final int? freeBpm;
 
   @override
   State<SpeedPlayScreen> createState() => _SpeedPlayScreenState();
@@ -650,7 +697,24 @@ class _SpeedPlayScreenState extends State<SpeedPlayScreen>
   List<int> get _notes => _level.pass(widget.figures[_figure]);
   List<List<SpeedNote>> get _passes => _done.last.passes;
   int get _bpm =>
+      _freeBpm ??
       SpeedRules.ladder[math.min(_passes.length, SpeedRules.ladder.length - 1)];
+
+  /// The trainer's tempo, as the player set it (null: a round), and its
+  /// clean passes in a row.
+  late int? _freeBpm = widget.freeBpm;
+  int _streak = 0;
+  bool get _free => _freeBpm != null;
+
+  /// The trainer's tempo range and step (bpm).
+  static const freeMin = 40, freeMax = 200, freeStep = 5;
+
+  /// Plays from the next count-in at [bpm].
+  void _setFree(int bpm) =>
+      setState(() => _freeBpm = bpm.clamp(freeMin, freeMax));
+
+  /// Whether another pass counts in after this one.
+  bool get _another => _free || _passes.length + 1 < SpeedRules.ladder.length;
 
   @override
   void initState() {
@@ -851,7 +915,7 @@ class _SpeedPlayScreenState extends State<SpeedPlayScreen>
         _preClicked == null &&
         _judging == null &&
         _m.running &&
-        _passes.length + 1 < SpeedRules.ladder.length &&
+        _another &&
         _m.beatAt(_now + Metronome.lookaheadMs) >= _bar) {
       final at = _passStart + (_bar * _passMsPerBeat).round();
       s.at(at, accent: true);
@@ -868,7 +932,9 @@ class _SpeedPlayScreenState extends State<SpeedPlayScreen>
         _judging = played;
         // Past the top of the ladder there's no next: the click stops.
         final next = _passes.length + 1;
-        if (next < SpeedRules.ladder.length) {
+        if (_free) {
+          _startPass(at: at);
+        } else if (next < SpeedRules.ladder.length) {
           _startPass(at: at, bpm: SpeedRules.ladder[next]);
         }
       }
@@ -939,6 +1005,12 @@ class _SpeedPlayScreenState extends State<SpeedPlayScreen>
     _last = pass;
     _lastBpm = p.bpm;
     _lastTravel = travelTimes(p.track, p.msPerBeat, pass, noteBeats: _len);
+    if (_free) {
+      // Again, at the tempo set: only the streak.
+      _streak = pass.every((n) => SpeedRules.clean(n, p.bpm)) ? _streak + 1 : 0;
+      _passes.clear();
+      return;
+    }
     if (_done.last.goesOn) return;
     // Not clean, or the top of the ladder: the figure's done, and the
     // next tempo counting in stops.
@@ -990,8 +1062,10 @@ class _SpeedPlayScreenState extends State<SpeedPlayScreen>
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          '${_level.title.toUpperCase()} · FIGURE '
-                          '${_figure + 1} OF ${widget.figures.length}',
+                          _free
+                              ? '${_level.title.toUpperCase()} · PRACTICE'
+                              : '${_level.title.toUpperCase()} · FIGURE '
+                                    '${_figure + 1} OF ${widget.figures.length}',
                           style: Seventh.label,
                         ),
                         const SizedBox(height: 2),
@@ -1009,7 +1083,15 @@ class _SpeedPlayScreenState extends State<SpeedPlayScreen>
                 ],
               ),
               const SizedBox(height: 12),
-              _Ladder(step: step),
+              if (_freeBpm case final bpm?)
+                _FreeTempo(
+                  bpm: bpm,
+                  streak: _streak,
+                  onDown: bpm > freeMin ? () => _setFree(bpm - freeStep) : null,
+                  onUp: bpm < freeMax ? () => _setFree(bpm + freeStep) : null,
+                )
+              else
+                _Ladder(step: step),
               const SizedBox(height: 12),
               Container(
                 padding: const EdgeInsets.fromLTRB(0, 10, 0, 12),
@@ -1060,7 +1142,10 @@ class _SpeedPlayScreenState extends State<SpeedPlayScreen>
                 _pauseCard(_ended!, pause)
               else if (last != null && _judging == null && beat < 0)
                 Text(
-                  step == 0
+                  _free
+                      ? '${lastClean ? 'Clean' : 'Not clean'} at $lastBpm. '
+                            'Again at $_bpm…'
+                      : step == 0
                       ? '${lastClean ? 'Clean' : 'Not clean'} at $lastBpm. '
                             'Next: ${figureNotes(_level.figures[widget.figures[_figure]])}'
                       : 'Clean at $lastBpm. Now $_bpm…',
@@ -1292,6 +1377,184 @@ String _noteVerdict(SpeedNote n, int bpm) {
   final time =
       a.abs() <= SpeedRules.timingRings[0] ? 'X' : '${SpeedRules.timingRing(a)}';
   return '$note · $time';
+}
+
+/// The trainer's tempo: − and + (from the next count-in), and the clean
+/// passes in a row.
+class _FreeTempo extends StatelessWidget {
+  final int bpm, streak;
+  final VoidCallback? onDown, onUp;
+  final bool showStreak;
+  const _FreeTempo({
+    required this.bpm,
+    required this.streak,
+    required this.onDown,
+    required this.onUp,
+    this.showStreak = true,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    Widget step(IconData icon, String tip, Key key, VoidCallback? on) =>
+        IconButton.filled(
+          key: key,
+          tooltip: tip,
+          onPressed: on,
+          style: IconButton.styleFrom(
+            backgroundColor: Seventh.raised,
+            foregroundColor: Seventh.text,
+            minimumSize: const Size(52, 52),
+          ),
+          icon: Icon(icon),
+        );
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: Seventh.card,
+        borderRadius: BorderRadius.circular(Seventh.cardRadius),
+      ),
+      child: Row(
+        children: [
+          step(Icons.remove, 'Slower', const Key('speed-free-down'), onDown),
+          Expanded(
+            child: Column(
+              children: [
+                Text(
+                  '$bpm',
+                  key: const Key('speed-bpm'),
+                  style: Seventh.mono.copyWith(
+                    fontSize: 28,
+                    fontWeight: FontWeight.w600,
+                    color: Seventh.text,
+                  ),
+                ),
+                const Text('bpm', style: Seventh.small),
+              ],
+            ),
+          ),
+          step(Icons.add, 'Faster', const Key('speed-free-up'), onUp),
+          if (showStreak) ...[
+            const SizedBox(width: 12),
+            Column(
+              children: [
+                Text(
+                  '$streak',
+                  key: const Key('speed-streak'),
+                  style: Seventh.mono.copyWith(
+                    fontSize: 28,
+                    fontWeight: FontWeight.w600,
+                    color: streak > 0 ? Seventh.inTune : Seventh.body,
+                  ),
+                ),
+                const Text('clean in a row', style: Seventh.small),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// The trainer's picker: a level, one of its figures, and the tempo to
+/// start at. Pops (level, figure, bpm).
+class SpeedTrainerScreen extends StatefulWidget {
+  final SpeedLevel level;
+  const SpeedTrainerScreen({super.key, required this.level});
+
+  @override
+  State<SpeedTrainerScreen> createState() => _SpeedTrainerScreenState();
+}
+
+class _SpeedTrainerScreenState extends State<SpeedTrainerScreen> {
+  late SpeedLevel _level = widget.level;
+  int _figure = 0;
+  int _bpm = SpeedRules.ladder.first;
+
+  @override
+  Widget build(BuildContext context) {
+    final figures = _level.figures;
+    return Scaffold(
+      backgroundColor: Seventh.ground,
+      appBar: AppBar(
+        backgroundColor: Seventh.ground,
+        foregroundColor: Seventh.text,
+        title: const Text('Practice a figure', style: Seventh.screenTitle),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final l in SpeedLevel.values)
+                ChoiceChip(
+                  key: Key('trainer-${l.name}'),
+                  label: Text(l.title),
+                  selected: l == _level,
+                  onSelected: (_) => setState(() {
+                    _level = l;
+                    _figure = 0;
+                  }),
+                ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Container(
+            decoration: BoxDecoration(
+              color: Seventh.card,
+              borderRadius: BorderRadius.circular(Seventh.cardRadius),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                for (final (i, f) in figures.indexed)
+                  ListTile(
+                    key: Key('trainer-figure-$i'),
+                    selected: i == _figure,
+                    selectedTileColor: const Color(0xFF1B2530),
+                    textColor: Seventh.body,
+                    selectedColor: Seventh.text,
+                    title: Text(figureNotes(f), style: Seventh.heading),
+                    onTap: () => setState(() => _figure = i),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          _FreeTempo(
+            bpm: _bpm,
+            streak: 0,
+            onDown: _bpm > _SpeedPlayScreenState.freeMin
+                ? () => setState(() => _bpm -= _SpeedPlayScreenState.freeStep)
+                : null,
+            onUp: _bpm < _SpeedPlayScreenState.freeMax
+                ? () => setState(() => _bpm += _SpeedPlayScreenState.freeStep)
+                : null,
+            showStreak: false,
+          ),
+          const SizedBox(height: 16),
+          FilledButton(
+            key: const Key('trainer-start'),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(Seventh.buttonHeight),
+              backgroundColor: Seventh.accent,
+              foregroundColor: Seventh.onAccent,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(Seventh.buttonRadius),
+              ),
+            ),
+            onPressed: () => Navigator.of(context).pop((_level, _figure, _bpm)),
+            child: Text(
+              'Play ${figureNotes(figures[_figure])}',
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// The tempo ladder, the step being played lit.
