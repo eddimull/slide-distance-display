@@ -129,7 +129,9 @@ static int fifo_pattern() {
 // Reads up to maxSamples whole X/Y/Z samples into xyz (3 x int16 each).
 // If the FIFO isn't at an X word (after an overrun), words are dropped
 // until it is. Returns the number of samples, or -1 on a bus error.
-static int read_samples(int16_t *xyz, int maxSamples) {
+// [left]: how many whole samples were still queued after these (the
+// newest of them is the newest sample, not these).
+static int read_samples(int16_t *xyz, int maxSamples, int *left = nullptr) {
   bool over = false;
   int words = fifo_words(&over);
   if (words < 0) return -1;
@@ -143,6 +145,7 @@ static int read_samples(int16_t *xyz, int maxSamples) {
     pat = (pat + 1) % 3;
   }
   int samples = min(words / 3, maxSamples);
+  if (left) *left = words / 3 - samples;
   int done = 0;
   while (done < samples) {
     const int n = min(samples - done, (int)(sizeof b / 6));

@@ -130,6 +130,18 @@ void main() {
         expect(attackOf(s, 50), 50);
       });
 
+      test('a half step down, slurred: not the note before\'s attack', () {
+        // F3 tongued at -160, a little flat (+98 cents from E3), then slurred
+        // to E3: F3's attack isn't E3's.
+        final s = hops(
+          0,
+          [8, 300, 300, 300, 300, 300, 300, 300, 300],
+          [null, 98, 98, 98, 98, 98, 98, 98, 0],
+        );
+        expect(attackOf(s, 0), lessThan(0));
+        expect(attackOf(s, 0, prev: 100), 0);
+      });
+
       test('swelling up from beyond the lookback: the pitch found', () {
         final s = hops(
           100,
@@ -434,6 +446,27 @@ void main() {
           1000,
         ),
         isNull,
+      );
+      // F3 held through the count-in into its beat, 580 ms late, and the
+      // last E3 not played: the second F3's window opens on the E3 held
+      // over, its onset still found.
+      expect(
+        practiceDelayMs(
+          [
+            for (final f in heard(580))
+              (
+                ms: f.ms,
+                freq: f.ms < 580
+                    ? hz(53, 4)
+                    : f.ms >= 3580
+                    ? null
+                    : f.freq,
+              ),
+          ],
+          practiceNotes,
+          1000,
+        ),
+        580,
       );
       // F3 held the whole bar: only its first beat, already sounding.
       expect(
@@ -894,6 +927,20 @@ void main() {
       final n = measureSpeedNote(readings, next: -100);
       expect(n.leftMs, 550);
       expect(n.cents, 4.0);
+    });
+
+    test('a pitch every other reading: the next note still lets it go', () {
+      // The pitch comes every 20 ms, the slide every 10: a reading with
+      // the pitch already given to the one before has none.
+      final readings = [
+        for (var ms = -200; ms <= 900; ms += 10)
+          (
+            ms: ms,
+            mm: 6.0,
+            cents: ms < 0 || ms % 20 != 0 ? null : (ms < 550 ? 4.0 : -100.0),
+          ),
+      ];
+      expect(measureSpeedNote(readings, next: -100).leftMs, 560);
     });
 
     test('the log rounds to a tenth, and so does the round', () {

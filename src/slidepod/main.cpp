@@ -186,10 +186,13 @@ static void pitch_set(float hz, float rms, uint32_t ms) {
   g_pitchMs = ms;
   portEXIT_CRITICAL(&g_pitchMux);
 }
-// No pitch (the moment and level stand).
-static void pitch_clear() {
+// No pitch from [ms] (the level stands). A new moment: the app takes a
+// pitch with the moment it had already as the same pitch again, and would
+// keep the last one up.
+static void pitch_clear(uint32_t ms) {
   portENTER_CRITICAL(&g_pitchMux);
   g_pitchHz = 0;
+  if ((int32_t)(ms - g_pitchMs) > 0) g_pitchMs = ms;
   portEXIT_CRITICAL(&g_pitchMux);
 }
 struct PitchNow { float hz, rms; uint32_t ms; };
@@ -340,8 +343,8 @@ static void imu_pitch_task(void*) {
       lastTemp = esp_timer_get_time();
       g_imuTempCenti = imu::temp_centi();
     }
-    int n;
-    while ((n = imu::read_samples(xyz, 64)) > 0) {
+    int n, left = 0;
+    while ((n = imu::read_samples(xyz, 64, &left)) > 0) {
 #ifdef SLIDEPOD_IMU_TAP
       int tapLen = snprintf(tap, sizeof tap, "b%lu,%d,%lu\n", (unsigned long)tapIndex, n,
                             (unsigned long)imu::overruns);
@@ -380,10 +383,12 @@ static void imu_pitch_task(void*) {
         if (++sinceHop >= g_imuPitch.rateHz / 50) {   // every 20 ms
           sinceHop -= g_imuPitch.rateHz / 50;
           const float hz = g_imuPitch.detect();
-          // This sample's time: the block was read at [now], its last sample
-          // the newest; the pitch belongs to the middle of the window.
+          // This sample's time: the block was read at [now], the newest
+          // sample then the last of those still queued after it ([left]:
+          // 192 behind at 3330 Hz is 58 ms); the pitch belongs to the
+          // middle of the window.
           pitch_set(hz, g_imuPitch.rms(),
-                    (uint32_t)((now - (int64_t)((n - 1 - i) * 1e6f /
+                    (uint32_t)((now - (int64_t)((n - 1 - i + left) * 1e6f /
                                                 g_imuPitch.rateHz)) / 1000) -
                         kPitchHalfWindowMs);
 #ifdef SLIDEPOD_IMU_TAP
@@ -402,14 +407,14 @@ static void imu_pitch_task(void*) {
     // must not stay up: the app would hear a note held, and a game hold
     // could finish on it. Only the log is throttled.
     if (n < 0) {
-      pitch_clear();
+      pitch_clear(millis());
       g_grav[0] = g_grav[1] = g_grav[2] = 0;   // no reading: none, not stale
       t0 = 0;   // the measurement starts again (see above)
       counted = 0;
       if ((busErrors++ % 1000) == 0)
         Serial.printf("# imu: I2C read failed (%lu)\n", (unsigned long)busErrors);
     } else if (esp_timer_get_time() - lastSample > 100000) {
-      pitch_clear();
+      pitch_clear(millis());
       g_grav[0] = g_grav[1] = g_grav[2] = 0;
     }
     // Measured up to the last block that came, not to now: during an outage
@@ -679,6 +684,10 @@ static void led_level_save() {
 // the app, and it gets no readings (see ble_notify).
 static uint16_t g_appConn = 0xFFFF;
 static bool g_appRefused = false;  // its phone turned 7.5 ms down (iOS)
+// When the app's link was last asked to retime (millis()): an accepted
+// request takes ~360 ms to apply, and asking again meanwhile is refused
+// (0x23B) as if the phone had turned the interval down.
+static uint32_t g_appAskedMs = 0;
 static constexpr int kMaxSubs = 2;          // as many as can connect
 static uint16_t g_subs[kMaxSubs] = {0xFFFF, 0xFFFF};  // apps, by handle
 static portMUX_TYPE g_subsMux = portMUX_INITIALIZER_UNLOCKED;
@@ -1214,6 +1223,7 @@ class FastConnOnSubscribe : public NimBLECharacteristicCallbacks {
     // subscription for what it is.
     if (!subValue || desc->conn_handle != g_appConn) return;
     // Units: interval 1.25 ms (6 = 7.5 ms), timeout 10 ms (200 = 2 s).
+    g_appAskedMs = millis();
     NimBLEDevice::getServer()->updateConnParams(desc->conn_handle, 6, 6, 0, 200);
   }
 };
@@ -1293,7 +1303,10 @@ static void ble_keep_fast() {
     srv->disconnect(g_hidConn);
     return;  // ask once it's gone
   }
+  // The last request's still applying (the subscribe's, moments ago).
+  if (millis() - g_appAskedMs < 1500) return;
   tries++;
+  g_appAskedMs = millis();
   ble_gap_upd_params prm = {};
   prm.itvl_min = g_appRefused ? 12 : 6;
   prm.itvl_max = want;
@@ -1890,7 +1903,7 @@ void loop() {
     // instead of freezing until the sensor sees the slide again.
     const PitchNow p = pitch_now();
     ble_notify(TOF_NO_READING, TOF_NO_READING, 0,
-               (uint16_t)(p.hz * 10.0f + 0.5f), level10(p.rms), millis(), p.ms);
+               (uint16_t)(p.hz * 10.0f + 0.5f), level10(p.rms), tofMs, p.ms);
     Serial.printf("# no reading status=%u mode=%s\n", tof_status_code(),
                   tof_mode_name());
     auto_off_tick(-1);

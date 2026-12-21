@@ -65,7 +65,11 @@ static bool tof_prev_ok = false;
 // restarted it, so the pod sent one packet every half second, the pitch
 // with it, for as long as it stayed stopped (2 s at 3rd, 2026-12-20).
 // Now a timeout restarts ranging, and the pitch keeps coming meanwhile.
-static constexpr uint16_t TOF_L4CD_TIMEOUT_MS = 100;
+// At least 100 ms, and a longer budget built in (up to 200) with room.
+static constexpr uint16_t TOF_L4CD_MAX_BUDGET_MS =
+    TOF_L4CD_FAR_MS > TOF_L4CD_NEAR_MS ? TOF_L4CD_FAR_MS : TOF_L4CD_NEAR_MS;
+static constexpr uint16_t TOF_L4CD_TIMEOUT_MS =
+    TOF_L4CD_MAX_BUDGET_MS + 50 > 100 ? TOF_L4CD_MAX_BUDGET_MS + 50 : 100;
 static uint32_t tof_timeouts = 0;
 
 // When the last reading was taken (millis()): the middle of its budget,

@@ -172,7 +172,7 @@ class _SpeedLevelsScreenState extends State<SpeedLevelsScreen> {
             figures: [figure],
             metronome: m,
             click: widget.click,
-            delayMs: native != null ? NativeClicks.heardLateMs : _delay ?? 0,
+            delayMs: _delayFor(m, native),
             scheduleClicks: native?.on,
             freeBpm: bpm,
           ),
@@ -180,6 +180,27 @@ class _SpeedLevelsScreenState extends State<SpeedLevelsScreen> {
       );
     } finally {
       await native?.close();
+    }
+  }
+
+  /// How late the notes reach the app: with scheduled clicks, only the
+  /// click's own way out of the phone (none to hear with Click off);
+  /// otherwise as the practice bar measured.
+  int _delayFor(Metronome m, NativeClicks? native) => native != null
+      ? (m.clickOn ? NativeClicks.heardLateMs : 0)
+      : _delay ?? 0;
+
+  /// Play or Practice is starting (clicks opening, the practice bar): a
+  /// second tap mustn't start another on the same metronome.
+  bool _starting = false;
+
+  Future<void> _start(Future<void> Function() go) async {
+    if (_starting) return;
+    setState(() => _starting = true);
+    try {
+      await go();
+    } finally {
+      if (mounted) setState(() => _starting = false);
     }
   }
 
@@ -202,7 +223,7 @@ class _SpeedLevelsScreenState extends State<SpeedLevelsScreen> {
             figures: pickFigures(level, _rng),
             metronome: m,
             click: widget.click,
-            delayMs: native != null ? NativeClicks.heardLateMs : _delay ?? 0,
+            delayMs: _delayFor(m, native),
             scheduleClicks: native?.on,
           ),
         ),
@@ -321,7 +342,9 @@ class _SpeedLevelsScreenState extends State<SpeedLevelsScreen> {
                 borderRadius: BorderRadius.circular(Seventh.buttonRadius),
               ),
             ),
-            onPressed: cant == null && m != null ? _play : null,
+            onPressed: cant == null && m != null && !_starting
+                ? () => _start(_play)
+                : null,
             child: Text(
               'Play ${_picked.title.toLowerCase()}',
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
@@ -332,7 +355,7 @@ class _SpeedLevelsScreenState extends State<SpeedLevelsScreen> {
             TextButton(
               key: const Key('speed-practice'),
               style: TextButton.styleFrom(foregroundColor: Seventh.body),
-              onPressed: _train,
+              onPressed: _starting ? null : () => _start(_train),
               child: const Text('Practice a figure'),
             ),
           ],
@@ -806,8 +829,9 @@ class _SpeedPlayScreenState extends State<SpeedPlayScreen>
   /// With it, how loud ([CalFrame.level]): a tongued note's attack.
   final _pitches = <({int ms, double? freq, double? level})>[];
 
-  /// The pitch heard at [ms] (the last found at or before it, if lately).
-  double? _pitchAt(int ms) {
+  /// Which of [_pitches] is the pitch at [ms] (-1: none, or over 100 ms
+  /// old).
+  int _hopAt(int ms) {
     var lo = 0, hi = _pitches.length;
     while (lo < hi) {
       final mid = (lo + hi) >> 1;
@@ -817,9 +841,8 @@ class _SpeedPlayScreenState extends State<SpeedPlayScreen>
         hi = mid;
       }
     }
-    if (lo == 0) return null;
-    final p = _pitches[lo - 1];
-    return ms - p.ms <= 100 ? p.freq : null;
+    if (lo == 0) return -1;
+    return ms - _pitches[lo - 1].ms <= 100 ? lo - 1 : -1;
   }
 
   void _frame(CalFrame f) {
@@ -978,20 +1001,32 @@ class _SpeedPlayScreenState extends State<SpeedPlayScreen>
   static double _nextCents(List<int> notes, int j) =>
       (notes[(j + 1) % notes.length] - notes[j]) * 100.0;
 
+  /// The note before [notes]' [j] (before the first, the last), in cents
+  /// from it.
+  static double _prevCents(List<int> notes, int j) =>
+      (notes[(j - 1) % notes.length] - notes[j]) * 100.0;
+
   void _judge(_Played p) {
     // The pitch at each reading's own time, where the pod says when it
     // heard it: its pitch comes from a window of sound before the
     // reading's packet, so as it came every pitch was judged 50-70 ms late
-    // (2026-12-20).
+    // (2026-12-20). A pitch is heard every 20 ms and the slide read every
+    // 10: a pitch already given to a reading isn't heard again (one
+    // stray pitch isn't two readings of a note).
     if (_pitches.isNotEmpty) {
       for (final (j, r) in p.readings.indexed) {
         final at = p.start + (j * _len * p.msPerBeat).round();
+        var last = -1;
         for (var k = 0; k < r.length; k++) {
+          final h = _hopAt(at + r[k].ms);
           r[k] = (
             ms: r[k].ms,
             mm: r[k].mm,
-            cents: _centsOff(_pitchAt(at + r[k].ms), p.notes[j]),
+            cents: h < 0 || h == last
+                ? null
+                : _centsOff(_pitches[h].freq, p.notes[j]),
           );
+          if (h >= 0) last = h;
         }
       }
     }
@@ -1004,6 +1039,7 @@ class _SpeedPlayScreenState extends State<SpeedPlayScreen>
             r,
             sound: _soundFor(p, j, r),
             next: _nextCents(p.notes, j),
+            prev: _prevCents(p.notes, j),
           ),
         ),
     ];
@@ -2097,7 +2133,7 @@ class _HoldBox extends StatelessWidget {
       value: stopped
           ? 'Stopped early'
           : full
-          ? 'Held'
+          ? (on ? 'Held' : 'Missed')
           : '${(fill * 100).round()}%',
       child: Container(
         height: 72,

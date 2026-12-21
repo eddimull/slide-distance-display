@@ -125,8 +125,19 @@ class ClickEngine(private val beat: ShortArray, private val accent: ShortArray, 
                 }
                 if (written + n - start >= pcm.size) done.remove()
             }
-            track.write(buf, 0, n)
-            written += n
+            // Only what the track took counts: the clicks are placed by
+            // [written]. A write that fails (the track's gone) ends it
+            // rather than spin with nothing playing.
+            var off = 0
+            while (off < n && running) {
+                val w = track.write(buf, off, n - off)
+                if (w <= 0) {
+                    running = false
+                    break
+                }
+                off += w
+            }
+            written += off
         }
     }
 

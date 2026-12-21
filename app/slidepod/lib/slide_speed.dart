@@ -370,10 +370,12 @@ typedef SpeedSound = ({int ms, double? level, double? cents});
 /// [arriveMs] where there's none (a slur: the sound never dipped).
 ///
 /// Back from the pitch, the walk stops at a pitch that isn't this note
-/// (more than [SpeedRules.notTheNoteCents] off): the note before, or the
-/// old note tongued and slid from. A dip at the lookback's edge, still
+/// (more than [SpeedRules.notTheNoteCents] off), or nearer the note
+/// before ([prev]: cents from this one) than this one: the note before, or
+/// the old note tongued and slid from. F3 before E3 is only 100 cents off
+/// (98, a little flat): F3's attack isn't E3's. A dip at the lookback's edge, still
 /// falling before it, isn't one: the sound swelled.
-int attackOf(List<SpeedSound> sound, int arriveMs) {
+int attackOf(List<SpeedSound> sound, int arriveMs, {double? prev}) {
   var end = sound.length;
   while (end > 0 && sound[end - 1].ms > arriveMs) {
     end--;
@@ -388,7 +390,11 @@ int attackOf(List<SpeedSound> sound, int arriveMs) {
       break;
     }
     final c = s.cents;
-    if (c != null && c.abs() > SpeedRules.notTheNoteCents) break;
+    if (c != null &&
+        (c.abs() > SpeedRules.notTheNoteCents ||
+            (prev != null && (c - prev).abs() < c.abs()))) {
+      break;
+    }
     first--;
   }
   // The dip: the quietest, the latest of equals.
@@ -416,7 +422,8 @@ int attackOf(List<SpeedSound> sound, int arriveMs) {
 ///
 /// It's let go ([SpeedNote.leftMs]) when, after the note has sounded,
 /// the next note ([next]: cents from this one; null: any other note)
-/// does, for [SpeedRules.leaveReadings] readings running. Only the next
+/// does, for [SpeedRules.leaveReadings] readings running (a reading with
+/// no pitch, as a silence, neither counts nor starts the count again). Only the next
 /// note: with the slide on its way the pod can hear nonsense (a G2 left
 /// for B♭2 read -972 and -870 cents, "stopped early", 2026-12-20).
 /// Its window closes a sixteenth before the next beat, so a note played
@@ -434,11 +441,13 @@ int attackOf(List<SpeedSound> sound, int arriveMs) {
 /// nor starts the count again.
 ///
 /// Found in tune, with the pod's [sound] around it, a tongued note
-/// arrives at its attack ([attackOf]), but not before its window opens.
+/// arrives at its attack ([attackOf]; [prev]: the note before, in cents
+/// from this one), but not before its window opens.
 SpeedNote measureSpeedNote(
   List<SpeedReading> readings, {
   List<SpeedSound>? sound,
   double? next,
+  double? prev,
 }) {
   int? arrive;
   var run = 0, start = 0;
@@ -463,7 +472,10 @@ SpeedNote measureSpeedNote(
   }
   if (arrive == null) return missedNote;
   if (heard && sound != null) {
-    arrive = math.max(attackOf(sound, arrive), readings.first.ms);
+    arrive = math.max(
+      attackOf(sound, arrive, prev: prev),
+      readings.first.ms,
+    );
   }
   // Nearer the next note than this one is the next note: a half step
   // apart, E3 a little sharp is under 100 cents from F3 too.
@@ -482,7 +494,7 @@ SpeedNote measureSpeedNote(
   // where it sat, but isn't letting go.
   var until = readings.length;
   int? left;
-  var sounded = false, near = false, off = 0, other = 0;
+  var sounded = false, near = false, off = 0, other = 0, otherFrom = 0;
   for (var i = from; i < readings.length; i++) {
     final r = readings[i];
     // No reading (the sensor dropped one) neither leaves nor stays. Landed
@@ -504,13 +516,13 @@ SpeedNote measureSpeedNote(
         !slipped(r.cents!) &&
         (next == null ||
             (r.cents! - next).abs() <= SpeedRules.notTheNoteCents)) {
-      other++;
-    } else {
+      if (other++ == 0) otherFrom = i;
+    } else if (r.cents != null) {
       other = 0;
     }
     if (other == SpeedRules.leaveReadings) {
-      left = readings[i - SpeedRules.leaveReadings + 1].ms;
-      until = math.min(until, i - SpeedRules.leaveReadings + 1);
+      left = readings[otherFrom].ms;
+      until = math.min(until, otherFrom);
       break;
     }
     if (off == SpeedRules.leaveReadings) {
@@ -784,8 +796,9 @@ int? practiceDelayMs(
         run = 0;
         before = true;
       }
-      if (run == 2) {
-        if (before) found.add(start! - (j * beatMs).round());
+      // Held over, it's not yet: an onset can still come after it.
+      if (run == 2 && before) {
+        found.add(start! - (j * beatMs).round());
         break;
       }
     }

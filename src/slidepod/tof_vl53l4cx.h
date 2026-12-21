@@ -124,11 +124,13 @@ static uint16_t tof_read() {
   while (!ready) {
     if (tof.VL53L4CX_GetMeasurementDataReady(&ready) != VL53L4CX_ERROR_NONE) {
       tof_status = TOF_STATUS_I2C;
+      tof_taken = millis();   // nothing measured: now, not the last one's
       return 0;
     }
     if (!ready) {
       if (millis() - t0 > TOF_READ_TIMEOUT_MS) {
         tof_status = TOF_STATUS_TIMEOUT;
+        tof_taken = millis();
         // Restart ranging in case the sensor stopped.
         tof_set_far(tof_far);
         return 0;
