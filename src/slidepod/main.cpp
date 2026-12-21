@@ -15,8 +15,8 @@
  * and USB are combined, so it always resets the chip). Rev 0.3 has no power
  * switch: its side button (SW1, IO14) wakes it. See auto_off_tick().
  *
- * BLE service: GATT notify, 16-byte payload (raw_mm + filt_mm + pos + pitch
- * + level + gravity).
+ * BLE service: GATT notify, 20-byte payload (raw_mm + filt_mm + pos + pitch
+ * + level + gravity + when the reading and the pitch were taken).
  * Each pod has a serial (its chip's factory MAC, 12 hex digits) and a name,
  * "SlidePod" plus the serial's last 4 digits until the app renames it. It
  * advertises the name, the service and the serial (manufacturer data), so
@@ -52,6 +52,7 @@
     return mock_dist;
   }
   static bool tof_ok() { return true; }
+  static uint16_t tof_lag_ms() { return 0; }
   static unsigned tof_status_code() { return 0; }
   static const char *tof_mode_name() { return "sim"; }
   #define TOF_NAME "sim"
@@ -151,6 +152,14 @@ static constexpr uint16_t TOF_NO_READING = 0xFFFF;
 static volatile float g_pitchHz  = 0;   // 0 = no clear pitch
 static volatile float g_piezoRms = 0;   // ADC counts, for tuning amp gain
                                         // (the accelerometer: mg)
+// When the sound [g_pitchHz] was found in was played (millis()): the middle
+// of the window it was found in. With the ToF reading's own moment it goes
+// in each packet, so the app knows how old each one is, whatever the radio
+// took to bring it (0.6.12+).
+static volatile uint32_t g_pitchMs = 0;
+// Half the window the pitch is found in (the accelerometer's 48 ms short
+// window; the piezo's about the same).
+static constexpr uint32_t kPitchHalfWindowMs = 24;
 
 // Which way is down, in the accelerometer's axes (mg): its readings
 // low-passed (~0.25 s), so the slide's own motion and the tube's ringing
@@ -223,6 +232,7 @@ static void piezo_task(void*) {
         sinceHop = 0;
         g_pitchHz  = yin.detect();
         g_piezoRms = yin.rms();
+        g_pitchMs  = millis() - kPitchHalfWindowMs;
       }
     }
   }
@@ -347,6 +357,11 @@ static void imu_pitch_task(void*) {
           sinceHop -= g_imuPitch.rateHz / 50;
           g_pitchHz = g_imuPitch.detect();
           g_piezoRms = g_imuPitch.rms();
+          // This sample's time: the block was read at [now], its last sample
+          // the newest; the pitch belongs to the middle of the window.
+          g_pitchMs = (uint32_t)((now - (int64_t)((n - 1 - i) * 1e6f /
+                                                  g_imuPitch.rateHz)) / 1000) -
+                      kPitchHalfWindowMs;
 #ifdef SLIDEPOD_IMU_TAP
           tapLen += snprintf(tap + tapLen, sizeof tap - tapLen, "#p %lu %.1f\n",
                              (unsigned long)(tapIndex + i + 1), g_pitchHz);
@@ -510,7 +525,7 @@ static volatile uint8_t g_ledLevel = LED_LEVEL_MAX;
 #define SLIDEPOD_KEYS_UUID "d5e4000b-7537-4463-a441-27f2d3140fab"
 
 // Firmware version, reported in the info characteristic.
-#define SLIDEPOD_FW "0.6.11"
+#define SLIDEPOD_FW "0.6.13"
 
 // Longest name, in UTF-8 bytes: fits the scan response (31 bytes) with room
 // to spare, and the app's lists.
@@ -632,8 +647,18 @@ static void led_level_save() {
 
 // The app's connection: the one subscribed to the position. A paired tablet
 // (page-turn keys) can be connected too, so "anyone connected" isn't it.
+//
+// Only an app that subscribes itself counts. A bonded device's
+// subscriptions are restored when it reconnects (NimBLE keeps them with the
+// bond): an iPhone or tablet that ever ran Seventh comes back as a keyboard
+// "subscribed" to the readings with the app closed (2026-12-20). It isn't
+// the app, and it gets no readings (see ble_notify).
 static uint16_t g_appConn = 0xFFFF;
-static bool app_connected() { return posChr && posChr->getSubscribedCount() > 0; }
+static bool g_appRefused = false;  // its phone turned 7.5 ms down (iOS)
+static constexpr int kMaxSubs = 2;          // as many as can connect
+static uint16_t g_subs[kMaxSubs] = {0xFFFF, 0xFFFF};  // apps, by handle
+static portMUX_TYPE g_subsMux = portMUX_INITIALIZER_UNLOCKED;
+static bool app_connected() { return g_appConn != 0xFFFF; }
 
 // ── Page-turn keys: the pod as a Bluetooth keyboard ─────────────────────
 // Sheet-music apps (forScore, MobileSheets, Newzik...) turn pages with
@@ -720,11 +745,18 @@ static void ble_adv_update() {
 // level as soon as the pod starts, and with advertising stopped the app's
 // scan never found it.
 static constexpr int BLE_MAX_CONNS = 2;
+// While the app's link is being made fast, nobody else may join (see
+// ble_keep_fast): until this time, 0 when not.
+static uint32_t g_advHoldUntil = 0;
+static bool adv_held() {
+  if (g_advHoldUntil && (int32_t)(millis() - g_advHoldUntil) >= 0) g_advHoldUntil = 0;
+  return g_advHoldUntil != 0;
+}
 static void ble_adv_refresh() {
   auto* a = NimBLEDevice::getAdvertising();
   auto* srv = NimBLEDevice::getServer();
   const int n = srv ? srv->getConnectedCount() : 0;
-  const bool want = n < BLE_MAX_CONNS;
+  const bool want = n < BLE_MAX_CONNS && !adv_held();
   if (a->isAdvertising()) a->stop();
   ble_adv_update();
   if (want) a->start();
@@ -733,8 +765,13 @@ static void ble_adv_refresh() {
 class ServerCb : public NimBLEServerCallbacks {
   void onConnect(NimBLEServer* srv) override {
     // Advertising stops on a connection: carry on if another can join.
-    if (srv->getConnectedCount() < BLE_MAX_CONNS)
+    if (srv->getConnectedCount() < BLE_MAX_CONNS && !adv_held())
       NimBLEDevice::getAdvertising()->start();
+  }
+  // Advertise again when someone leaves (done here rather than by NimBLE's
+  // advertiseOnDisconnect, so it can wait out a hold).
+  void onDisconnect(NimBLEServer*) override {
+    if (!adv_held()) NimBLEDevice::getAdvertising()->start();
   }
 };
 static ServerCb serverCb;
@@ -1079,6 +1116,26 @@ static void ota_poll() {
   if (g_otaRebootAt && (int32_t)(millis() - g_otaRebootAt) >= 0) ESP.restart();
 }
 
+// An app subscribed to the readings ([on]) or left. The latest is the
+// app whose link is kept fast.
+static void app_sub(uint16_t h, bool on) {
+  portENTER_CRITICAL(&g_subsMux);
+  for (int i = 0; i < kMaxSubs; i++)
+    if (g_subs[i] == h) g_subs[i] = 0xFFFF;
+  if (on) {
+    for (int i = 0; i < kMaxSubs; i++)
+      if (g_subs[i] == 0xFFFF) { g_subs[i] = h; break; }
+    if (g_appConn != h) g_appRefused = false;
+    g_appConn = h;
+  } else if (g_appConn == h) {
+    g_appConn = 0xFFFF;
+    for (int i = 0; i < kMaxSubs; i++)
+      if (g_subs[i] != 0xFFFF) g_appConn = g_subs[i];
+    g_appRefused = false;
+  }
+  portEXIT_CRITICAL(&g_subsMux);
+}
+
 // Debug: log raw GAP connect/disconnect events (status / reason codes).
 static int gap_log(struct ble_gap_event* ev, void*) {
   switch (ev->type) {
@@ -1088,12 +1145,23 @@ static int gap_log(struct ble_gap_event* ev, void*) {
       break;
     case BLE_GAP_EVENT_DISCONNECT:
       Serial.printf("# BLE disconnect reason=0x%03x\n", ev->disconnect.reason);
+      app_sub(ev->disconnect.conn.conn_handle, false);
       break;
     case BLE_GAP_EVENT_CONN_UPDATE:
-      Serial.printf("# BLE conn update status=%d\n", ev->conn_update.status);
+      Serial.printf("# BLE conn update status=%d handle=%d\n",
+                    ev->conn_update.status, ev->conn_update.conn_handle);
+      // 0x23B, unacceptable parameters: the app's phone won't take 7.5 ms
+      // (iOS). A collision (0x223) is worth asking again.
+      if (ev->conn_update.status == BLE_HS_ERR_HCI_BASE + 0x3B &&
+          ev->conn_update.conn_handle == g_appConn)
+        g_appRefused = true;
       break;
     case BLE_GAP_EVENT_SUBSCRIBE:
-      Serial.printf("# BLE subscribe notify=%d\n", ev->subscribe.cur_notify);
+      Serial.printf("# BLE subscribe notify=%d reason=%d\n", ev->subscribe.cur_notify,
+                    ev->subscribe.reason);
+      if (posChr && ev->subscribe.attr_handle == posChr->getHandle() &&
+          ev->subscribe.reason != BLE_GAP_SUBSCRIBE_REASON_RESTORE)
+        app_sub(ev->subscribe.conn_handle, ev->subscribe.cur_notify);
       break;
   }
   return 0;
@@ -1107,41 +1175,94 @@ static int gap_log(struct ble_gap_event* ev, void*) {
 class FastConnOnSubscribe : public NimBLECharacteristicCallbacks {
   void onSubscribe(NimBLECharacteristic*, ble_gap_conn_desc* desc,
                    uint16_t subValue) override {
-    if (!subValue) return;
-    g_appConn = desc->conn_handle;
+    // Which app it is: app_sub(), from gap_log, which sees a restored
+    // subscription for what it is.
+    if (!subValue || desc->conn_handle != g_appConn) return;
     // Units: interval 1.25 ms (6 = 7.5 ms), timeout 10 ms (200 = 2 s).
     NimBLEDevice::getServer()->updateConnParams(desc->conn_handle, 6, 6, 0, 200);
   }
 };
 static FastConnOnSubscribe fastConnCb;
 
-// The subscribe-time request can collide with Android's own switch to
-// 45 ms (pod sees LL Procedure Collision, 0x223) and NimBLE won't retry.
-// So re-check and re-request while the interval is still above 7.5 ms.
-// Retry slowly: an accepted update takes ~360 ms to apply, and asking again
-// sooner cancels it (0x23B). Measured on the phone: Android accepts 7.5 ms
-// every time it gets the request cleanly. iOS will keep refusing (< 15 ms).
+// Keeps the app's link fast: 7.5 ms, or 15-30 ms for a phone that turns
+// 7.5 ms down as unacceptable (iOS takes 15 ms and up, max at least 15 ms
+// over min). Re-checked every 1.5 s: a request can collide with the
+// phone's own update (0x223) and NimBLE won't retry; an accepted one takes
+// ~360 ms to apply, and asking again sooner cancels it (0x23B).
+//
+// A tablet paired for page turns reconnects as a keyboard by itself,
+// whenever the pod's in range: closed, in a backpack across the room
+// (2026-12-20). With its link up the app's link can't be retimed: the pod's
+// controller refuses its own request (0x212) and the phone's collide
+// (0x23), so a phone that connected second stayed on Android's 50 ms. A
+// link made fast before the tablet joins stays fast. So when the app's link
+// isn't where it should be and the keyboard host is connected, the pod
+// drops the keyboard host and doesn't advertise (it can't come back) until
+// the app's link is fast or 8 s have gone. Then the tablet reconnects by
+// itself.
 static void ble_keep_fast() {
   static uint32_t lastCheck = 0;
   static uint8_t tries = 0;
+  static uint16_t triesFor = 0xFFFF;
+  static bool dropped = false;  // the keyboard host, for this app link
   if (millis() - lastCheck < 1500) return;
   lastCheck = millis();
   auto* srv = NimBLEDevice::getServer();
   // Handles get reused across connections, so reset whenever the app's off.
   if (!srv || !app_connected()) {
     tries = 0;
+    triesFor = 0xFFFF;
     g_ledFromApp = false;  // app gone: the pod owns the LED again
     if (g_otaActive) {     // the app left mid-update: keep the old firmware
       Update.abort();
       g_otaActive = false;
       Serial.println("# ota: app disconnected, abandoned");
     }
+    if (g_advHoldUntil) {
+      g_advHoldUntil = 0;
+      ble_adv_refresh();
+    }
     return;
   }
+  if (triesFor != g_appConn) {
+    triesFor = g_appConn;
+    tries = 0;
+    dropped = false;
+  }
   NimBLEConnInfo info = srv->getPeerIDInfo(g_appConn);
-  if (info.getConnInterval() <= 6 || tries >= 5) return;
+  const uint16_t now = info.getConnInterval();
+  const uint16_t want = g_appRefused ? 24 : 6;
+  if (now <= want || tries >= 8) {
+    if (g_advHoldUntil) {  // done: the tablet may come back
+      Serial.printf("# link: app at %u, keyboard host may reconnect\n", now);
+      g_advHoldUntil = 0;
+      ble_adv_refresh();
+    }
+    return;
+  }
+  // The keyboard host connected (another app's link is left alone): drop
+  // it, and hold it off while this one's retimed. Once a connection.
+  if (!dropped && g_hidConn != 0xFFFF && g_hidConn != g_appConn) {
+    dropped = true;
+    Serial.printf("# link: app at %u with keyboard host %d connected: "
+                  "dropping it for a moment\n", now, g_hidConn);
+    g_advHoldUntil = millis() + 8000;
+    if (NimBLEDevice::getAdvertising()->isAdvertising())
+      NimBLEDevice::getAdvertising()->stop();
+    srv->disconnect(g_hidConn);
+    return;  // ask once it's gone
+  }
   tries++;
-  srv->updateConnParams(info.getConnHandle(), 6, 6, 0, 200);
+  ble_gap_upd_params prm = {};
+  prm.itvl_min = g_appRefused ? 12 : 6;
+  prm.itvl_max = want;
+  prm.latency = 0;
+  prm.supervision_timeout = 200;  // 2 s
+  prm.min_ce_len = BLE_GAP_INITIAL_CONN_MIN_CE_LEN;
+  prm.max_ce_len = BLE_GAP_INITIAL_CONN_MAX_CE_LEN;
+  const int rc = ble_gap_update_params(g_appConn, &prm);
+  Serial.printf("# link: app at %u, asked %u-%u, rc %d\n", now, prm.itvl_min,
+                prm.itvl_max, rc);
 }
 
 static void ble_init() {
@@ -1152,7 +1273,7 @@ static void ble_init() {
   NimBLEDevice::setCustomGapHandler(gap_log);
 
   auto* srv = NimBLEDevice::createServer();
-  srv->advertiseOnDisconnect(true);
+  srv->advertiseOnDisconnect(false);  // ServerCb::onDisconnect does
   srv->setCallbacks(&serverCb);
   load_keys();
 
@@ -1243,11 +1364,14 @@ static void ble_init() {
 //                      the first 8 bytes and ignore the rest.
 //                    + gravity x, y, z (i16 each, mg, the accelerometer's
 //                      axes; all 0 = none), which way is down (0.6.9+).
+// [tofMs]: when the ToF reading was taken (millis()). The packet ends with
+// it and the pitch's moment, each the low 16 bits of millis(): the app
+// knows the time to within a minute and fills in the rest.
 static void ble_notify(uint16_t raw, uint16_t filt, uint16_t pos10k,
-                       uint16_t pitch10, uint16_t lvl10) {
-  if (!posChr || !posChr->getSubscribedCount()) return;
+                       uint16_t pitch10, uint16_t lvl10, uint32_t tofMs) {
+  if (!posChr || !app_connected()) return;
   if (g_otaActive) return;  // the link is busy with the update
-  uint8_t buf[16];
+  uint8_t buf[20];
   buf[0] = raw;       buf[1] = raw >> 8;
   buf[2] = filt;      buf[3] = filt >> 8;
   buf[4] = pos10k;    buf[5] = pos10k >> 8;
@@ -1259,8 +1383,20 @@ static void ble_notify(uint16_t raw, uint16_t filt, uint16_t pos10k,
     buf[10 + 2 * k] = (uint16_t)v;
     buf[11 + 2 * k] = (uint16_t)v >> 8;
   }
+  const uint32_t pitchMs = g_pitchMs;
+  buf[16] = tofMs;    buf[17] = tofMs >> 8;
+  buf[18] = pitchMs;  buf[19] = pitchMs >> 8;
   posChr->setValue(buf, sizeof(buf));
-  posChr->notify();
+  // To each app, not every subscriber: see app_sub (a restored one isn't).
+  uint16_t subs[kMaxSubs];
+  portENTER_CRITICAL(&g_subsMux);
+  for (int i = 0; i < kMaxSubs; i++) subs[i] = g_subs[i];
+  portEXIT_CRITICAL(&g_subsMux);
+  for (int i = 0; i < kMaxSubs; i++) {
+    if (subs[i] == 0xFFFF) continue;
+    os_mbuf* om = ble_hs_mbuf_from_flat(buf, sizeof buf);
+    if (om) ble_gattc_notify_custom(subs[i], posChr->getHandle(), om);
+  }
 }
 // Button gesture for the app: [gesture, seq]. gesture 1 = press, 2 = double
 // press, 3 = hold; seq counts up per gesture so the app can drop repeats.
@@ -1284,7 +1420,7 @@ static bool ota_busy() { return false; }
 static bool ble_connected() { return false; }
 static void ota_poll() {}
 static void ota_confirm() {}
-static void ble_notify(uint16_t, uint16_t, uint16_t, uint16_t, uint16_t) {}
+static void ble_notify(uint16_t, uint16_t, uint16_t, uint16_t, uint16_t, uint32_t) {}
 #endif
 
 // ── Slide geometry (mm) — calibrate with cal_offset / cal_len over BLE ──
@@ -1702,13 +1838,15 @@ void loop() {
   }
 
   uint16_t raw = tof_read();
+  // When the reading was taken: the read returns after it.
+  const uint32_t tofMs = millis() - tof_lag_ms();
   if (!tof_ok()) {
     // No valid reading (often far out in Medium mode, where the crossbar
     // is a weak return). Still tell the app, with raw_mm = 0xFFFF, so it
     // keeps updating (it places the slide from the pitch meanwhile)
     // instead of freezing until the sensor sees the slide again.
     ble_notify(TOF_NO_READING, TOF_NO_READING, 0,
-               (uint16_t)(g_pitchHz * 10.0f + 0.5f), level10());
+               (uint16_t)(g_pitchHz * 10.0f + 0.5f), level10(), millis());
     Serial.printf("# no reading status=%u mode=%s\n", tof_status_code(),
                   tof_mode_name());
     auto_off_tick(-1);
@@ -1737,7 +1875,7 @@ void loop() {
 
   const float pitch = g_pitchHz;
   ble_notify(raw, raw, (uint16_t)(pos * 10000.0f),
-             (uint16_t)(pitch * 10.0f + 0.5f), level10());
+             (uint16_t)(pitch * 10.0f + 0.5f), level10(), tofMs);
 
 #if !defined(SLIDEPOD_IMU_CAPTURE) && !defined(SLIDEPOD_IMU_TAP)   // the capture stream has the port to itself
   Serial.print(raw);

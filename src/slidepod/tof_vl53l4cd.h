@@ -60,8 +60,22 @@ static constexpr uint16_t TOF_NEAR_BELOW_MM = 450;
 static uint16_t tof_prev_mm = 0;
 static bool tof_prev_ok = false;
 
+// A reading takes one budget (10 or 33 ms). Waiting longer than this means
+// the sensor has stopped: until 0.6.12 the wait was 500 ms and nothing
+// restarted it, so the pod sent one packet every half second, the pitch
+// with it, for as long as it stayed stopped (2 s at 3rd, 2026-12-20).
+// Now a timeout restarts ranging, and the pitch keeps coming meanwhile.
+static constexpr uint16_t TOF_L4CD_TIMEOUT_MS = 100;
+static uint32_t tof_timeouts = 0;
+
+// How long before the read returns the reading's moment is (ms): the
+// middle of its budget, and with the mean of two (below) the middle of
+// both.
+static uint16_t tof_lag = 0;
+static uint16_t tof_lag_ms() { return tof_lag; }
+
 static bool tof_init() {
-  tof.setTimeout(500);
+  tof.setTimeout(TOF_L4CD_TIMEOUT_MS);
   return tof.init();
 }
 static void tof_set_far(bool far) {
@@ -83,9 +97,21 @@ static void tof_stop() {
 }
 static uint16_t tof_read() {
   const uint16_t raw = tof.read();
-  tof_status = tof.timeoutOccurred() ? 255 : tof.ranging_data.range_status;
+  const bool timedOut = tof.timeoutOccurred();
+  tof_status = timedOut ? 255 : tof.ranging_data.range_status;
   tof_valid = tof_status <= 2;
-  const uint16_t mm = tof_valid && tof_prev_ok ? (raw + tof_prev_mm + 1) / 2 : raw;
+  if (timedOut) {
+    // Stopped: start it again (a few readings to log, then every 50th).
+    if (++tof_timeouts <= 5 || tof_timeouts % 50 == 0)
+      Serial.printf("# tof timeout (%lu): restarting ranging\n",
+                    (unsigned long)tof_timeouts);
+    tof_set_far(tof_far);
+    return raw;
+  }
+  const uint16_t budget = tof_far ? TOF_L4CD_FAR_MS : TOF_L4CD_NEAR_MS;
+  const bool averaged = tof_valid && tof_prev_ok;
+  tof_lag = averaged ? budget : budget / 2;
+  const uint16_t mm = averaged ? (raw + tof_prev_mm + 1) / 2 : raw;
   tof_prev_mm = raw;
   tof_prev_ok = tof_valid;
   // Switch on readings; this one is still reported as is.

@@ -157,6 +157,11 @@
   static bool tof_ok() {
     return tof_valid;
   }
+  // How long before the read returns the reading's moment is (ms): the
+  // middle of its budget (Short 15 ms, Medium 33 ms).
+  static uint16_t tof_lag_ms() {
+    return tof_far ? 17 : 8;
+  }
 
 #ifdef SLIDEPOD_TOF_SWEEP
   // Test build: hold the slide still and this cycles through far-range

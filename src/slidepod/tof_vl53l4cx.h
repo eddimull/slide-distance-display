@@ -184,6 +184,11 @@ static uint16_t tof_read() {
   return mm;
 }
 
+// How long before the read returns the reading's moment is (ms): the
+// middle of its budget.
+static uint16_t tof_lag_ms() {
+  return (tof_far ? TOF_L4CX_FAR_BUDGET_US : TOF_L4CX_NEAR_BUDGET_US) / 2000;
+}
 static bool tof_ok() { return tof_valid; }
 static unsigned tof_status_code() { return tof_status; }
 static const char *tof_mode_name() { return tof_far ? "far" : "near"; }
