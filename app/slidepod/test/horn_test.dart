@@ -13,6 +13,14 @@ import 'package:slidepod/trombone_chart.dart';
 double hz(int midi) => 440.0 * math.pow(2, (midi - 69) / 12);
 
 void main() {
+  test('the tuner finds notes past B♭4: C5, F5, B♭5 in 1st', () {
+    for (final (hz, name) in [(523.25, 'C5'), (698.46, 'F5'), (932.33, 'Bb5')]) {
+      final (note, c) = TromboneChart.closestAtSpot(Spot(1), hz);
+      expect(note.name, name);
+      expect(c.abs(), lessThan(100));
+    }
+  });
+
   group('horns', () {
     test('kinds match the account\'s instruments', () {
       expect(Horn.ofKind('tenor_f'), Horn.tenorF);

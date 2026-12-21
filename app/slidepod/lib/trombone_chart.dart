@@ -41,9 +41,10 @@ class TromboneChart {
   static List<ChartNote> notesAt(int position, {Horn horn = Horn.tenor}) =>
       notesAtSpot(Spot(position), horn: horn);
 
-  /// All notes at [spot] (partials 1–8).
-  static List<ChartNote> notesAtSpot(Spot spot, {Horn horn = Horn.tenor}) {
-    return List.generate(8, (i) {
+  /// All notes at [spot] (partials 1–8, or 1–[partials]).
+  static List<ChartNote> notesAtSpot(Spot spot,
+      {Horn horn = Horn.tenor, int partials = 8}) {
+    return List.generate(partials, (i) {
       final p = i + 1;
       final m = horn.midiAtSpot(p, spot);
       return ChartNote(
@@ -64,7 +65,9 @@ class TromboneChart {
 
   static (ChartNote note, double cents) closestAtSpot(Spot spot, double freq,
       {Horn horn = Horn.tenor}) {
-    final notes = notesAtSpot(spot, horn: horn);
+    // Up to the 16th partial (B♭5 in 1st), as the calibration hears them
+    // ([SlideCalibration.topPartial]): at 8, nothing past B♭4 showed.
+    final notes = notesAtSpot(spot, horn: horn, partials: 16);
     ChartNote best = notes.first;
     double bestCents = _centsFrom(notes.first.freq, freq).abs();
     for (final n in notes.skip(1)) {
