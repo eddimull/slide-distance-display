@@ -44,8 +44,13 @@ class SlideCalibration {
   /// Number of semitones from 1st to 7th position.
   static const double maxSemitones = 6.0;
 
-  /// Partials used (2nd = Bb2 … 8th = Bb4 in 1st).
+  /// Partials tuned (2nd = Bb2 … 8th = Bb4 in 1st).
   static const int minPartial = 2, maxPartial = 8;
+
+  /// Partials heard: up to the 16th (B♭5 in 1st), past F5 with room. Past
+  /// [maxPartial] they take its tuning: up there they're under a position
+  /// apart, too close to learn each from the slide.
+  static const int topPartial = 16;
 
   /// Partials played as guided glissandos: Bb2→E2, F3→B2, Bb3→E3.
   static const glissPartials = [2, 3, 4];
@@ -165,7 +170,7 @@ class SlideCalibration {
 
   /// Horn correction for partial [n], in cents (0 if unknown).
   double partialOffsetCents(int n) =>
-      n < minPartial || n > maxPartial ? 0 : 100 * _offset[n - minPartial];
+      n < minPartial ? 0 : 100 * _offset[math.min(n, maxPartial) - minPartial];
 
   bool _fitted(int i) => _cells.any((row) => row[i].used);
 
@@ -205,7 +210,7 @@ class SlideCalibration {
       horn.resolve(freq, sensedSemis,
           maxDistance: maxDistance,
           minPartial: minPartial,
-          maxPartial: maxPartial,
+          maxPartial: topPartial,
           openOnly: openOnly);
 
   /// [resolve], open horn only, as `(partial, semitones)`.
@@ -223,14 +228,16 @@ class SlideCalibration {
   PitchHit? pitchHit(double freq, double sensedSemis,
       {double maxDistance = 1.0}) {
     final h = horn.resolve(freq, sensedSemis,
-        maxDistance: maxDistance, minPartial: 1, maxPartial: maxPartial);
+        maxDistance: maxDistance, minPartial: 1, maxPartial: topPartial);
     if (h == null) return null;
     return (
       tubing: h.tubing,
       partial: h.partial,
       semis: h.semis +
           drift +
-          (h.partial < minPartial ? _overallOffset : _offset[h.partial - minPartial]),
+          (h.partial < minPartial
+              ? _overallOffset
+              : _offset[math.min(h.partial, maxPartial) - minPartial]),
     );
   }
 
@@ -253,7 +260,7 @@ class SlideCalibration {
         _offset[n.clamp(minPartial, maxPartial) - minPartial] + drift;
     if (midi == null) return spot.semis + _overallOffset + drift;
     final freq = 440.0 * math.pow(2, (midi - 69) / 12);
-    for (var n = minPartial; n <= 12; n++) {
+    for (var n = minPartial; n <= topPartial; n++) {
       if (horn.midiAtSpot(n, spot) != midi) continue;
       final s = spot.tubing.slideForPitch(freq, n, f0);
       if (s != null) return s + off(n);
