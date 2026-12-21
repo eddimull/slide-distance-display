@@ -313,7 +313,7 @@ void main() {
       var stuck = false;
       for (final f in frames) {
         final sec = f.t.difference(t0).inMicroseconds / 1e6;
-        take.feed(sec > 6 ? (t: f.t, mm: 2.0, freq: f.freq) : f);
+        take.feed(sec > 6 ? (t: f.t, mm: 2.0, freq: f.freq, freqT: null, level: null) : f);
         stuck |= take.sensorStuck;
         expect(take.done, isFalse);
       }
@@ -377,7 +377,7 @@ void main() {
                 start: at(10 + i * 0.6))
             .take(15)
             .forEach(take.feed);
-        take.feed((t: at(10 + i * 0.6 + 0.45), mm: null, freq: null));
+        take.feed((t: at(10 + i * 0.6 + 0.45), mm: null, freq: null, freqT: null, level: null));
       }
       for (var p = 3; p <= 5; p++) {
         expect(take.boxFill(p), lessThan(before[p - 1] + 0.1), reason: 'box $p');
@@ -404,7 +404,7 @@ void main() {
       var wrong = false;
       for (final f in pathFrames(4, [(0, 5), (2, 5)])) {
         final sec = f.t.difference(t0).inMicroseconds / 1e6;
-        take.feed(sec < 0.3 ? (t: f.t, mm: null, freq: f.freq) : f);
+        take.feed(sec < 0.3 ? (t: f.t, mm: null, freq: f.freq, freqT: null, level: null) : f);
         wrong |= take.wrongNote;
       }
       expect(take.started, isFalse);
@@ -414,7 +414,7 @@ void main() {
       final right = GlissTake(3, slideAt: glissCalibrated().semitonesFromMm);
       for (final f in pathFrames(3, [(0, 0), (1, 0)])) {
         final sec = f.t.difference(t0).inMicroseconds / 1e6;
-        right.feed(sec < 0.3 ? (t: f.t, mm: null, freq: f.freq) : f);
+        right.feed(sec < 0.3 ? (t: f.t, mm: null, freq: f.freq, freqT: null, level: null) : f);
       }
       expect(right.started, isTrue);
     });
@@ -445,14 +445,14 @@ void main() {
       final f3 = freqAt(3, 2);
       for (var i = 0; i < 40; i++) {
         final t = at(20 + i * 0.0176);
-        take.feed((t: t, mm: mmAt(2), freq: f3));
+        take.feed((t: t, mm: mmAt(2), freq: f3, freqT: null, level: null));
       }
       final n = take.samples.length;
       // ...then nothing for 2 s, and the same pitch with the slide at 6th.
       var counted = false;
       for (var i = 0; i < 40; i++) {
         final t = at(23 + i * 0.0176);
-        take.feed((t: t, mm: mmAt(5), freq: f3));
+        take.feed((t: t, mm: mmAt(5), freq: f3, freqT: null, level: null));
         counted |= take.samples.length > n;
       }
       expect(counted, isFalse);

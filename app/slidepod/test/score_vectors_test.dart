@@ -81,27 +81,36 @@ Map<String, Object?> playSpeed(SpeedLevel level, int seed) {
       final beat = SpeedRules.msPerBeat(bpm);
       // Slower to land the faster it goes.
       final lag = perfect ? -0.2 : f.passes.length * 0.06 + (late ? 0.6 : 0);
-      f.passes.add([
-        for (final _ in level.pass(i))
-          !perfect && rng.nextDouble() < 0.04
-              ? (arriveMs: null, mm: null, cents: null)
-              : (
-                  // Within the note's window: a quarter beat before to
-                  // three quarters after.
-                  arriveMs:
-                      (math.min(
-                                0.74,
-                                (late ? 0.3 : -0.25) +
-                                    rng.nextDouble() * (0.4 + lag),
-                              ) *
-                              beat)
-                          .round(),
-                  mm: (rng.nextDouble() - 0.4) * 2 * spread,
-                  cents: !perfect && rng.nextDouble() < 0.03
-                      ? null
-                      : (rng.nextDouble() - 0.5) * 2 * spread,
-                ),
-      ]);
+      SpeedNote played() {
+        if (!perfect && rng.nextDouble() < 0.04) return missedNote;
+        // Within the note's window: a quarter beat before to three
+        // quarters after.
+        final arrive =
+            (math.min(
+                      0.74,
+                      (late ? 0.3 : -0.25) + rng.nextDouble() * (0.4 + lag),
+                    ) *
+                    beat)
+                .round();
+        final end = (0.74 * beat).round();
+        return (
+          arriveMs: arrive,
+          // Now and then out past where the slide is judged: none.
+          mm: !perfect && rng.nextDouble() < 0.1
+              ? null
+              : (rng.nextDouble() - 0.4) * 2 * spread,
+          cents: !perfect && rng.nextDouble() < 0.03
+              ? null
+              : (rng.nextDouble() - 0.5) * 2 * spread,
+          // Now and then let go ahead of the next note: after landing,
+          // before the window's end.
+          leftMs: !perfect && rng.nextDouble() < 0.04
+              ? arrive + rng.nextInt(math.max(1, end - arrive))
+              : null,
+        );
+      }
+
+      f.passes.add([for (final _ in level.pass(i)) played()]);
     }
   }
   final log = SpeedRound(level, figures).log;

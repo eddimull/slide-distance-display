@@ -6,7 +6,11 @@ import 'package:flutter/scheduler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'account.dart';
+import 'cents_band.dart';
+import 'click_engine.dart';
 import 'gliss_take.dart' show CalFrame;
+import 'horn.dart' show holdPosition;
+import 'live_view.dart' show PositionRail;
 import 'long_tones_screen.dart' show LongTonesInput;
 import 'metronome.dart';
 import 'pod_info.dart';
@@ -16,6 +20,7 @@ import 'slide_speed.dart';
 import 'staff_note.dart' show StaffRange, Clef;
 import 'take_style.dart' show noteName;
 import 'target_practice.dart' show mmOff;
+import 'ui/cents_meter.dart';
 import 'ui/seventh.dart';
 
 /// Why Slide Speed can't be played: a note lands where the slide is, so
@@ -53,6 +58,9 @@ class SpeedLevelsScreen extends StatefulWidget {
   /// The figures' order (swappable for tests).
   final math.Random? rng;
 
+  /// Starts the scheduled clicks (tests: a stand-in).
+  final Future<NativeClicks?> Function()? openClicks;
+
   const SpeedLevelsScreen({
     super.key,
     required this.input,
@@ -63,6 +71,7 @@ class SpeedLevelsScreen extends StatefulWidget {
     this.prefs,
     this.click,
     this.rng,
+    this.openClicks,
   });
 
   @override
@@ -75,12 +84,22 @@ class _SpeedLevelsScreenState extends State<SpeedLevelsScreen> {
   late final math.Random _rng = widget.rng ?? math.Random();
   Metronome? _metronome;
 
+  /// How late notes reach the app here (ms), from the practice bar; null:
+  /// not practised yet. Only without a timed pod and scheduled clicks:
+  /// with both, nothing reaches it late (see [_play]).
+  int? _delay;
+
   @override
   void initState() {
     super.initState();
     () async {
       final p = widget.prefs ?? await SharedPreferences.getInstance();
-      if (mounted) setState(() => _metronome = Metronome(prefs: p));
+      if (mounted) {
+        setState(() {
+          _metronome = Metronome(prefs: p);
+          _delay = p.getInt(speedDelayKey);
+        });
+      }
     }();
   }
 
@@ -90,23 +109,66 @@ class _SpeedLevelsScreenState extends State<SpeedLevelsScreen> {
     super.dispose();
   }
 
-  Future<void> _play() async {
-    final m = _metronome;
-    if (m == null) return;
-    final level = _picked;
-    final pod = widget.pod();
-    final started = DateTime.now();
-    final played = await Navigator.of(context).push<SpeedRound>(
+  /// The practice bar: plays it and keeps the delay it measures. Null:
+  /// stopped, or nothing heard to measure.
+  Future<int?> _practice(Metronome m) async {
+    final d = await Navigator.of(context).push<int>(
       MaterialPageRoute(
-        builder: (_) => SpeedPlayScreen(
+        builder: (_) => SpeedPracticeScreen(
           input: widget.input,
-          level: level,
-          figures: pickFigures(level, _rng),
           metronome: m,
           click: widget.click,
         ),
       ),
     );
+    if (d != null) {
+      final p = widget.prefs ?? await SharedPreferences.getInstance();
+      await p.setInt(speedDelayKey, d);
+      if (mounted) setState(() => _delay = d);
+    }
+    return d;
+  }
+
+  Future<void> _play() async {
+    final m = _metronome;
+    if (m == null) return;
+    // A pod that dates its readings (0.6.12+), and clicks that sound on
+    // their beat: the round lines them up as they are. Without both, the
+    // delay the practice bar measured is allowed for (the first time, a bar
+    // of practice measures it).
+    final clicks = widget.input.timed?.call() ?? false
+        ? (widget.openClicks ?? NativeClicks.open)()
+        : Future<NativeClicks?>.value();
+    final native = await clicks;
+    if (!mounted) {
+      await native?.close();
+      return;
+    }
+    if (native == null && _delay == null) {
+      await _practice(m);
+      if (!mounted || _delay == null) return;
+    }
+    final level = _picked;
+    final pod = widget.pod();
+    final started = DateTime.now();
+    final SpeedRound? played;
+    try {
+      played = await Navigator.of(context).push<SpeedRound>(
+        MaterialPageRoute(
+          builder: (_) => SpeedPlayScreen(
+            input: widget.input,
+            level: level,
+            figures: pickFigures(level, _rng),
+            metronome: m,
+            click: widget.click,
+            delayMs: native != null ? NativeClicks.heardLateMs : _delay ?? 0,
+            scheduleClicks: native?.on,
+          ),
+        ),
+      );
+    } finally {
+      await native?.close();
+    }
     if (played == null || !mounted) return;
     widget.onRoundPlayed?.call();
     // Scored as the server will: from the log, rounded as it's posted.
@@ -224,6 +286,15 @@ class _SpeedLevelsScreenState extends State<SpeedLevelsScreen> {
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
             ),
           ),
+          if (_delay != null && m != null && cant == null) ...[
+            const SizedBox(height: 8),
+            TextButton(
+              key: const Key('speed-practice'),
+              style: TextButton.styleFrom(foregroundColor: Seventh.body),
+              onPressed: () => _practice(m),
+              child: const Text('Practice bar'),
+            ),
+          ],
         ],
       ),
     );
@@ -289,6 +360,198 @@ class _SpeedLevelsScreenState extends State<SpeedLevelsScreen> {
   }
 }
 
+/// Where the practice bar's delay is kept.
+const speedDelayKey = 'speed_delay_ms';
+
+/// The practice bar: F3 E3 F3 E3 to the click, not scored. Pops with how
+/// late the notes reached the app ([practiceDelayMs]); stopped, or nothing
+/// heard, with nothing.
+class SpeedPracticeScreen extends StatefulWidget {
+  final LongTonesInput input;
+  final Metronome metronome;
+  final void Function({required bool accent})? click;
+  final int Function()? clock;
+
+  const SpeedPracticeScreen({
+    super.key,
+    required this.input,
+    required this.metronome,
+    this.click,
+    this.clock,
+  });
+
+  @override
+  State<SpeedPracticeScreen> createState() => _SpeedPracticeScreenState();
+}
+
+class _SpeedPracticeScreenState extends State<SpeedPracticeScreen>
+    with SingleTickerProviderStateMixin {
+  static const _bar = SpeedRules.beatsPerBar;
+  late final Ticker _ticker;
+  StreamSubscription<CalFrame>? _sub;
+  ClickPlayer? _player;
+
+  /// The click this screen gave the metronome.
+  void Function({required bool accent})? _click;
+  final _epoch = DateTime.now();
+  final _frames = <({int ms, double? freq})>[];
+  bool _done = false;
+
+  /// Heard nothing to measure: played again.
+  bool _again = false;
+
+  Metronome get _m => widget.metronome;
+  int get _now =>
+      widget.clock?.call() ?? DateTime.now().difference(_epoch).inMilliseconds;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.input.ensureMic?.call();
+    // Its own closure, even around a given click, so it can tell it's
+    // still the one clicking (see dispose).
+    _m.click = _click = ({required bool accent}) {
+      // The bar's over, listening for its last note: no click, the next
+      // count-in (the round's, or once more) is the next.
+      if (_m.beat >= _bar) return;
+      widget.click != null
+          ? widget.click!(accent: accent)
+          : (_player ??= ClickPlayer()).click(accent: accent);
+    };
+    _start();
+    _sub = widget.input.frames.listen(_frame);
+    _ticker = createTicker((_) => _tick())..start();
+  }
+
+  void _start() {
+    _frames.clear();
+    _m.bpm = practiceBpm;
+    _m.start(_now, countIn: _bar);
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    _sub?.cancel();
+    // The practice bar hands the metronome straight to the round: the
+    // round has it by the time this one closes. Only the screen still
+    // clicking it stops it.
+    if (identical(_m.click, _click)) {
+      _m.stop();
+      _m.click = null;
+    }
+    _player?.dispose();
+    super.dispose();
+  }
+
+  void _frame(CalFrame f) {
+    if (_done || !_m.running) return;
+    final now = widget.clock == null
+        ? f.t.difference(_epoch).inMilliseconds
+        : _now;
+    _frames.add((
+      ms: (_m.beatAt(now) * _m.msPerBeat).round(),
+      freq: f.freq,
+    ));
+  }
+
+  void _tick() {
+    if (_done) return;
+    _m.tick(_now);
+    // The bar, and the longest a note can take to reach the app, are over.
+    if (_m.beat >= _bar + maxDelayMs / _m.msPerBeat) {
+      final d = practiceDelayMs(_frames, practiceNotes, _m.msPerBeat);
+      if (d != null) {
+        _done = true;
+        Navigator.of(context).pop(d);
+        return;
+      }
+      _again = true;
+      _start();
+    }
+    setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final beat = _m.beat;
+    return Scaffold(
+      backgroundColor: Seventh.ground,
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('PRACTICE · NOT SCORED', style: Seventh.label),
+                        SizedBox(height: 2),
+                        Text('Slide Speed', style: Seventh.screenTitle),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    key: const Key('speed-practice-stop'),
+                    tooltip: 'Stop',
+                    color: Seventh.muted,
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Text(
+                _again
+                    ? "Didn't hear it. Once more, a note on each click."
+                    : 'A note on each click.',
+                key: const Key('speed-practice-cue'),
+                style: Seventh.heading,
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.fromLTRB(0, 10, 0, 12),
+                decoration: BoxDecoration(
+                  color: Seventh.card,
+                  borderRadius: BorderRadius.circular(Seventh.cardRadius),
+                ),
+                child: Column(
+                  children: [
+                    ScrollingStaff(
+                      // The count-in a bar's rest, the notes the bar after.
+                      events: [
+                        const StaffEvent.rest(0, _bar * 1.0),
+                        for (final (j, m) in practiceNotes.indexed)
+                          StaffEvent.note(m, _bar + j * 1.0, 1),
+                      ],
+                      beat: beat + _bar,
+                      range: StaffRange.of(practiceNotes, [Clef.bass]),
+                      background: Seventh.card,
+                      beatWidth: 1.75,
+                    ),
+                    const SizedBox(height: 10),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      child: BeatCounts(
+                        counts: _bar,
+                        beat: beat < 0 ? beat + _bar : beat,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// A round being played: each figure, a bar's count-in at the pass's
 /// tempo, the figure, judged, then the next step up, until a pass isn't
 /// clean or the ladder's top. Pops with the round; stopped early, with
@@ -303,6 +566,15 @@ class SpeedPlayScreen extends StatefulWidget {
   final void Function({required bool accent})? click;
   final int Function()? clock;
 
+  /// How late the player's notes reach the app after the click they hear
+  /// (ms, from the practice bar): each reading is judged as of that much
+  /// earlier.
+  final int delayMs;
+
+  /// Clicks that sound at the times they're given, on a clock whose 0 is
+  /// the epoch passed (null: [click], played as each beat's reached).
+  final ClickScheduler Function(DateTime epoch)? scheduleClicks;
+
   const SpeedPlayScreen({
     super.key,
     required this.input,
@@ -311,6 +583,8 @@ class SpeedPlayScreen extends StatefulWidget {
     required this.metronome,
     this.click,
     this.clock,
+    this.delayMs = 0,
+    this.scheduleClicks,
   });
 
   @override
@@ -323,6 +597,9 @@ class _SpeedPlayScreenState extends State<SpeedPlayScreen>
   late final Ticker _ticker;
   StreamSubscription<CalFrame>? _sub;
   ClickPlayer? _player;
+
+  /// The click this screen gave the metronome.
+  void Function({required bool accent})? _click;
   final _epoch = DateTime.now();
 
   /// The figures played so far (the last one being played).
@@ -330,10 +607,41 @@ class _SpeedPlayScreenState extends State<SpeedPlayScreen>
   int _figure = 0;
   List<List<SpeedReading>> _readings = [];
 
-  /// The last pass judged, for the feedback while the next counts in.
+  /// The pass's slide readings, ms from its first beat, for the travel
+  /// times.
+  List<({int ms, double mm})> _track = [];
+
+  /// Between figures: how long the pause is (ms), and when it ends
+  /// (null: not paused); the figure that just ended.
+  static const pauseMs = 5000;
+  int? _pauseUntil;
+  SpeedFigure? _ended;
+
+  /// The last figure's done: its pause shows how it went, then the score.
+  bool _roundOver = false;
+
+  /// When the pass being played has its beat 0 (ms), and its beat's ms.
+  int _passStart = 0;
+  double _passMsPerBeat = 1000;
+
+  /// The pass just played, while its last readings ([SpeedPlayScreen.delayMs]
+  /// behind) come in: the next is counting in by then, on the bar after
+  /// it, so the click keeps time.
+  _Played? _judging;
+
+  /// The last pass judged, for the feedback while the next counts in, and
+  /// how long each move between its notes took.
   List<SpeedNote>? _last;
+  List<int?> _lastTravel = const [];
   int? _lastBpm;
   bool _finished = false;
+
+  // Live: where the slide is, how fast it's moving and the pitch against
+  // the note to play.
+  int? _position;
+  final _speed = SlideSpeedometer();
+  double? _cents;
+  final _band = CentsBand();
 
   Metronome get _m => widget.metronome;
   int get _now =>
@@ -348,10 +656,16 @@ class _SpeedPlayScreenState extends State<SpeedPlayScreen>
   void initState() {
     super.initState();
     widget.input.ensureMic?.call();
-    _m.click =
-        widget.click ??
-        ({required bool accent}) =>
-            (_player ??= ClickPlayer()).click(accent: accent);
+    // Its own closure, even around a given click, so it can tell it's
+    // still the one clicking (see dispose).
+    _m.click = _click = ({required bool accent}) => widget.click != null
+        ? widget.click!(accent: accent)
+        : (_player ??= ClickPlayer()).click(accent: accent);
+    // Scheduled: on the bar's own beats; the next bar's count-in is this
+    // screen's to click (see [_tick]).
+    _scheduler = widget.scheduleClicks?.call(_epoch);
+    _m.scheduler = _scheduler;
+    _m.lastBeat = _bar - 1;
     _done.add(SpeedFigure(widget.figures[0], []));
     _startPass();
     _sub = widget.input.frames.listen(_frame);
@@ -362,78 +676,299 @@ class _SpeedPlayScreenState extends State<SpeedPlayScreen>
   void dispose() {
     _ticker.dispose();
     _sub?.cancel();
-    _m.stop();
-    _m.click = null;
+    // The practice bar hands the metronome straight to the round: the
+    // round has it by the time this one closes. Only the screen still
+    // clicking it stops it.
+    if (identical(_m.click, _click)) {
+      _m.stop();
+      _m.click = null;
+      _m.scheduler = null;
+      _m.lastBeat = null;
+    }
     _player?.dispose();
     super.dispose();
   }
 
-  void _startPass() {
+  /// The scheduled clicks (null: [Metronome.click] as beats are reached).
+  ClickScheduler? _scheduler;
+
+  /// The next count-in's first click, handed to [_scheduler] ahead of the
+  /// bar's end so it's on time (ms; null: not yet).
+  int? _preClicked;
+
+  /// How long after a note's window closes its last readings may still
+  /// come (ms). Dated by the pod, they come a radio's delay late: the link
+  /// interval and a busy moment. Otherwise the practice bar's delay.
+  int get _waitMs => _scheduler != null ? 150 : widget.delayMs;
+
+  /// Counts in the next pass at [bpm] from [at] (ms; now if null).
+  void _startPass({int? at, int? bpm}) {
     _readings = [for (final _ in _notes) <SpeedReading>[]];
+    _track = [];
     // Not setBpm: the ladder goes past the metronome's own range.
-    _m.bpm = _bpm;
-    _m.start(_now, countIn: _bar);
+    _m.bpm = bpm ?? _bpm;
+    // Scheduled clicks need handing over a lookahead before they sound:
+    // a count-in from now had its first click late, the next one close
+    // behind ("starts fast", 2026-12-20). So it starts a lookahead on.
+    final from = at ?? _now + (_scheduler != null ? Metronome.lookaheadMs : 0);
+    _m.start(from, countIn: _bar, firstClicked: from == _preClicked);
+    _preClicked = null;
+    _passStart = from + (_bar * _m.msPerBeat).round();
+    _passMsPerBeat = _m.msPerBeat;
   }
 
-  /// The note whose window [beat] is in, and its beat; null: none.
-  int? _noteAt(double beat) {
-    final j = (beat + _early).floor();
-    return j >= 0 && j < _notes.length ? j : null;
+  /// The pass being played now, to judge once its readings are in.
+  _Played _played() => _Played(
+    notes: _notes,
+    readings: _readings,
+    track: _track,
+    start: _passStart,
+    msPerBeat: _passMsPerBeat,
+    bpm: _m.bpm,
+  );
+
+  int get _len => _level.noteBeats;
+
+  /// The note whose window [beat] is in; null: none.
+  int? _noteAt(double beat, int count) {
+    final j = ((beat + _early) / _len).floor();
+    return j >= 0 && j < count ? j : null;
+  }
+
+  /// The pitch heard, on this screen's clock, when the pod says when its
+  /// sound was ([CalFrame.freqT]): judged against the readings' times at
+  /// the end of a pass (see [_judge]). Empty otherwise.
+  /// With it, how loud ([CalFrame.level]): a tongued note's attack.
+  final _pitches = <({int ms, double? freq, double? level})>[];
+
+  /// The pitch heard at [ms] (the last found at or before it, if lately).
+  double? _pitchAt(int ms) {
+    var lo = 0, hi = _pitches.length;
+    while (lo < hi) {
+      final mid = (lo + hi) >> 1;
+      if (_pitches[mid].ms <= ms) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+    if (lo == 0) return null;
+    final p = _pitches[lo - 1];
+    return ms - p.ms <= 100 ? p.freq : null;
   }
 
   void _frame(CalFrame f) {
-    if (_finished || !_m.running) return;
-    final now = widget.clock == null
-        ? f.t.difference(_epoch).inMilliseconds
-        : _now;
-    final beat = _m.beatAt(now);
-    final j = _noteAt(beat);
+    if (_finished || (!_m.running && _judging == null)) return;
+    final now =
+        (widget.clock == null ? f.t.difference(_epoch).inMilliseconds : _now) -
+        widget.delayMs;
+    final ft = f.freqT;
+    if (ft != null) {
+      final pms = now - f.t.difference(ft).inMilliseconds;
+      if (_pitches.isEmpty || pms > _pitches.last.ms) {
+        _pitches.add((ms: pms, freq: f.freq, level: f.level));
+        if (pms - _pitches.first.ms > 20000) _pitches.removeAt(0);
+      }
+    }
+    // Still the bar just played (its readings come in late), or this one.
+    final old = _judging;
+    final onOld = old != null && old.beatAt(now) < old.notes.length * _len;
+    final notes = onOld ? old.notes : _notes;
+    final readings = onOld ? old.readings : _readings;
+    final msPerBeat = onOld ? old.msPerBeat : _passMsPerBeat;
+    final beat = onOld
+        ? old.beatAt(now)
+        : (now - _passStart) / _passMsPerBeat;
+    final raw = f.mm;
+    if (raw != null) {
+      _position = holdPosition(
+        _position,
+        widget.input.cal.semitonesFromMm(raw),
+      );
+      _speed.add(now, raw);
+      (onOld ? old.track : _track).add((
+        ms: (beat * msPerBeat).round(),
+        mm: raw,
+      ));
+    }
+    final j = _noteAt(beat, notes.length);
+    // Live, the pitch against the note being played (the first while
+    // it counts in); another note isn't on the meter.
+    final live = notes[j ?? (beat < 0 ? 0 : notes.length - 1)];
+    final c = _centsOff(f.freq, live);
+    _cents = c != null && c.abs() <= 50 ? c : null;
+    _band.add(f.t, _cents == null ? null : live, _cents);
     if (j == null) return;
-    final midi = _notes[j];
-    final freq = f.freq;
-    final target = 440.0 * math.pow(2, (midi - 69) / 12);
-    final cents = freq == null || freq <= 0
+    final midi = notes[j];
+    final cents = _centsOff(f.freq, midi);
+    // Off where this note plays: by how much, or nowhere near it.
+    // Past where the slide is judged: no reading (the pitch says).
+    final mm = raw == null || raw > SpeedRules.slideJudgedToMm
         ? null
-        : 1200 * math.log(freq / target) / math.ln2;
-    final mm = f.mm == null ? null : mmOff(widget.input.cal, midi, f.mm!);
-    final ms = ((beat - j) * _m.msPerBeat).round();
-    final r = _readings[j];
+        // The figures are open-slide moves: a valve's spot (B2 near 3rd
+        // with the F trigger) isn't where the note is.
+        : mmOff(widget.input.cal, midi, raw, openOnly: true) ??
+              double.infinity;
+    final ms = ((beat - j * _len) * msPerBeat).round();
+    final r = readings[j];
     if (r.isNotEmpty && ms < r.last.ms) return;
     r.add((ms: ms, mm: mm, cents: cents));
   }
 
+  static double? _centsOff(double? freq, int midi) {
+    if (freq == null || freq <= 0) return null;
+    final target = 440.0 * math.pow(2, (midi - 69) / 12);
+    return 1200 * math.log(freq / target) / math.ln2;
+  }
+
   void _tick() {
     if (_finished) return;
-    _m.tick(_now);
-    // The last note's window closed: judge the pass.
-    if (_m.beat >= _notes.length - _early) {
-      final bpm = _bpm;
-      final pass = [for (final r in _readings) measureSpeedNote(r)];
-      _passes.add(pass);
-      _last = pass;
-      _lastBpm = bpm;
-      if (!_done.last.goesOn) {
-        if (_figure + 1 >= widget.figures.length) {
+    final pause = _pauseUntil;
+    if (pause != null) {
+      // Between figures: the last one's result, counting down; then the
+      // next counts in.
+      if (_now >= pause) {
+        _pauseUntil = null;
+        if (_roundOver) {
           _finished = true;
           Navigator.of(context).pop(SpeedRound(_level, _done));
           return;
         }
-        _figure++;
-        _done.add(SpeedFigure(widget.figures[_figure], []));
+        _startPass();
       }
-      _startPass();
+      setState(() {});
+      return;
     }
-    setState(() {});
+    // The bar's over (its next beat not clicked): the next tempo counts in
+    // on the bar after it, in time, while this one's last readings come
+    // in (if they're in, it's judged first: a figure that ends doesn't
+    // count in).
+    // Scheduled clicks go ahead of time: the next count-in's first is
+    // handed over before the bar's end (if the figure ends there instead,
+    // it's taken back, or sounds once).
+    final s = _scheduler;
+    if (s != null &&
+        _preClicked == null &&
+        _judging == null &&
+        _m.running &&
+        _passes.length + 1 < SpeedRules.ladder.length &&
+        _m.beatAt(_now + Metronome.lookaheadMs) >= _bar) {
+      final at = _passStart + (_bar * _passMsPerBeat).round();
+      s.at(at, accent: true);
+      _preClicked = at;
+    }
+    if (_judging == null && _m.running && _m.beatAt(_now) >= _bar) {
+      final played = _played();
+      final at = _passStart + (_bar * _passMsPerBeat).round();
+      _m.stop();
+      if (_heard(played)) {
+        _judge(played);
+        if (!_finished && _pauseUntil == null) _startPass(at: at);
+      } else {
+        _judging = played;
+        // Past the top of the ladder there's no next: the click stops.
+        final next = _passes.length + 1;
+        if (next < SpeedRules.ladder.length) {
+          _startPass(at: at, bpm: SpeedRules.ladder[next]);
+        }
+      }
+    }
+    if (_m.running) _m.tick(_now);
+    final old = _judging;
+    if (old != null && _heard(old)) {
+      _judging = null;
+      _judge(old);
+    }
+    if (!_finished) setState(() {});
+  }
+
+  /// [p]'s last note's window closed, and its readings, [delayMs] behind,
+  /// are in.
+  bool _heard(_Played p) =>
+      p.beatAt(_now - _waitMs) >= p.notes.length * _len - _early;
+
+  /// The pod's sound around [p]'s note [j] (its [readings]), from its
+  /// beat, for its attack ([attackOf]). Null without it.
+  List<SpeedSound>? _soundFor(_Played p, int j, List<SpeedReading> readings) {
+    if (_pitches.isEmpty || readings.isEmpty) return null;
+    final at = p.start + (j * _len * p.msPerBeat).round();
+    final from = at + readings.first.ms - SpeedRules.attackLookbackMs;
+    final to = at + readings.last.ms;
+    return [
+      for (final h in _pitches)
+        if (h.ms >= from && h.ms <= to)
+          (
+            ms: h.ms - at,
+            level: h.level,
+            cents: _centsOff(h.freq, p.notes[j]),
+          ),
+    ];
+  }
+
+  /// The note after [notes]' [j] (the pass repeats: after the last, the
+  /// first), in cents from it.
+  static double _nextCents(List<int> notes, int j) =>
+      (notes[(j + 1) % notes.length] - notes[j]) * 100.0;
+
+  void _judge(_Played p) {
+    // The pitch at each reading's own time, where the pod says when it
+    // heard it: its pitch comes from a window of sound before the
+    // reading's packet, so as it came every pitch was judged 50-70 ms late
+    // (2026-12-20).
+    if (_pitches.isNotEmpty) {
+      for (final (j, r) in p.readings.indexed) {
+        final at = p.start + (j * _len * p.msPerBeat).round();
+        for (var k = 0; k < r.length; k++) {
+          r[k] = (
+            ms: r[k].ms,
+            mm: r[k].mm,
+            cents: _centsOff(_pitchAt(at + r[k].ms), p.notes[j]),
+          );
+        }
+      }
+    }
+    final pass = [
+      for (final (j, r) in p.readings.indexed)
+        measureSpeedNote(
+          r,
+          sound: _soundFor(p, j, r),
+          next: _nextCents(p.notes, j),
+        ),
+    ];
+    _passes.add(pass);
+    _last = pass;
+    _lastBpm = p.bpm;
+    _lastTravel = travelTimes(p.track, p.msPerBeat, pass, noteBeats: _len);
+    if (_done.last.goesOn) return;
+    // Not clean, or the top of the ladder: the figure's done, and the
+    // next tempo counting in stops.
+    _m.stop();
+    _ended = _done.last;
+    if (_figure + 1 >= widget.figures.length) {
+      // The last: its pause too, to see how it went, then the score.
+      _roundOver = true;
+      _pauseUntil = _now + pauseMs;
+      return;
+    }
+    _figure++;
+    _done.add(SpeedFigure(widget.figures[_figure], []));
+    // A pause to see how it went, silent, then the next figure.
+    _pauseUntil = _now + pauseMs;
   }
 
   @override
   Widget build(BuildContext context) {
-    final beat = _m.beat;
+    final pause = _pauseUntil;
+    // Paused: the next figure waits at the start of its count-in.
+    final beat = pause != null ? -_bar.toDouble() : _m.beat;
     final notes = _notes;
+    final len = _len.toDouble(), used = notes.length * _len;
+    // The count-in is a bar's rest on the staff, the figure the bar after.
     final events = [
-      for (final (j, m) in notes.indexed) StaffEvent.note(m, j.toDouble(), 1),
-      if (notes.length < _bar)
-        StaffEvent.rest(notes.length.toDouble(), (_bar - notes.length) * 1.0),
+      const StaffEvent.rest(0, _bar * 1.0),
+      for (final (j, m) in notes.indexed)
+        StaffEvent.note(m, _bar + j * len, len),
+      if (used < _bar) StaffEvent.rest(_bar + used * 1.0, (_bar - used) * 1.0),
     ];
     final range = StaffRange.of(notes, [Clef.bass]);
     final step = math.min(_passes.length, SpeedRules.ladder.length - 1);
@@ -486,22 +1021,44 @@ class _SpeedPlayScreenState extends State<SpeedPlayScreen>
                   children: [
                     ScrollingStaff(
                       events: events,
-                      beat: beat,
+                      beat: beat + _bar,
                       range: range,
                       background: Seventh.card,
+                      // Room for a flat between quarter notes.
+                      beatWidth: 1.75,
                     ),
                     const SizedBox(height: 10),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 14),
-                      child: beat < 0
-                          ? BeatCounts(counts: _bar, beat: beat + _bar)
-                          : BeatCounts(counts: _bar, beat: beat),
+                      child: BeatCounts(
+                        counts: _bar,
+                        // Paused: no count lit.
+                        beat: pause != null
+                            ? null
+                            : beat < 0
+                            ? beat + _bar
+                            : beat,
+                      ),
                     ),
                   ],
                 ),
               ),
               const SizedBox(height: 12),
-              if (last != null && beat < 0)
+              _LiveCard(
+                position: _position,
+                speed: _speed.now,
+                peak: _speed.peak,
+                lastMove: _lastTravel.lastWhere(
+                  (t) => t != null,
+                  orElse: () => null,
+                ),
+                cents: _cents,
+                band: _cents == null ? null : _band.range,
+              ),
+              const SizedBox(height: 12),
+              if (pause != null)
+                _pauseCard(_ended!, pause)
+              else if (last != null && _judging == null && beat < 0)
                 Text(
                   step == 0
                       ? '${lastClean ? 'Clean' : 'Not clean'} at $lastBpm. '
@@ -512,9 +1069,19 @@ class _SpeedPlayScreenState extends State<SpeedPlayScreen>
                     color: lastClean ? Seventh.inTune : Seventh.close,
                   ),
                 ),
-              if (last != null) ...[
+              if (_holding(beat) case final h?) ...[
                 const SizedBox(height: 8),
-                _passRow(last, lastBpm!),
+                h,
+              ] else if (last != null) ...[
+                const SizedBox(height: 8),
+                _passRow(last, lastBpm!, _lastTravel),
+              ],
+              if (pause != null && !_roundOver) ...[
+                const SizedBox(height: 14),
+                Text(
+                  'Next: ${figureNotes(notes)}',
+                  style: Seventh.heading,
+                ),
               ],
             ],
           ),
@@ -523,12 +1090,122 @@ class _SpeedPlayScreenState extends State<SpeedPlayScreen>
     );
   }
 
-  /// The last pass, note by note: in time and its ring, or what went wrong.
-  Widget _passRow(List<SpeedNote> pass, int bpm) => Row(
-    children: [
-      for (final n in pass)
+  /// Between figures: how the one that ended went, and the seconds to the
+  /// next one's count-in.
+  Widget _pauseCard(SpeedFigure f, int until) {
+    final top = f.top;
+    final left = ((until - _now) / 1000).ceil().clamp(1, pauseMs ~/ 1000);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
         Expanded(
-          child: Container(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'FIGURE ${_roundOver ? _figure + 1 : _figure} OF '
+                '${widget.figures.length} DONE',
+                style: Seventh.label,
+              ),
+              const SizedBox(height: 2),
+              Text(
+                top == null ? 'No clean pass' : 'Clean up to $top bpm',
+                key: const Key('speed-figure-done'),
+                style: Seventh.heading.copyWith(
+                  color: top == null ? Seventh.close : Seventh.inTune,
+                ),
+              ),
+              Text(
+                'Last pass at ${f.bpmOf(f.passes.length - 1)} bpm:',
+                style: Seventh.small,
+              ),
+            ],
+          ),
+        ),
+        Semantics(
+          label: _roundOver ? 'Score in $left' : 'Next figure in $left',
+          excludeSemantics: true,
+          child: Text(
+            '$left',
+            key: const Key('speed-countdown'),
+            style: Seventh.mono.copyWith(
+              fontSize: 40,
+              fontWeight: FontWeight.w600,
+              color: Seventh.accent,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// The last pass, note by note: in time and its ring, or what went
+  /// wrong; between them, how long the slide took to get there.
+  /// While a pass plays, and its last readings come in: a box a note,
+  /// filling as the note's held, full when it can stop; red if it
+  /// stopped early. Null: no pass playing.
+  Widget? _holding(double beat) {
+    if (_pauseUntil != null) return null;
+    final old = _judging;
+    if (old == null && (!_m.running || beat < -_early)) return null;
+    final notes = old?.notes ?? _notes;
+    final readings = old?.readings ?? _readings;
+    final b = old?.beatAt(_now) ?? beat;
+    return Row(
+      children: [
+        for (final (j, midi) in notes.indexed)
+          Expanded(
+            child: _HoldBox(
+              key: Key('speed-hold-$j'),
+              midi: midi,
+              fill: ((b - j * _len) / (_len - _early)).clamp(0.0, 1.0),
+              note: measureSpeedNote(
+                readings[j],
+                next: _nextCents(notes, j),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _passRow(List<SpeedNote> pass, int bpm, List<int?> travel) => Column(
+    children: [
+      Row(children: [for (final n in pass) Expanded(child: _noteBox(n, bpm))]),
+      // What the two rings in a box are.
+      Padding(
+        padding: const EdgeInsets.only(top: 3),
+        child: Text(
+          'note · timing',
+          style: Seventh.small.copyWith(fontSize: 10, color: Seventh.faint),
+        ),
+      ),
+      const SizedBox(height: 6),
+      Row(
+        children: [
+          // Each centred under the gap between its two notes.
+          const Spacer(),
+          for (final (j, t) in travel.indexed)
+            Expanded(
+              flex: 2,
+              child: Text(
+                t == null ? '·' : '$t ms',
+                key: Key('speed-travel-$j'),
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                style: Seventh.mono.copyWith(
+                  fontSize: 11,
+                  color: t == null ? Seventh.faint : Seventh.body,
+                ),
+              ),
+            ),
+          const Spacer(),
+        ],
+      ),
+    ],
+  );
+
+  Widget _noteBox(SpeedNote n, int bpm) => Container(
             margin: const EdgeInsets.symmetric(horizontal: 3),
             padding: const EdgeInsets.symmetric(vertical: 10),
             decoration: BoxDecoration(
@@ -539,35 +1216,82 @@ class _SpeedPlayScreenState extends State<SpeedPlayScreen>
             ),
             child: Column(
               children: [
+                // Scored: the note's ring (pitch and slide), then its
+                // timing ring.
                 Text(
                   _noteVerdict(n, bpm),
+                  key: const Key('speed-note-verdict'),
+                  semanticsLabel: SpeedRules.clean(n, bpm)
+                      ? 'On the note ${_noteVerdict(n, bpm).split(' · ')[0]}, '
+                            'timing ${_noteVerdict(n, bpm).split(' · ')[1]}'
+                      : null,
                   style: Seventh.mono.copyWith(
                     fontSize: 13,
                     color: Seventh.text,
                   ),
                 ),
-                if (n.arriveMs != null)
+                // Too far off to score: what to do next time; otherwise
+                // when it landed.
+                if (_isWrong(n, bpm))
+                  Text(
+                    _wrongBy(n).$2,
+                    key: const Key('speed-note-fix'),
+                    style: Seventh.mono.copyWith(
+                      fontSize: 13,
+                      color: Seventh.text,
+                    ),
+                  )
+                else if (n.arriveMs != null)
                   Text(
                     '${n.arriveMs! > 0 ? '+' : ''}${n.arriveMs} ms',
                     style: Seventh.small.copyWith(fontSize: 11),
                   ),
               ],
             ),
-          ),
-        ),
-    ],
-  );
+          );
+}
+
+/// What a played note's box says: its verdict, then what's under it.
+@visibleForTesting
+(String, String?) noteBoxText(SpeedNote n, int bpm) => (
+  _noteVerdict(n, bpm),
+  _isWrong(n, bpm) ? _wrongBy(n).$2 : null,
+);
+
+bool _isWrong(SpeedNote n, int bpm) =>
+    n.arriveMs != null &&
+    n.arriveMs! <= SpeedRules.lateMs(bpm) &&
+    n.leftMs == null &&
+    n.cents != null &&
+    SpeedRules.ring(n.mm, n.cents!) == 0;
+
+/// Landed in time but too far from the note to score: what was wrong, in
+/// a player's words, and what to do next time. By the pitch (what the
+/// player hears) unless it was near and the slide wasn't (a millimetre
+/// counting as a cent, as in the ring).
+(String, String) _wrongBy(SpeedNote n) {
+  final c = n.cents!, mm = n.mm ?? 0;
+  if (c.abs() >= mm.abs()) {
+    return c > 0 ? ('too high', 'slide out') : ('too low', 'slide in');
+  }
+  return mm < 0 ? ('too far in', 'slide out') : ('too far out', 'slide in');
 }
 
 String _noteVerdict(SpeedNote n, int bpm) {
   if (n.arriveMs == null) return 'missed';
   if (n.arriveMs! > SpeedRules.lateMs(bpm)) return 'late';
+  if (n.leftMs != null) return 'stopped early';
   if (n.cents == null) return 'no note';
-  final r = SpeedRules.ring(n.mm!, n.cents!);
-  if (r == 0) return 'off';
-  return SpeedRules.distance(n.mm!, n.cents!) <= SpeedRules.rings[0]
+  final r = SpeedRules.ring(n.mm, n.cents!);
+  if (r == 0) return _wrongBy(n).$1;
+  final note = SpeedRules.distance(n.mm, n.cents!) <= SpeedRules.rings[0]
       ? 'X'
       : '$r';
+  // Then the timing ring: how near its beat it landed.
+  final a = n.arriveMs!;
+  final time =
+      a.abs() <= SpeedRules.timingRings[0] ? 'X' : '${SpeedRules.timingRing(a)}';
+  return '$note · $time';
 }
 
 /// The tempo ladder, the step being played lit.
@@ -822,6 +1546,336 @@ class _SpeedEndScreenState extends State<SpeedEndScreen> {
               ),
               onPressed: () => Navigator.of(context).pop(),
               child: const Text('Done'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The slide's speed from the pod's readings: now (over the last
+/// [window]) and the fastest lately, for the speedometer. m/s (mm a ms).
+class SlideSpeedometer {
+  static const window = 60;
+
+  /// How long the fastest is held on the dial (ms).
+  static const peakHold = 1500;
+
+  final _t = <int>[];
+  final _mm = <double>[];
+  double _now = 0;
+  double _peak = 0;
+  int _peakAt = 0;
+
+  double get now => _now;
+  double get peak => _peak;
+
+  void add(int ms, double mm) {
+    _t.add(ms);
+    _mm.add(mm);
+    while (_t.length > 2 && ms - _t[1] >= window) {
+      _t.removeAt(0);
+      _mm.removeAt(0);
+    }
+    final dt = ms - _t.first;
+    _now = dt <= 0 ? 0 : (mm - _mm.first).abs() / dt;
+    if (_now >= _peak || ms - _peakAt > peakHold) {
+      _peak = _now;
+      _peakAt = ms;
+    }
+  }
+}
+
+/// Live: the position the slide's in, a speedometer, and the tuner's band
+/// against the note to play.
+class _LiveCard extends StatelessWidget {
+  final int? position;
+  final double speed, peak;
+  final int? lastMove;
+  final double? cents;
+  final ({double lo, double hi, double mid})? band;
+
+  const _LiveCard({
+    required this.position,
+    required this.speed,
+    required this.peak,
+    required this.lastMove,
+    required this.cents,
+    required this.band,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final p = position;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: BoxDecoration(
+        color: Seventh.card,
+        borderRadius: BorderRadius.circular(Seventh.cardRadius),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Semantics(
+                label: p == null ? 'No slide reading' : '${_ord(p)} position',
+                excludeSemantics: true,
+                child: SizedBox(
+                  width: 64,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('POSITION', style: Seventh.label),
+                      Text(
+                        p == null ? '–' : '$p',
+                        key: const Key('speed-position'),
+                        style: Seventh.mono.copyWith(
+                          fontSize: 44,
+                          height: 1.05,
+                          fontWeight: FontWeight.w600,
+                          color: p == null
+                              ? Seventh.faint
+                              : Seventh.position(p),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(child: _Speedometer(speed: speed, peak: peak)),
+              const SizedBox(width: 12),
+              SizedBox(
+                width: 64,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    const Text('MOVE', style: Seventh.label),
+                    Text(
+                      lastMove == null ? '–' : '$lastMove',
+                      key: const Key('speed-last-move'),
+                      style: Seventh.mono.copyWith(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w600,
+                        color: lastMove == null ? Seventh.faint : Seventh.text,
+                      ),
+                    ),
+                    const Text('ms', style: Seventh.small),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          PositionRail(p ?? 0),
+          const SizedBox(height: 12),
+          CentsMeter(cents: cents, band: band),
+        ],
+      ),
+    );
+  }
+
+  static String _ord(int n) =>
+      '$n${switch (n) {
+        1 => 'st',
+        2 => 'nd',
+        3 => 'rd',
+        _ => 'th',
+      }}';
+}
+
+/// A half dial, 0 to [max] m/s: the needle the slide's speed now, a tick
+/// the fastest lately.
+class _Speedometer extends StatelessWidget {
+  static const max = 5.0;
+  final double speed, peak;
+  const _Speedometer({required this.speed, required this.peak});
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'Slide speed ${speed.toStringAsFixed(1)} metres a second',
+    excludeSemantics: true,
+    child: Column(
+      children: [
+        SizedBox(
+          height: 48,
+          width: double.infinity,
+          child: CustomPaint(painter: _DialPainter(speed / max, peak / max)),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          '${speed.toStringAsFixed(1)} m/s',
+          key: const Key('speed-now'),
+          style: Seventh.mono.copyWith(fontSize: 12, color: Seventh.body),
+        ),
+      ],
+    ),
+  );
+}
+
+class _DialPainter extends CustomPainter {
+  final double now, peak;
+  _DialPainter(this.now, this.peak);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final r = math.min(size.width / 2, size.height) - 5;
+    final c = Offset(size.width / 2, size.height - 2);
+    final arc = Rect.fromCircle(center: c, radius: r);
+    canvas.drawArc(
+      arc,
+      math.pi,
+      math.pi,
+      false,
+      Paint()
+        ..color = Seventh.raised
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 7
+        ..strokeCap = StrokeCap.round,
+    );
+    final n = now.clamp(0.0, 1.0);
+    if (n > 0) {
+      canvas.drawArc(
+        arc,
+        math.pi,
+        math.pi * n,
+        false,
+        Paint()
+          ..color = Seventh.accent
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 7
+          ..strokeCap = StrokeCap.round,
+      );
+    }
+    Offset at(double f, double rr) =>
+        c + Offset(-math.cos(math.pi * f), -math.sin(math.pi * f)) * rr;
+    final pk = peak.clamp(0.0, 1.0);
+    if (pk > 0) {
+      canvas.drawLine(
+        at(pk, r - 7),
+        at(pk, r + 7),
+        Paint()
+          ..color = Seventh.text
+          ..strokeWidth = 2,
+      );
+    }
+    canvas.drawLine(
+      c,
+      at(n, r - 10),
+      Paint()
+        ..color = Seventh.text
+        ..strokeWidth = 2.5
+        ..strokeCap = StrokeCap.round,
+    );
+    canvas.drawCircle(c, 3.5, Paint()..color = Seventh.text);
+  }
+
+  @override
+  bool shouldRepaint(_DialPainter old) => old.now != now || old.peak != peak;
+}
+
+/// A pass played: what's needed to judge it.
+class _Played {
+  final List<int> notes;
+  final List<List<SpeedReading>> readings;
+  final List<({int ms, double mm})> track;
+
+  /// When its beat 0 was (ms), and its beat's ms.
+  final int start;
+  final double msPerBeat;
+  final int bpm;
+
+  _Played({
+    required this.notes,
+    required this.readings,
+    required this.track,
+    required this.start,
+    required this.msPerBeat,
+    required this.bpm,
+  });
+
+  double beatAt(int ms) => (ms - start) / msPerBeat;
+}
+
+/// A note of the pass being played: it fills from the note's beat to
+/// when it can stop, in the colour of how it's going: on the note,
+/// stopped early, or not there yet.
+class _HoldBox extends StatelessWidget {
+  final int midi;
+  final double fill;
+  final SpeedNote note;
+  const _HoldBox({
+    super.key,
+    required this.midi,
+    required this.fill,
+    required this.note,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final stopped = note.leftMs != null;
+    final on = note.arriveMs != null;
+    final colour = stopped
+        ? Seventh.off
+        : on
+        ? Seventh.inTune
+        : Seventh.faint;
+    final full = fill >= 1;
+    return Semantics(
+      label: noteName(midi),
+      value: stopped
+          ? 'Stopped early'
+          : full
+          ? 'Held'
+          : '${(fill * 100).round()}%',
+      child: Container(
+        height: 72,
+        margin: const EdgeInsets.symmetric(horizontal: 3),
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          color: stopped ? Seventh.offBg : Seventh.card,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: colour, width: 2),
+        ),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (!stopped)
+              Align(
+                alignment: Alignment.bottomCenter,
+                child: FractionallySizedBox(
+                  heightFactor: fill,
+                  widthFactor: 1,
+                  child: ColoredBox(color: colour.withValues(alpha: 0.85)),
+                ),
+              ),
+            Center(
+              child: ExcludeSemantics(
+                child: stopped
+                    ? Text(
+                        'STOPPED\nEARLY',
+                        textAlign: TextAlign.center,
+                        style: Seventh.mono.copyWith(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: Seventh.off,
+                        ),
+                      )
+                    : full && on
+                    ? const Icon(
+                        Icons.check_rounded,
+                        color: Seventh.ground,
+                        size: 30,
+                      )
+                    : Text(
+                        noteName(midi),
+                        style: Seventh.heading.copyWith(
+                          color: fill > 0.5 ? Seventh.ground : Seventh.text,
+                        ),
+                      ),
+              ),
             ),
           ],
         ),

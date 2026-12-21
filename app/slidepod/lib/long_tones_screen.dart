@@ -30,11 +30,16 @@ class LongTonesInput {
   /// Turns the mic on when no pod hears the notes.
   final Future<void> Function()? ensureMic;
 
+  /// Whether the frames are dated when the pod took them (a 0.6.12+ pod),
+  /// not when they came.
+  final bool Function()? timed;
+
   const LongTonesInput({
     required this.frames,
     required this.cal,
     this.level,
     this.ensureMic,
+    this.timed,
   });
 }
 

@@ -192,8 +192,14 @@ List<int> pickNotes(
 
 /// Where a shot landed: the slide at [mm] against where this horn plays
 /// [midi] in tune at the nearest spot that gives it (mm off, + long).
-/// Null when no spot near gives it.
-double? mmOff(SlideCalibration cal, int midi, double mm) {
+/// Null when no spot near gives it. [openOnly]: only the open slide's
+/// positions, no valve's.
+double? mmOff(
+  SlideCalibration cal,
+  int midi,
+  double mm, {
+  bool openOnly = false,
+}) {
   final semis = cal.semitonesFromMm(mm);
   final horn = cal.horn;
   final spot = horn.spotFor(
@@ -201,6 +207,7 @@ double? mmOff(SlideCalibration cal, int midi, double mm) {
     semis,
     1.5,
     shift: (s) => cal.expectedSemis(s, midi: midi) - s.semis,
+    openOnly: openOnly,
   );
   if (spot == null) return null;
   final expected = cal.expectedSemis(spot, midi: midi);

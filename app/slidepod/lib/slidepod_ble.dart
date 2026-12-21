@@ -36,6 +36,11 @@ class SlideData {
   /// raised by it. Null from older firmware or a pod without one.
   final List<double>? gravityMg;
 
+  /// When the ToF reading and the pitch were taken, in the pod's own
+  /// milliseconds, the low 16 bits (0.6.12+, 20-byte payload): see
+  /// [PodClock]. Null from older firmware.
+  final int? tofMs, pitchMs;
+
   /// False when the pod had no ToF reading ([noReading]).
   bool get hasRange => rawMm != noReading;
 
@@ -47,6 +52,8 @@ class SlideData {
     this.hasPiezo = false,
     this.levelMg,
     this.gravityMg,
+    this.tofMs,
+    this.pitchMs,
   });
 
   static List<double>? _gravity(ByteData d, int length) {
@@ -70,6 +77,8 @@ class SlideData {
       hasPiezo: hasPiezo,
       levelMg: bytes.length >= 10 ? data.getUint16(8, Endian.little) / 10.0 : null,
       gravityMg: _gravity(data, bytes.length),
+      tofMs: bytes.length >= 20 ? data.getUint16(16, Endian.little) : null,
+      pitchMs: bytes.length >= 20 ? data.getUint16(18, Endian.little) : null,
     );
   }
 }
@@ -477,6 +486,19 @@ class SlidePodBle implements SlidePodSource {
   bool _linked = false, _ready = false;
   @override
   bool get connected => _linked && _ready;
+
+  /// The player wants this pod: if the link drops without them
+  /// disconnecting (the pod rebooted, its battery dipped, out of range),
+  /// it's connected again by itself. Off once they disconnect, and while
+  /// an update reboots it ([reconnect] brings that one back).
+  bool _keep = false;
+  bool _retrying = false;
+
+  /// Trying to get a dropped link back.
+  bool get reconnecting => _retrying;
+
+  /// Retrying a dropped link: a wait, longer each try up to this.
+  static const _maxRetryWait = Duration(seconds: 5);
   @override
   bool get isMock => false;
 
@@ -600,7 +622,7 @@ class SlidePodBle implements SlidePodSource {
     await connect(results.first.device);
   }
 
-  Future<void> connect(BluetoothDevice device) async {
+  Future<void> connect(BluetoothDevice device, {Duration? timeout}) async {
     _device = device;
 
     _stateSub?.cancel();
@@ -617,13 +639,19 @@ class SlidePodBle implements SlidePodSource {
       if (!isConnected) {
         _notifySub?.cancel();
         _notifySub = null;
+        if (_keep) _retry();
       }
     });
 
     _ready = false;
     try {
-      await device.connect(license: License.nonprofit, autoConnect: false);
+      await device.connect(
+        license: License.nonprofit,
+        autoConnect: false,
+        timeout: timeout ?? const Duration(seconds: 35),
+      );
       await _setUp(await device.discoverServices());
+      _keep = true;
     } finally {
       // Set up, or as far as it got: either way the link's the app's now.
       _ready = true;
@@ -832,6 +860,8 @@ class SlidePodBle implements SlidePodSource {
           'This SlidePod needs a USB update once before it can update over Bluetooth.');
     }
     await ctrl.setNotifyValue(true);
+    // It reboots into the update: the update screen reconnects it.
+    _keep = false;
     await runOta(
       _BleOtaLink(ctrl, data,
           // The browser doesn't say the MTU; 240 fits Chrome's usual 247+.
@@ -871,8 +901,33 @@ class SlidePodBle implements SlidePodSource {
     }
   }
 
+  /// Connects again after the link dropped by itself, until it's back or
+  /// the player disconnects: a pod that's rebooting or out of range just
+  /// isn't there yet.
+  Future<void> _retry() async {
+    final device = _device;
+    if (_retrying || device == null) return;
+    _retrying = true;
+    try {
+      for (var k = 1; _keep && !_linked; k++) {
+        final wait = Duration(seconds: k);
+        await Future<void>.delayed(
+            wait < _maxRetryWait ? wait : _maxRetryWait);
+        if (!_keep || _linked) break;
+        try {
+          await connect(device, timeout: const Duration(seconds: 10));
+        } catch (_) {
+          // Not there yet.
+        }
+      }
+    } finally {
+      _retrying = false;
+    }
+  }
+
   @override
   Future<void> disconnect() async {
+    _keep = false;
     _notifySub?.cancel();
     _notifySub = null;
     await _device?.disconnect();
@@ -880,6 +935,7 @@ class SlidePodBle implements SlidePodSource {
 
   @override
   void dispose() {
+    _keep = false;
     _notifySub?.cancel();
     _stateSub?.cancel();
     _powerSub?.cancel();
