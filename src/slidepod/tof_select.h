@@ -73,6 +73,9 @@
   static uint16_t tof_read() {
     return tof_is_l4cd ? tof_l4cd::tof_read() : tof_l1x::tof_read();
   }
+  static uint32_t tof_taken_ms() {
+    return tof_is_l4cd ? tof_l4cd::tof_taken_ms() : tof_l1x::tof_taken_ms();
+  }
   static bool tof_ok() {
     return tof_is_l4cd ? tof_l4cd::tof_ok() : tof_l1x::tof_ok();
   }

@@ -225,7 +225,7 @@ void main() {
     expect(find.textContaining('within ±25¢'), findsOneWidget);
 
     Future<void> send(double semis, double? freq) async {
-      frames.add((t: DateTime.now(), mm: mmAtSemis(cal, semis), freq: freq));
+      frames.add((t: DateTime.now(), mm: mmAtSemis(cal, semis), freq: freq, freqT: null, level: null));
       await tester.pump();
     }
 

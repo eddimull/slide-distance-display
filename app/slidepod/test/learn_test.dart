@@ -353,7 +353,7 @@ void main() {
               passedBefore + (scores.best(positionFlash.id) == null ? 0 : 1), 14)),
     ));
     Future<void> slideTo(double semis) async {
-      frames.add((t: DateTime.now(), mm: mmAtSemis(cal, semis), freq: null));
+      frames.add((t: DateTime.now(), mm: mmAtSemis(cal, semis), freq: null, freqT: null, level: null));
       await tester.pump();
     }
 
@@ -412,7 +412,7 @@ void main() {
           frames: frames.stream, cal: cal, scores: scores, clock: () => now, account: a),
     ));
     Future<void> slideTo(double semis) async {
-      frames.add((t: DateTime.now(), mm: mmAtSemis(cal, semis), freq: null));
+      frames.add((t: DateTime.now(), mm: mmAtSemis(cal, semis), freq: null, freqT: null, level: null));
       await tester.pump();
     }
 
@@ -459,7 +459,7 @@ void main() {
     ));
 
     Future<void> slideTo(double semis) async {
-      frames.add((t: DateTime.now(), mm: mmAtSemis(cal, semis), freq: null));
+      frames.add((t: DateTime.now(), mm: mmAtSemis(cal, semis), freq: null, freqT: null, level: null));
       await tester.pump();
     }
 
@@ -536,7 +536,7 @@ void main() {
     expect(find.text('LEVEL 1 · ONE OCTAVE'), findsOneWidget);
 
     Future<void> slideTo(double semis) async {
-      frames.add((t: DateTime.now(), mm: mmAtSemis(cal, semis), freq: null));
+      frames.add((t: DateTime.now(), mm: mmAtSemis(cal, semis), freq: null, freqT: null, level: null));
       await tester.pump();
     }
 
@@ -596,7 +596,7 @@ void main() {
           clock: () => now),
     ));
     Future<void> slideTo(double semis) async {
-      frames.add((t: DateTime.now(), mm: mmAtSemis(cal, semis), freq: null));
+      frames.add((t: DateTime.now(), mm: mmAtSemis(cal, semis), freq: null, freqT: null, level: null));
       await tester.pump();
     }
 

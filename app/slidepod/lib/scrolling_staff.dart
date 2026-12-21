@@ -204,18 +204,26 @@ class _ScrollPainter extends CustomPainter {
       canvas.drawLine(Offset(0, yOf(o)), Offset(w, yOf(o)), lineP);
     }
 
-    // The music, clipped to the right of the head. Barlines sit just
-    // before their downbeat's note.
+    // The music, clipped to the right of the head. A barline sits midway
+    // between the bar's last beat and its downbeat's note, that note's
+    // accidental included, so it touches neither.
     canvas.save();
     canvas.clipRect(Rect.fromLTRB(head, 0, w, size.height));
-    final barGap = s * 1.4;
+    final acc = _accidentals();
     final firstBar = (st.beat - (playX - head) / perBeat) ~/ st.beatsPerBar;
     final lastBar = (st.beat + (w - playX) / perBeat) ~/ st.beatsPerBar + 1;
     for (var b = math.max(1, firstBar); b <= lastBar; b++) {
-      final x = xOf(b * st.beatsPerBar.toDouble()) - barGap;
+      final down = (b * st.beatsPerBar).toDouble();
+      var reach = _headHalf;
+      for (final (i, e) in st.events.indexed) {
+        final a = acc[i] ?? _Acc.none;
+        if ((e.start - down).abs() < 1e-6 && a != _Acc.none) {
+          reach = _accReach(a);
+        }
+      }
+      final x = xOf(down) - (perBeat - _headHalf + reach) / 2;
       canvas.drawLine(Offset(x, yOf(8)), Offset(x, yOf(0)), lineP);
     }
-    final acc = _accidentals();
     final visible = Rect.fromLTRB(head - s * 4, 0, w + s * 4, size.height);
     for (final (i, e) in st.events.indexed) {
       if (xOf(e.end) < visible.left || xOf(e.start) > visible.right) continue;
@@ -314,6 +322,26 @@ class _ScrollPainter extends CustomPainter {
     ..strokeCap = StrokeCap.round
     ..strokeJoin = StrokeJoin.round;
 
+  /// Half a notehead's width, tilted (the stem sits inside it).
+  double get _headHalf => s * 0.7;
+
+  /// The gap between an accidental and its notehead (Behind Bars: about a
+  /// quarter space).
+  double get _accGap => s * 0.2;
+
+  static const _flatWidth = 0.95, _naturalWidth = 0.6;
+
+  /// How far left of its note's centre [a] reaches.
+  double _accReach(_Acc a) =>
+      _headHalf +
+      _accGap +
+      s *
+          switch (a) {
+            _Acc.flat => _flatWidth,
+            _Acc.natural => _naturalWidth,
+            _Acc.none => 0,
+          };
+
   /// A note [beats] long (a value from [_noteValues]) centred at [x].
   void _note(
     Canvas canvas,
@@ -408,7 +436,7 @@ class _ScrollPainter extends CustomPainter {
       final dy = o.isEven ? yOf(o + 1) : y;
       canvas.drawCircle(Offset(x + s * 1.2, dy), s * 0.18, ink);
     }
-    final fx = x - s * 1.95;
+    final fx = x - _accReach(acc);
     switch (acc) {
       case _Acc.flat:
         canvas.drawPath(
@@ -434,7 +462,7 @@ class _ScrollPainter extends CustomPainter {
           _stroke,
         );
       case _Acc.natural:
-        final nx = fx + s * 0.1, nw = s * 0.6;
+        final nx = fx, nw = s * _naturalWidth;
         canvas.drawPath(
           Path()
             ..moveTo(nx, y - s * 1.5)

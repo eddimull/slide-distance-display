@@ -259,10 +259,11 @@ enum Horn {
   /// each spot; the slide is taken back by each spot's own before it's
   /// judged there. Null: the chart.
   Spot? spotFor(int midi, double semis, double tolerance,
-      {double Function(Spot s)? shift}) {
+      {double Function(Spot s)? shift, bool openOnly = false}) {
     Spot? best;
     var bestD = double.infinity;
     for (final s in spots) {
+      if (openOnly && s.tubing != Tubing.open) continue;
       if (!valveNote(s.tubing, midi)) continue;
       final at = semis - (shift?.call(s) ?? 0);
       if (!s.contains(at, tolerance) || !plays(s, midi)) continue;

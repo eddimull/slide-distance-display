@@ -52,6 +52,18 @@ void main() {
     expect(s, closeTo(1.86, 0.02));
   });
 
+  test('past B♭4: up to B♭5, on the 8th partial\'s tuning', () {
+    // C5, F5 and B♭5 in 1st: the 9th, 12th and 16th partials.
+    final cal = SlideCalibration();
+    expect(cal.resolvePitch(523.25, 0)!.$1, 9);
+    expect(cal.resolvePitch(698.46, 0)!.$1, 12);
+    expect(cal.resolvePitch(932.33, 0)!.$1, 16);
+    expect(
+      cal.partialOffsetCents(12),
+      cal.partialOffsetCents(SlideCalibration.maxPartial),
+    );
+  });
+
   test('three glisses map every position', () {
     final cal = glissCalibrated();
     expect(cal.calibrated, isTrue);

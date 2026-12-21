@@ -207,6 +207,7 @@ void main() {
           t: DateTime.now(),
           mm: null,
           freq: held ? 440.0 * math.pow(2, (notes[i] - 69) / 12) : null,
+          freqT: null, level: null,
         ));
         await tester.pump(const Duration(milliseconds: 40));
         if (now == 2000 + 1000) {

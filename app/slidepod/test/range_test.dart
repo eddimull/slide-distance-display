@@ -149,6 +149,7 @@ void main() {
           freq: c == null
               ? null
               : 440.0 * math.pow(2, (notes[n] - 69 + c / 100) / 12),
+          freqT: null, level: null,
         ));
         await tester.pump(const Duration(milliseconds: 40));
         if (now > 120000) fail('the round never ended');

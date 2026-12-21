@@ -163,7 +163,7 @@ void main() {
     final f = [
       for (final fr in pathFrames(2, inAndOut(passes: 1)))
         fr.t.difference(t0).inMilliseconds > 3000
-            ? (t: fr.t, mm: 2.0, freq: fr.freq)
+            ? (t: fr.t, mm: 2.0, freq: fr.freq, freqT: null, level: null)
             : fr,
     ];
     await play(tester, f.take(f.length - 30).toList());

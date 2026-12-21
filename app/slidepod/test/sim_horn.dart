@@ -65,6 +65,7 @@ List<CalFrame> glissFrames(
       t: t0.add(Duration(microseconds: (t * 1e6).round())),
       mm: mm,
       freq: f,
+      freqT: null, level: null,
     ));
   }
   return frames;
@@ -113,6 +114,7 @@ List<CalFrame> pathFrames(
       t: t0.add(Duration(microseconds: (t * 1e6).round())),
       mm: mm,
       freq: f,
+      freqT: null, level: null,
     ));
   }
   return frames;

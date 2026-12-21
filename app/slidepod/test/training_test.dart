@@ -59,6 +59,7 @@ void main() {
         TrainDrill.longTones,
         TrainDrill.alternateUniverse,
         TrainDrill.rangeExpansion,
+        TrainDrill.slideSpeed,
       ]);
     });
 
@@ -137,12 +138,18 @@ void main() {
       server.routes['PUT /api/me/training/routine'] = (200, {});
       await t.setInRoutine(TrainDrill.targetPractice, false);
       expect(server.bodyOf('PUT', '/me/training/routine'), {
-        'routine': ['long_tones', 'alternate_universe', 'range_expansion'],
+        'routine': [
+          'long_tones',
+          'alternate_universe',
+          'range_expansion',
+          'slide_speed',
+        ],
       });
 
       // Offline: kept here, and today still counts as done.
       server.routes.clear();
       await t.setInRoutine(TrainDrill.longTones, false);
+      await t.setInRoutine(TrainDrill.slideSpeed, false);
       await t.markDoneToday();
       expect(t.doneToday, isTrue);
       expect(t.routine, [TrainDrill.alternateUniverse, TrainDrill.rangeExpansion]);
@@ -197,7 +204,12 @@ void main() {
       server.routes['PUT /api/me/training/routine'] = (200, {});
       await t.load();
       expect(server.bodyOf('PUT', '/me/training/routine'), {
-        'routine': ['target_practice', 'alternate_universe', 'range_expansion'],
+        'routine': [
+          'target_practice',
+          'alternate_universe',
+          'range_expansion',
+          'slide_speed',
+        ],
       });
     });
 

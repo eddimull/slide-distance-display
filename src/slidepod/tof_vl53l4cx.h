@@ -113,6 +113,10 @@ static void tof_start() {
 static void tof_stop() {
   tof.VL53L4CX_StopMeasurement();
 }
+// When the last reading was taken (millis()).
+static uint32_t tof_taken = 0;
+static uint32_t tof_taken_ms() { return tof_taken; }
+
 static uint16_t tof_read() {
   tof_valid = false;
   uint8_t ready = 0;
@@ -120,11 +124,13 @@ static uint16_t tof_read() {
   while (!ready) {
     if (tof.VL53L4CX_GetMeasurementDataReady(&ready) != VL53L4CX_ERROR_NONE) {
       tof_status = TOF_STATUS_I2C;
+      tof_taken = millis();   // nothing measured: now, not the last one's
       return 0;
     }
     if (!ready) {
       if (millis() - t0 > TOF_READ_TIMEOUT_MS) {
         tof_status = TOF_STATUS_TIMEOUT;
+        tof_taken = millis();
         // Restart ranging in case the sensor stopped.
         tof_set_far(tof_far);
         return 0;
@@ -135,6 +141,9 @@ static uint16_t tof_read() {
 
   VL53L4CX_MultiRangingData_t data;
   const VL53L4CX_Error err = tof.VL53L4CX_GetMultiRangingData(&data);
+  // Its moment, the middle of its budget: before a mode switch below.
+  tof_taken = millis() -
+              (tof_far ? TOF_L4CX_FAR_BUDGET_US : TOF_L4CX_NEAR_BUDGET_US) / 2000;
   tof.VL53L4CX_ClearInterruptAndStartMeasurement();
   if (err != VL53L4CX_ERROR_NONE) {
     tof_status = TOF_STATUS_I2C;

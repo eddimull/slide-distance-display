@@ -213,9 +213,13 @@ class TrainingHistory {
   /// Target Practice: each range's tightest group (mm), by its game.
   final Map<String, double> target;
 
+  /// Slide Speed: each level's fastest clean pass (bpm), by its game.
+  final Map<String, int> speed;
+
   const TrainingHistory({
     this.range = const {},
     this.target = const {},
+    this.speed = const {},
     this.routine,
     this.days = const [],
     this.streak = 0,
@@ -242,6 +246,11 @@ class TrainingHistory {
           for (final MapEntry(:key, :value)
               in ((m['target'] as Map?) ?? const {}).entries)
             key as String: (value as num).toDouble()
+        },
+        speed: {
+          for (final MapEntry(:key, :value)
+              in ((m['speed'] as Map?) ?? const {}).entries)
+            key as String: (value as num).toInt()
         },
         trends: {
           for (final t in (m['trends'] as List? ?? const []))

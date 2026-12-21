@@ -101,7 +101,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
 
     for (var i = 0; i < 5; i++) {
-      frames.add((t: DateTime.now(), mm: 300.0, freq: 233.08));
+      frames.add((t: DateTime.now(), mm: 300.0, freq: 233.08, freqT: null, level: null));
     }
     await tester.pump(const Duration(milliseconds: 120));
     expect(find.text('B♭3'), findsOneWidget);

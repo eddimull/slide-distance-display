@@ -4,7 +4,18 @@ import 'horn.dart';
 
 /// One update: the ToF reading (null = the sensor had none) and the pitch
 /// heard at the time (null = no note).
-typedef CalFrame = ({DateTime t, double? mm, double? freq});
+/// [freqT]: when [freq] was heard, where that's known and isn't [t] (a
+/// 0.6.12+ pod finds a pitch over a window of sound, so it's from a little
+/// before its packet's distance reading); null: at [t].
+/// [level]: how loud the sound was then (mg of vibration, from the same
+/// window as [freq], at [freqT]); null where the pod doesn't say.
+typedef CalFrame = ({
+  DateTime t,
+  double? mm,
+  double? freq,
+  DateTime? freqT,
+  double? level,
+});
 
 /// Records the guided glissing on a known [partial]: the player slides in
 /// and out, as many times and breaths as they like, and each of the seven

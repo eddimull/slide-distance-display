@@ -230,7 +230,7 @@ void main() {
 
       Future<void> send(double semis, double? freq, {int ms = 40}) async {
         now += ms;
-        frames.add((t: DateTime.now(), mm: mmAt(cal, semis), freq: freq));
+        frames.add((t: DateTime.now(), mm: mmAt(cal, semis), freq: freq, freqT: null, level: null));
         // The frame's delivered, then the screen rebuilt.
         await tester.pump();
         await tester.pump();

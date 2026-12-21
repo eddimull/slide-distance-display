@@ -23,12 +23,14 @@ List<CalFrame> held(DateTime t0, int partial, int pos,
       t: t0.add(Duration(microseconds: (t * 1e6).round())),
       mm: mmAt(s.clamp(0, 6)) + (rng.nextDouble() - 0.5) * 3,
       freq: freqAt(partial, s.clamp(0, 6), sharp + (rng.nextDouble() - 0.5) * 6),
+      freqT: null, level: null,
     ));
   }
   frames.add((
     t: t0.add(Duration(microseconds: (t * 1e6).round())),
     mm: mmAt(pos - 1.0),
     freq: null,
+    freqT: null, level: null,
   ));
   return frames;
 }
@@ -80,7 +82,7 @@ void main() {
     final k = CalibrationKeeper(cal, frames: const Stream.empty());
     final t = DateTime(2026, 12, 10);
     for (final f in held(t, 3, 1, sharp: 15)) {
-      k.feed((t: f.t, mm: null, freq: f.freq));
+      k.feed((t: f.t, mm: null, freq: f.freq, freqT: null, level: null));
     }
     expect(cal.driftCents, 0);
   });

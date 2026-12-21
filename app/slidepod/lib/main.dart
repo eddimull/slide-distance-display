@@ -21,12 +21,14 @@ import 'high_scores_screen.dart';
 import 'instruments_screen.dart';
 import 'long_tones_screen.dart';
 import 'range_screen.dart';
+import 'slide_speed_screen.dart';
 import 'target_screen.dart';
 import 'learn_screen.dart';
 import 'live_position.dart';
 import 'live_view.dart';
 import 'one_euro.dart';
 import 'pitch_detector.dart';
+import 'pod_clock.dart';
 import 'pod_info.dart' show PodPower;
 import 'position_colors.dart';
 import 'record_screen.dart';
@@ -399,15 +401,24 @@ class _HomePageState extends State<HomePage> {
           _connected = c;
           _connection.value = c;
           _ledFresh = false; // new link: the pod starts on its own colours
+          // A new link: the pod may have restarted, its clock with it.
+          _podClock.reset();
+          _podTimed = false;
           _ledFade?.cancel();
+          final source = _source;
           _status = c
-              ? (_source.isMock ? 'Mock connected' : 'Connected')
-              : (_source.isMock ? 'Mock mode' : 'Disconnected');
+              ? (source.isMock ? 'Mock connected' : 'Connected')
+              : source.isMock
+                  ? 'Mock mode'
+                  // Dropped by itself: it's being connected again.
+                  : source is SlidePodBle && source.reconnecting
+                      ? 'Reconnecting…'
+                      : 'Disconnected';
           if (!c) {
             // The games keep the last frame until another comes: without
             // this one a hold could finish on the reading from before the
             // link dropped (the quiet watchdog stops with the link).
-            _frames.add((t: DateTime.now(), mm: null, freq: null));
+            _frames.add((t: DateTime.now(), mm: null, freq: null, freqT: null, level: null));
             _velocity = 0;
             _posHistory.clear();
             _timeHistory.clear();
@@ -439,17 +450,29 @@ class _HomePageState extends State<HomePage> {
   void _onReading(SlideData? raw) {
     final now = DateTime.now();
     if (raw != null) _lastPacket = now;
+    // When the reading was taken, not when it came: a 0.6.12+ pod says
+    // (see PodClock); kept in order. The smoothing goes by it too: the
+    // radio bunches packets, and by their arrival a bunch is all at once.
+    var t = now;
+    final stamp = raw?.tofMs;
+    if (stamp != null) {
+      t = _podClock.reading(stamp, now);
+      _podTimed = true;
+    }
+    final lastT = _lastFrameT;
+    if (lastT != null && t.isBefore(lastT)) t = lastT;
+    _lastFrameT = t;
     double? filt;
     if (raw != null && raw.hasRange) {
       // A gap: start the smoothing afresh rather than glide from where the
       // slide was before it.
-      if (now.difference(_lastRange) > const Duration(milliseconds: 150)) {
+      if (t.difference(_lastRange) > const Duration(milliseconds: 150)) {
         _smooth.reset();
       }
-      _lastRange = now;
+      _lastRange = t;
       // Smooth the raw reading here (the pod sends it unfiltered), then map
       // through the calibrated geometry rather than the firmware's guess.
-      filt = _smooth.update(raw.rawMm.toDouble(), now);
+      filt = _smooth.update(raw.rawMm.toDouble(), t);
     }
 
     // Mock pitch: simulate a detected frequency in mock mode
@@ -538,7 +561,24 @@ class _HomePageState extends State<HomePage> {
     // screen all listen to these.
     _podLevel.value = raw?.levelMg;
     _podGravity.value = raw?.gravityMg;
-    _frames.add((t: now, mm: filt, freq: freq));
+    DateTime? freqT;
+    if (stamp != null) {
+      // The pod's pitch, when its sound was (the middle of its window),
+      // when it's the pod's: not the distance reading's time.
+      final ps = raw?.pitchMs;
+      if (ps != null && (_podHears || raw?.pitchHz != null)) {
+        // Its own time, even after the distance reading's: a far reading
+        // is an average, older than the pitch window can be.
+        freqT = _podClock.pitch(ps, now);
+      }
+    }
+    _frames.add((
+      t: t,
+      mm: filt,
+      freq: freq,
+      freqT: freqT,
+      level: freqT != null ? raw?.levelMg : null,
+    ));
 
     _posHistory.add(d.position);
     _pitchHistory.add(pitchPos);
@@ -570,6 +610,14 @@ class _HomePageState extends State<HomePage> {
     });
   }
   int _diagTick = 0;
+
+
+  /// The pod's clock (0.6.12+): when its readings were taken.
+  final _podClock = PodClock();
+  DateTime? _lastFrameT;
+
+  /// This link's readings say when they were taken.
+  bool _podTimed = false;
 
   /// The pod firmware the calibration was made on. A firmware update can
   /// change how far readings come out (0.5.3 read 7th ~80 mm shorter than
@@ -967,6 +1015,24 @@ class _HomePageState extends State<HomePage> {
               onRoundPlayed: () => played = true),
         ));
         if (kept) unawaited(training.load());
+      case TrainDrill.slideSpeed:
+        final training = await _openTraining();
+        if (!mounted) return false;
+        await Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) => SpeedLevelsScreen(
+              input: LongTonesInput(
+                  frames: _frames.stream,
+                  cal: _cal,
+                  ensureMic: _ensurePitch,
+                  // Dated readings and the pod's own pitch: the mic's
+                  // lateness isn't dated.
+                  timed: () => _podTimed && _podHears),
+              pod: () => _source.isMock ? null : _source.pod,
+              account: kept ? account : null,
+              best: kept ? training.history?.speed ?? const {} : const {},
+              onRoundPlayed: () => played = true),
+        ));
+        if (kept) unawaited(training.load());
     }
     return played;
   }
@@ -1116,7 +1182,7 @@ class _HomePageState extends State<HomePage> {
     _data = const SlideData(rawMm: 0, filtMm: 0, position: 0);
     _connected = false;
     _connection.value = false;
-    _frames.add((t: DateTime.now(), mm: null, freq: null)); // see the listener
+    _frames.add((t: DateTime.now(), mm: null, freq: null, freqT: null, level: null)); // see the listener
     _velocity = 0;
     _posHistory.clear();
     _timeHistory.clear();

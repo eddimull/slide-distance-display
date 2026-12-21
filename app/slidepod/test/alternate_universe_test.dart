@@ -158,7 +158,10 @@ void main() {
                   horn: Horn.alto),
               onDrill: (d, {required kept}) => opened++)));
       expect(find.text('Not on alto'), findsWidgets);
-      await tester.ensureVisible(find.byKey(const Key('drill-alternateUniverse')));
+      // The list builds its rows as they scroll in.
+      await tester.scrollUntilVisible(
+          find.byKey(const Key('drill-alternateUniverse')), 200,
+          scrollable: find.byType(Scrollable).first);
       await tester.tap(find.byKey(const Key('drill-alternateUniverse')));
       expect(opened, 0);
     });

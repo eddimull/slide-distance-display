@@ -160,7 +160,7 @@ class LiveView extends StatelessWidget {
               children: [
                 _PositionBlock(r),
                 const SizedBox(height: 14),
-                _Rail(r.slide),
+                PositionRail(r.slide),
                 const SizedBox(height: 16),
                 _PlayingCard(r, detail: detail),
                 const SizedBox(height: 14),
@@ -320,9 +320,9 @@ class _PositionBlock extends StatelessWidget {
 }
 
 /// The seven positions, the current one lit; a change fades across.
-class _Rail extends StatelessWidget {
+class PositionRail extends StatelessWidget {
   final int slide;
-  const _Rail(this.slide);
+  const PositionRail(this.slide, {super.key});
 
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
