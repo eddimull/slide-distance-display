@@ -121,8 +121,15 @@
   static void tof_stop() {
     tof.stopContinuous();
   }
+  // When the last reading was taken (millis()): the middle of its budget
+  // (Short 15 ms, Medium 33 ms), stamped before a mode switch can change
+  // which budget that is.
+  static uint32_t tof_taken = 0;
+  static uint32_t tof_taken_ms() { return tof_taken; }
+
   static uint16_t tof_read() {
     const uint16_t mm = tof.read();
+    tof_taken = millis() - (tof_far ? 17 : 8);
     tof_status = tof.ranging_data.range_status;
     tof_valid = tof_status == VL53L1X::RangeValid;
     if (tof_settling) {
@@ -156,11 +163,6 @@
   }
   static bool tof_ok() {
     return tof_valid;
-  }
-  // How long before the read returns the reading's moment is (ms): the
-  // middle of its budget (Short 15 ms, Medium 33 ms).
-  static uint16_t tof_lag_ms() {
-    return tof_far ? 17 : 8;
   }
 
 #ifdef SLIDEPOD_TOF_SWEEP

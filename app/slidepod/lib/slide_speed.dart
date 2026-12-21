@@ -465,7 +465,12 @@ SpeedNote measureSpeedNote(
   if (heard && sound != null) {
     arrive = math.max(attackOf(sound, arrive), readings.first.ms);
   }
-  bool isNote(double? c) => c != null && c.abs() <= SpeedRules.notTheNoteCents;
+  // Nearer the next note than this one is the next note: a half step
+  // apart, E3 a little sharp is under 100 cents from F3 too.
+  bool isNote(double? c) =>
+      c != null &&
+      c.abs() <= SpeedRules.notTheNoteCents &&
+      (next == null || c.abs() <= (c - next).abs());
   // The note's harmonics (2x, 3x, 4x up or down) are the pod, not another
   // note: its pitch can slip to one and stay there. On 2026-12-20 an A3
   // held still and in tune read as A2 for 350 ms, and a G2 as its 3rd
@@ -493,9 +498,12 @@ SpeedNote measureSpeedNote(
       other = 0;
     } else if (sounded &&
         r.cents != null &&
-        (next == null
-            ? !slipped(r.cents!)
-            : (r.cents! - next).abs() <= SpeedRules.notTheNoteCents)) {
+        // A slip is the pod, even where it reads as the next note (the
+        // last note's next is the figure's first again: an octave below,
+        // in an arpeggio).
+        !slipped(r.cents!) &&
+        (next == null ||
+            (r.cents! - next).abs() <= SpeedRules.notTheNoteCents)) {
       other++;
     } else {
       other = 0;
@@ -542,6 +550,11 @@ List<int?> travelTimes(
   int? at(int j) => pass[j].arriveMs == null
       ? null
       : (j * noteBeats * beatMs).round() + pass[j].arriveMs!;
+  // When note j's time is over: the next note's landing, or its beat if
+  // it was missed; the last note's, never.
+  int? endOf(int j) => j + 1 >= pass.length
+      ? null
+      : at(j + 1) ?? ((j + 1) * noteBeats * beatMs).round();
   // Where the slide sat on note j: its readings from landing to the next
   // note's landing.
   double? sat(int j, int? to) {
@@ -559,7 +572,7 @@ List<int?> travelTimes(
       () {
         final a = at(j), b = at(j + 1);
         if (a == null || b == null) return null;
-        final here = sat(j, b), there = sat(j + 1, null);
+        final here = sat(j, b), there = sat(j + 1, endOf(j + 1));
         if (here == null ||
             there == null ||
             (here - there).abs() <= SpeedRules.arriveMm) {
@@ -691,6 +704,15 @@ class SpeedRound {
 
   static double? _tenth(double? x) => x == null ? null : (x * 10).round() / 10;
 
+  /// [n] as the log has it (mm and cents to a tenth): what the server
+  /// scores, so the round goes on as it does.
+  static SpeedNote asLogged(SpeedNote n) => (
+    arriveMs: n.arriveMs,
+    mm: _tenth(n.mm),
+    cents: _tenth(n.cents),
+    leftMs: n.leftMs,
+  );
+
   static SpeedRound fromLog(SpeedLevel level, List<Object?> log) =>
       SpeedRound(level, [
         for (final f in log.cast<Map>())
@@ -748,6 +770,9 @@ int? practiceDelayMs(
     final from = (j - 0.5) * beatMs, to = (j + 0.5) * beatMs + maxDelayMs;
     var run = 0;
     int? start;
+    // Only an onset counts: the note after something else (or nothing),
+    // not one already there as the window opens (held over).
+    var before = false;
     for (final f in frames) {
       if (f.ms < from || f.ms > to) continue;
       final c = f.freq == null || f.freq! <= 0
@@ -757,15 +782,14 @@ int? practiceDelayMs(
         if (run++ == 0) start = f.ms;
       } else {
         run = 0;
+        before = true;
       }
       if (run == 2) {
-        found.add(start! - (j * beatMs).round());
+        if (before) found.add(start! - (j * beatMs).round());
         break;
       }
     }
   }
-  // The pitch was already there (held over from before): no onset.
-  found.removeWhere((d) => d <= -beatMs / 2 + 1);
   if (found.length < 2) return null;
   return median([for (final d in found) d.toDouble()])
       .round()

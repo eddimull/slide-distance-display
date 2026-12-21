@@ -113,6 +113,10 @@ static void tof_start() {
 static void tof_stop() {
   tof.VL53L4CX_StopMeasurement();
 }
+// When the last reading was taken (millis()).
+static uint32_t tof_taken = 0;
+static uint32_t tof_taken_ms() { return tof_taken; }
+
 static uint16_t tof_read() {
   tof_valid = false;
   uint8_t ready = 0;
@@ -135,6 +139,9 @@ static uint16_t tof_read() {
 
   VL53L4CX_MultiRangingData_t data;
   const VL53L4CX_Error err = tof.VL53L4CX_GetMultiRangingData(&data);
+  // Its moment, the middle of its budget: before a mode switch below.
+  tof_taken = millis() -
+              (tof_far ? TOF_L4CX_FAR_BUDGET_US : TOF_L4CX_NEAR_BUDGET_US) / 2000;
   tof.VL53L4CX_ClearInterruptAndStartMeasurement();
   if (err != VL53L4CX_ERROR_NONE) {
     tof_status = TOF_STATUS_I2C;
@@ -184,11 +191,6 @@ static uint16_t tof_read() {
   return mm;
 }
 
-// How long before the read returns the reading's moment is (ms): the
-// middle of its budget.
-static uint16_t tof_lag_ms() {
-  return (tof_far ? TOF_L4CX_FAR_BUDGET_US : TOF_L4CX_NEAR_BUDGET_US) / 2000;
-}
 static bool tof_ok() { return tof_valid; }
 static unsigned tof_status_code() { return tof_status; }
 static const char *tof_mode_name() { return tof_far ? "far" : "near"; }

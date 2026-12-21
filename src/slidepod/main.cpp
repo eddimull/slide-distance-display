@@ -52,7 +52,7 @@
     return mock_dist;
   }
   static bool tof_ok() { return true; }
-  static uint16_t tof_lag_ms() { return 0; }
+  static uint32_t tof_taken_ms() { return millis(); }
   static unsigned tof_status_code() { return 0; }
   static const char *tof_mode_name() { return "sim"; }
   #define TOF_NAME "sim"
@@ -170,9 +170,34 @@ static constexpr uint32_t kPitchHalfWindowMs = 24;
 static volatile float g_grav[3] = {0, 0, 0};
 
 // The pickup's level for the BLE payload, 0.1 units, held to the field.
-static uint16_t level10() {
-  const float v = g_piezoRms * 10.0f + 0.5f;
+static uint16_t level10(float rms) {
+  const float v = rms * 10.0f + 0.5f;
   return v <= 0 ? 0 : v >= 65535.0f ? 65535 : (uint16_t)v;
+}
+
+// The pitch, its level and its moment are set together by the pitch task
+// and read together by loop(): one hop's pitch must not go out with the
+// next hop's moment (each alone is atomic, the three aren't).
+static portMUX_TYPE g_pitchMux = portMUX_INITIALIZER_UNLOCKED;
+static void pitch_set(float hz, float rms, uint32_t ms) {
+  portENTER_CRITICAL(&g_pitchMux);
+  g_pitchHz = hz;
+  g_piezoRms = rms;
+  g_pitchMs = ms;
+  portEXIT_CRITICAL(&g_pitchMux);
+}
+// No pitch (the moment and level stand).
+static void pitch_clear() {
+  portENTER_CRITICAL(&g_pitchMux);
+  g_pitchHz = 0;
+  portEXIT_CRITICAL(&g_pitchMux);
+}
+struct PitchNow { float hz, rms; uint32_t ms; };
+static PitchNow pitch_now() {
+  portENTER_CRITICAL(&g_pitchMux);
+  const PitchNow p = {g_pitchHz, g_piezoRms, g_pitchMs};
+  portEXIT_CRITICAL(&g_pitchMux);
+  return p;
 }
 
 // Off by default: rev 0.1 boards have no piezo fitted. Build with
@@ -230,9 +255,8 @@ static void piezo_task(void*) {
       yin.push((float)d->type2.data);
       if (++sinceHop >= kHop) {
         sinceHop = 0;
-        g_pitchHz  = yin.detect();
-        g_piezoRms = yin.rms();
-        g_pitchMs  = millis() - kPitchHalfWindowMs;
+        const float hz = yin.detect();
+        pitch_set(hz, yin.rms(), millis() - kPitchHalfWindowMs);
       }
     }
   }
@@ -355,13 +379,13 @@ static void imu_pitch_task(void*) {
         }
         if (++sinceHop >= g_imuPitch.rateHz / 50) {   // every 20 ms
           sinceHop -= g_imuPitch.rateHz / 50;
-          g_pitchHz = g_imuPitch.detect();
-          g_piezoRms = g_imuPitch.rms();
+          const float hz = g_imuPitch.detect();
           // This sample's time: the block was read at [now], its last sample
           // the newest; the pitch belongs to the middle of the window.
-          g_pitchMs = (uint32_t)((now - (int64_t)((n - 1 - i) * 1e6f /
-                                                  g_imuPitch.rateHz)) / 1000) -
-                      kPitchHalfWindowMs;
+          pitch_set(hz, g_imuPitch.rms(),
+                    (uint32_t)((now - (int64_t)((n - 1 - i) * 1e6f /
+                                                g_imuPitch.rateHz)) / 1000) -
+                        kPitchHalfWindowMs);
 #ifdef SLIDEPOD_IMU_TAP
           tapLen += snprintf(tap + tapLen, sizeof tap - tapLen, "#p %lu %.1f\n",
                              (unsigned long)(tapIndex + i + 1), g_pitchHz);
@@ -378,14 +402,14 @@ static void imu_pitch_task(void*) {
     // must not stay up: the app would hear a note held, and a game hold
     // could finish on it. Only the log is throttled.
     if (n < 0) {
-      g_pitchHz = 0;
+      pitch_clear();
       g_grav[0] = g_grav[1] = g_grav[2] = 0;   // no reading: none, not stale
       t0 = 0;   // the measurement starts again (see above)
       counted = 0;
       if ((busErrors++ % 1000) == 0)
         Serial.printf("# imu: I2C read failed (%lu)\n", (unsigned long)busErrors);
     } else if (esp_timer_get_time() - lastSample > 100000) {
-      g_pitchHz = 0;
+      pitch_clear();
       g_grav[0] = g_grav[1] = g_grav[2] = 0;
     }
     // Measured up to the last block that came, not to now: during an outage
@@ -659,6 +683,17 @@ static constexpr int kMaxSubs = 2;          // as many as can connect
 static uint16_t g_subs[kMaxSubs] = {0xFFFF, 0xFFFF};  // apps, by handle
 static portMUX_TYPE g_subsMux = portMUX_INITIALIZER_UNLOCKED;
 static bool app_connected() { return g_appConn != 0xFFFF; }
+
+// Whether [h] is an app's link (subscribed to readings), not only the
+// newest one's.
+static bool is_app(uint16_t h) {
+  bool app = false;
+  portENTER_CRITICAL(&g_subsMux);
+  for (int i = 0; i < kMaxSubs; i++)
+    if (g_subs[i] == h) app = true;
+  portEXIT_CRITICAL(&g_subsMux);
+  return app;
+}
 
 // ── Page-turn keys: the pod as a Bluetooth keyboard ─────────────────────
 // Sheet-music apps (forScore, MobileSheets, Newzik...) turn pages with
@@ -1229,6 +1264,12 @@ static void ble_keep_fast() {
     tries = 0;
     dropped = false;
   }
+  // The keyboard host's 8 s are up, retimed or not: it may come back.
+  if (g_advHoldUntil && (int32_t)(millis() - g_advHoldUntil) >= 0) {
+    Serial.println("# link: keyboard host's hold is over");
+    g_advHoldUntil = 0;
+    ble_adv_refresh();
+  }
   NimBLEConnInfo info = srv->getPeerIDInfo(g_appConn);
   const uint16_t now = info.getConnInterval();
   const uint16_t want = g_appRefused ? 24 : 6;
@@ -1242,7 +1283,7 @@ static void ble_keep_fast() {
   }
   // The keyboard host connected (another app's link is left alone): drop
   // it, and hold it off while this one's retimed. Once a connection.
-  if (!dropped && g_hidConn != 0xFFFF && g_hidConn != g_appConn) {
+  if (!dropped && g_hidConn != 0xFFFF && !is_app(g_hidConn)) {
     dropped = true;
     Serial.printf("# link: app at %u with keyboard host %d connected: "
                   "dropping it for a moment\n", now, g_hidConn);
@@ -1368,7 +1409,8 @@ static void ble_init() {
 // it and the pitch's moment, each the low 16 bits of millis(): the app
 // knows the time to within a minute and fills in the rest.
 static void ble_notify(uint16_t raw, uint16_t filt, uint16_t pos10k,
-                       uint16_t pitch10, uint16_t lvl10, uint32_t tofMs) {
+                       uint16_t pitch10, uint16_t lvl10, uint32_t tofMs,
+                       uint32_t pitchMs) {
   if (!posChr || !app_connected()) return;
   if (g_otaActive) return;  // the link is busy with the update
   uint8_t buf[20];
@@ -1383,7 +1425,6 @@ static void ble_notify(uint16_t raw, uint16_t filt, uint16_t pos10k,
     buf[10 + 2 * k] = (uint16_t)v;
     buf[11 + 2 * k] = (uint16_t)v >> 8;
   }
-  const uint32_t pitchMs = g_pitchMs;
   buf[16] = tofMs;    buf[17] = tofMs >> 8;
   buf[18] = pitchMs;  buf[19] = pitchMs >> 8;
   posChr->setValue(buf, sizeof(buf));
@@ -1420,7 +1461,8 @@ static bool ota_busy() { return false; }
 static bool ble_connected() { return false; }
 static void ota_poll() {}
 static void ota_confirm() {}
-static void ble_notify(uint16_t, uint16_t, uint16_t, uint16_t, uint16_t, uint32_t) {}
+static void ble_notify(uint16_t, uint16_t, uint16_t, uint16_t, uint16_t, uint32_t,
+                       uint32_t) {}
 #endif
 
 // ── Slide geometry (mm) — calibrate with cal_offset / cal_len over BLE ──
@@ -1838,15 +1880,17 @@ void loop() {
   }
 
   uint16_t raw = tof_read();
-  // When the reading was taken: the read returns after it.
-  const uint32_t tofMs = millis() - tof_lag_ms();
+  // When the reading was taken, as the sensor's backend stamped it (a
+  // switch to the other range, in the read, would change the budget).
+  const uint32_t tofMs = tof_taken_ms();
   if (!tof_ok()) {
     // No valid reading (often far out in Medium mode, where the crossbar
     // is a weak return). Still tell the app, with raw_mm = 0xFFFF, so it
     // keeps updating (it places the slide from the pitch meanwhile)
     // instead of freezing until the sensor sees the slide again.
+    const PitchNow p = pitch_now();
     ble_notify(TOF_NO_READING, TOF_NO_READING, 0,
-               (uint16_t)(g_pitchHz * 10.0f + 0.5f), level10(), millis());
+               (uint16_t)(p.hz * 10.0f + 0.5f), level10(p.rms), millis(), p.ms);
     Serial.printf("# no reading status=%u mode=%s\n", tof_status_code(),
                   tof_mode_name());
     auto_off_tick(-1);
@@ -1873,9 +1917,10 @@ void loop() {
   else
     setRgb(false, true, false);
 
-  const float pitch = g_pitchHz;
+  const PitchNow pn = pitch_now();
+  const float pitch = pn.hz;
   ble_notify(raw, raw, (uint16_t)(pos * 10000.0f),
-             (uint16_t)(pitch * 10.0f + 0.5f), level10(), tofMs);
+             (uint16_t)(pitch * 10.0f + 0.5f), level10(pn.rms), tofMs, pn.ms);
 
 #if !defined(SLIDEPOD_IMU_CAPTURE) && !defined(SLIDEPOD_IMU_TAP)   // the capture stream has the port to itself
   Serial.print(raw);

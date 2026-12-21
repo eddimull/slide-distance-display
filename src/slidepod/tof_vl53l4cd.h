@@ -68,11 +68,11 @@ static bool tof_prev_ok = false;
 static constexpr uint16_t TOF_L4CD_TIMEOUT_MS = 100;
 static uint32_t tof_timeouts = 0;
 
-// How long before the read returns the reading's moment is (ms): the
-// middle of its budget, and with the mean of two (below) the middle of
-// both.
-static uint16_t tof_lag = 0;
-static uint16_t tof_lag_ms() { return tof_lag; }
+// When the last reading was taken (millis()): the middle of its budget,
+// and with the mean of two (below) the middle of both. Stamped as it's
+// read, before a budget change.
+static uint32_t tof_taken = 0;
+static uint32_t tof_taken_ms() { return tof_taken; }
 
 static bool tof_init() {
   tof.setTimeout(TOF_L4CD_TIMEOUT_MS);
@@ -97,6 +97,7 @@ static void tof_stop() {
 }
 static uint16_t tof_read() {
   const uint16_t raw = tof.read();
+  const uint32_t readAt = millis();
   const bool timedOut = tof.timeoutOccurred();
   tof_status = timedOut ? 255 : tof.ranging_data.range_status;
   tof_valid = tof_status <= 2;
@@ -105,12 +106,13 @@ static uint16_t tof_read() {
     if (++tof_timeouts <= 5 || tof_timeouts % 50 == 0)
       Serial.printf("# tof timeout (%lu): restarting ranging\n",
                     (unsigned long)tof_timeouts);
+    tof_taken = readAt;
     tof_set_far(tof_far);
     return raw;
   }
   const uint16_t budget = tof_far ? TOF_L4CD_FAR_MS : TOF_L4CD_NEAR_MS;
   const bool averaged = tof_valid && tof_prev_ok;
-  tof_lag = averaged ? budget : budget / 2;
+  tof_taken = readAt - (averaged ? budget : budget / 2);
   const uint16_t mm = averaged ? (raw + tof_prev_mm + 1) / 2 : raw;
   tof_prev_mm = raw;
   tof_prev_ok = tof_valid;

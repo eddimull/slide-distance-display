@@ -450,17 +450,29 @@ class _HomePageState extends State<HomePage> {
   void _onReading(SlideData? raw) {
     final now = DateTime.now();
     if (raw != null) _lastPacket = now;
+    // When the reading was taken, not when it came: a 0.6.12+ pod says
+    // (see PodClock); kept in order. The smoothing goes by it too: the
+    // radio bunches packets, and by their arrival a bunch is all at once.
+    var t = now;
+    final stamp = raw?.tofMs;
+    if (stamp != null) {
+      t = _podClock.reading(stamp, now);
+      _podTimed = true;
+    }
+    final lastT = _lastFrameT;
+    if (lastT != null && t.isBefore(lastT)) t = lastT;
+    _lastFrameT = t;
     double? filt;
     if (raw != null && raw.hasRange) {
       // A gap: start the smoothing afresh rather than glide from where the
       // slide was before it.
-      if (now.difference(_lastRange) > const Duration(milliseconds: 150)) {
+      if (t.difference(_lastRange) > const Duration(milliseconds: 150)) {
         _smooth.reset();
       }
-      _lastRange = now;
+      _lastRange = t;
       // Smooth the raw reading here (the pod sends it unfiltered), then map
       // through the calibrated geometry rather than the firmware's guess.
-      filt = _smooth.update(raw.rawMm.toDouble(), now);
+      filt = _smooth.update(raw.rawMm.toDouble(), t);
     }
 
     // Mock pitch: simulate a detected frequency in mock mode
@@ -549,25 +561,17 @@ class _HomePageState extends State<HomePage> {
     // screen all listen to these.
     _podLevel.value = raw?.levelMg;
     _podGravity.value = raw?.gravityMg;
-    // When the reading was taken, not when it came: a 0.6.12+ pod says
-    // (see PodClock); kept in order.
-    var t = now;
     DateTime? freqT;
-    final stamp = raw?.tofMs;
     if (stamp != null) {
-      t = _podClock.reading(stamp, now);
-      _podTimed = true;
       // The pod's pitch, when its sound was (the middle of its window),
       // when it's the pod's: not the distance reading's time.
       final ps = raw?.pitchMs;
       if (ps != null && (_podHears || raw?.pitchHz != null)) {
+        // Its own time, even after the distance reading's: a far reading
+        // is an average, older than the pitch window can be.
         freqT = _podClock.pitch(ps, now);
-        if (freqT != null && freqT.isAfter(t)) freqT = t;
       }
     }
-    final lastT = _lastFrameT;
-    if (lastT != null && t.isBefore(lastT)) t = lastT;
-    _lastFrameT = t;
     _frames.add((
       t: t,
       mm: filt,
@@ -1020,7 +1024,9 @@ class _HomePageState extends State<HomePage> {
                   frames: _frames.stream,
                   cal: _cal,
                   ensureMic: _ensurePitch,
-                  timed: () => _podTimed),
+                  // Dated readings and the pod's own pitch: the mic's
+                  // lateness isn't dated.
+                  timed: () => _podTimed && _podHears),
               pod: () => _source.isMock ? null : _source.pod,
               account: kept ? account : null,
               best: kept ? training.history?.speed ?? const {} : const {},

@@ -487,8 +487,9 @@ class _SpeedPracticeScreenState extends State<SpeedPracticeScreen>
 
   void _frame(CalFrame f) {
     if (_done || !_m.running) return;
+    // When the pod says its pitch was, as the round has it.
     final now = widget.clock == null
-        ? f.t.difference(_epoch).inMilliseconds
+        ? (f.freqT ?? f.t).difference(_epoch).inMilliseconds
         : _now;
     _frames.add((
       ms: (_m.beatAt(now) * _m.msPerBeat).round(),
@@ -912,6 +913,7 @@ class _SpeedPlayScreenState extends State<SpeedPlayScreen>
     // it's taken back, or sounds once).
     final s = _scheduler;
     if (s != null &&
+        _m.clickOn &&
         _preClicked == null &&
         _judging == null &&
         _m.running &&
@@ -993,12 +995,16 @@ class _SpeedPlayScreenState extends State<SpeedPlayScreen>
         }
       }
     }
+    // As the log has it: a note 40.04 cents off is the 40.0 the server
+    // scores, here too.
     final pass = [
       for (final (j, r) in p.readings.indexed)
-        measureSpeedNote(
-          r,
-          sound: _soundFor(p, j, r),
-          next: _nextCents(p.notes, j),
+        SpeedRound.asLogged(
+          measureSpeedNote(
+            r,
+            sound: _soundFor(p, j, r),
+            next: _nextCents(p.notes, j),
+          ),
         ),
     ];
     _passes.add(pass);

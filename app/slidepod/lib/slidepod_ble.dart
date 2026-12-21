@@ -494,6 +494,15 @@ class SlidePodBle implements SlidePodSource {
   bool _keep = false;
   bool _retrying = false;
 
+  /// Bumped by each connect the player asks for, a disconnect and dispose:
+  /// an attempt from before (a retry for the old pod, a setup that was
+  /// still going) stops where it is.
+  int _attempt = 0;
+  bool _disposed = false;
+
+  /// The player disconnected (until they connect again).
+  bool _stopped = false;
+
   /// Trying to get a dropped link back.
   bool get reconnecting => _retrying;
 
@@ -622,7 +631,14 @@ class SlidePodBle implements SlidePodSource {
     await connect(results.first.device);
   }
 
-  Future<void> connect(BluetoothDevice device, {Duration? timeout}) async {
+  Future<void> connect(BluetoothDevice device, {Duration? timeout}) {
+    _stopped = false;
+    return _connect(device, ++_attempt, timeout: timeout);
+  }
+
+  Future<void> _connect(BluetoothDevice device, int attempt,
+      {Duration? timeout}) async {
+    if (attempt != _attempt || _disposed) return;
     _device = device;
 
     _stateSub?.cancel();
@@ -644,19 +660,33 @@ class SlidePodBle implements SlidePodSource {
     });
 
     _ready = false;
+    await device.connect(
+      license: License.nonprofit,
+      autoConnect: false,
+      timeout: timeout ?? const Duration(seconds: 35),
+    );
     try {
-      await device.connect(
-        license: License.nonprofit,
-        autoConnect: false,
-        timeout: timeout ?? const Duration(seconds: 35),
-      );
       await _setUp(await device.discoverServices());
-      _keep = true;
-    } finally {
-      // Set up, or as far as it got: either way the link's the app's now.
-      _ready = true;
-      if (_linked) _connectionController.add(true);
+    } catch (_) {
+      // Linked, but no readings coming (discovery or the subscription
+      // failed): not connected. Let it go; a retry tries it all again.
+      _notifySub?.cancel();
+      _notifySub = null;
+      await device.disconnect();
+      rethrow;
     }
+    // Superseded meanwhile (another pod, a disconnect): not this one's to
+    // tell, nor its link to keep (unless it's the same pod, being
+    // connected again).
+    if (attempt != _attempt || _disposed) {
+      if (_disposed || _stopped || _device?.remoteId != device.remoteId) {
+        await device.disconnect();
+      }
+      return;
+    }
+    _keep = true;
+    _ready = true;
+    if (_linked) _connectionController.add(true);
   }
 
   Future<void> _setUp(List<BluetoothService> services) async {
@@ -691,6 +721,12 @@ class SlidePodBle implements SlidePodSource {
       await blink();
       for (final chr in svc.characteristics) {
         if (chr.characteristicUuid == _posUuid) {
+          // A phone bonded with the pod (its keyboard host too) has its
+          // subscription restored as the link's encrypted: writing it on
+          // again changes nothing, and the pod (0.6.13) only sends to an app
+          // it saw subscribe. Off, then on, it sees.
+          // (The phone doesn't know it was restored: always.)
+          await chr.setNotifyValue(false);
           await chr.setNotifyValue(true);
           _notifySub = chr.onValueReceived.listen((bytes) {
             _dataController.add(SlideData.fromBytes(bytes));
@@ -862,14 +898,25 @@ class SlidePodBle implements SlidePodSource {
     await ctrl.setNotifyValue(true);
     // It reboots into the update: the update screen reconnects it.
     _keep = false;
-    await runOta(
-      _BleOtaLink(ctrl, data,
-          // The browser doesn't say the MTU; 240 fits Chrome's usual 247+.
-          kIsWeb ? 240 : (device.mtuNow - 3 - 4).clamp(16, 500)),
-      image,
-      build,
-      onProgress: onProgress,
-    );
+    final attempt = _attempt;
+    try {
+      await runOta(
+        _BleOtaLink(ctrl, data,
+            // The browser doesn't say the MTU; 240 fits Chrome's usual 247+.
+            kIsWeb ? 240 : (device.mtuNow - 3 - 4).clamp(16, 500)),
+        image,
+        build,
+        onProgress: onProgress,
+      );
+    } catch (_) {
+      // Not updated: it's still the pod they connected, to keep (unless
+      // they've disconnected meanwhile).
+      if (attempt == _attempt && !_disposed) {
+        _keep = true;
+        if (!_linked) _retry();
+      }
+      rethrow;
+    }
   }
 
   @override
@@ -908,14 +955,18 @@ class SlidePodBle implements SlidePodSource {
     final device = _device;
     if (_retrying || device == null) return;
     _retrying = true;
+    // For this pod, as long as nothing newer has been asked for.
+    final attempt = _attempt;
+    bool mine() => attempt == _attempt && !_disposed && _keep;
     try {
-      for (var k = 1; _keep && !_linked; k++) {
+      for (var k = 1; mine() && !_linked; k++) {
         final wait = Duration(seconds: k);
         await Future<void>.delayed(
             wait < _maxRetryWait ? wait : _maxRetryWait);
-        if (!_keep || _linked) break;
+        if (!mine() || _linked) break;
         try {
-          await connect(device, timeout: const Duration(seconds: 10));
+          await _connect(device, attempt,
+              timeout: const Duration(seconds: 10));
         } catch (_) {
           // Not there yet.
         }
@@ -928,6 +979,8 @@ class SlidePodBle implements SlidePodSource {
   @override
   Future<void> disconnect() async {
     _keep = false;
+    _attempt++;
+    _stopped = true;
     _notifySub?.cancel();
     _notifySub = null;
     await _device?.disconnect();
@@ -936,6 +989,8 @@ class SlidePodBle implements SlidePodSource {
   @override
   void dispose() {
     _keep = false;
+    _attempt++;
+    _disposed = true;
     _notifySub?.cancel();
     _stateSub?.cancel();
     _powerSub?.cancel();

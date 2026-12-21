@@ -377,6 +377,19 @@ void main() {
       expect(t, [80]); // 880 to 960
     });
 
+    test('out and back: where the middle note sat ends at the last', () {
+      // A B A at 60 bpm: 100 mm, 300 mm from 1,000, 100 mm from 2,000 to
+      // 4,000 (held through the rest). B's place is its own readings,
+      // not B's and the last A's together.
+      final track = [
+        for (var t = -200; t < 900; t += 20) (ms: t, mm: 100.0),
+        for (var t = 960; t < 1900; t += 20) (ms: t, mm: 300.0),
+        for (var t = 1960; t < 4000; t += 20) (ms: t, mm: 100.0),
+      ];
+      final t = travelTimes(track, 1000, [note(-200), note(-40), note(-40)]);
+      expect(t, [80, 80]);
+    });
+
     test("the same place, or a note missed: can't tell", () {
       final track = [for (var t = -200; t < 2000; t += 20) (ms: t, mm: 100.0)];
       expect(travelTimes(track, 1000, [note(-200), note(-200)]), [null]);
@@ -407,6 +420,16 @@ void main() {
       expect(
         practiceDelayMs(
           [for (var t = -500; t < 4600; t += 20) (ms: t, freq: null)],
+          practiceNotes,
+          1000,
+        ),
+        isNull,
+      );
+      // F3 held the whole bar, its first reading just inside the window:
+      // no onset.
+      expect(
+        practiceDelayMs(
+          [for (var t = -490; t < 4600; t += 20) (ms: t, freq: hz(53))],
           practiceNotes,
           1000,
         ),
@@ -856,6 +879,31 @@ void main() {
           (ms: r.ms, mm: r.mm, cents: r.ms < 240 ? r.cents : -400.0),
       ];
       expect(measureSpeedNote(other).leftMs, 240);
+      // The last note's next is the figure's first again, an octave down
+      // in an arpeggio: a slip to it is still the pod.
+      expect(measureSpeedNote(readings, next: -1200).leftMs, isNull);
+    });
+
+    test('a half step on, the next note a little sharp is the next note', () {
+      // F3 held, then E3 2 cents sharp from 550 ms: 98 cents from F3,
+      // nearer E3 (100 down).
+      final readings = [
+        for (var ms = -200; ms <= 900; ms += 10)
+          (ms: ms, mm: 6.0, cents: ms < 0 ? null : (ms < 550 ? 4.0 : -98.0)),
+      ];
+      final n = measureSpeedNote(readings, next: -100);
+      expect(n.leftMs, 550);
+      expect(n.cents, 4.0);
+    });
+
+    test('the log rounds to a tenth, and so does the round', () {
+      final n = SpeedRound.asLogged((
+        arriveMs: 12,
+        mm: 3.04,
+        cents: 40.05,
+        leftMs: null,
+      ));
+      expect(n, (arriveMs: 12, mm: 3.0, cents: 40.1, leftMs: null));
     });
 
     test('past where the slide is judged: by the pitch alone', () {
