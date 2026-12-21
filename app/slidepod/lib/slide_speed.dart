@@ -44,6 +44,33 @@ enum SpeedLevel {
       [46, 41], // B♭2–F2, 1st–6th
     ],
   ]),
+  // Two notes' pairs turned round: the slide coming in.
+  twoNotesIn('Two notes in', 'Two half notes, the slide coming in', [
+    [
+      [52, 53], // E3–F3, 2nd–1st
+      [45, 46], // A2–B♭2, 2nd–1st
+      [57, 58], // A3–B♭3, 2nd–1st
+      [50, 51], // D3–E♭3, 4th–3rd
+    ],
+    [
+      [51, 53], // E♭3–F3, 3rd–1st
+      [44, 46], // A♭2–B♭2, 3rd–1st
+      [55, 57], // G3–A3, 4th–2nd
+      [48, 50], // C3–D3, 6th–4th
+    ],
+    [
+      [50, 53], // D3–F3, 4th–1st
+      [43, 46], // G2–B♭2, 4th–1st
+      [55, 58], // G3–B♭3, 4th–1st
+      [48, 51], // C3–E♭3, 6th–3rd
+    ],
+    [
+      [47, 51], // B2–E♭3, 7th–3rd
+      [48, 52], // C3–E3, 6th–2nd
+      [48, 53], // C3–F3, 6th–1st
+      [41, 46], // F2–B♭2, 6th–1st
+    ],
+  ]),
   boomerang('Boomerang', 'Out and back: A B A', [
     [
       [53, 52, 53], // F3 E3 F3: 1 2 1
@@ -146,9 +173,9 @@ enum SpeedLevel {
   /// The notes of a pass of figure [i], each [noteBeats] long.
   List<int> pass(int i) => figures[i];
 
-  /// How long each note is (beats): Two notes' are half notes, a bar
-  /// between them; the others' quarters.
-  int get noteBeats => this == twoNotes ? 2 : 1;
+  /// How long each note is (beats): Two notes' (out and in) are half
+  /// notes, a bar between them; the others' quarters.
+  int get noteBeats => this == twoNotes || this == twoNotesIn ? 2 : 1;
 
   /// Its game on the server: speed_two_notes, speed_four_note.
   String get game =>

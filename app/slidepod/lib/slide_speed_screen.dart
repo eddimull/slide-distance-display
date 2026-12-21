@@ -212,7 +212,7 @@ class _SpeedLevelsScreenState extends State<SpeedLevelsScreen> {
       appBar: AppBar(
         backgroundColor: Seventh.ground,
         foregroundColor: Seventh.text,
-        title: const Text('Slide Speed', style: Seventh.screenTitle),
+        title: const Text('Movement', style: Seventh.screenTitle),
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
@@ -491,7 +491,7 @@ class _SpeedPracticeScreenState extends State<SpeedPracticeScreen>
                       children: [
                         Text('PRACTICE · NOT SCORED', style: Seventh.label),
                         SizedBox(height: 2),
-                        Text('Slide Speed', style: Seventh.screenTitle),
+                        Text('Movement', style: Seventh.screenTitle),
                       ],
                     ),
                   ),
@@ -995,7 +995,7 @@ class _SpeedPlayScreenState extends State<SpeedPlayScreen>
                           style: Seventh.label,
                         ),
                         const SizedBox(height: 2),
-                        const Text('Slide Speed', style: Seventh.screenTitle),
+                        const Text('Movement', style: Seventh.screenTitle),
                       ],
                     ),
                   ),
@@ -1419,7 +1419,7 @@ class _SpeedEndScreenState extends State<SpeedEndScreen> {
           children: [
             Text(r.level.title.toUpperCase(), style: Seventh.label),
             const SizedBox(height: 4),
-            const Text('Slide Speed', style: Seventh.screenTitle),
+            const Text('Movement', style: Seventh.screenTitle),
             const SizedBox(height: 14),
             Text(
               top == null ? 'No clean pass this time' : 'Clean at $top bpm',

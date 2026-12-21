@@ -187,6 +187,15 @@ void main() {
     test('two notes are two half notes; the others quarters', () {
       expect(SpeedLevel.twoNotes.pass(0), [53, 52]);
       expect(SpeedLevel.twoNotes.noteBeats, 2);
+      // Two notes in: Two notes' pairs turned round, the slide coming in.
+      expect(SpeedLevel.values[1], SpeedLevel.twoNotesIn);
+      expect(SpeedLevel.twoNotesIn.noteBeats, 2);
+      expect(SpeedLevel.twoNotesIn.game, 'speed_two_notes_in');
+      for (final (k, t) in SpeedLevel.twoNotes.tiers.indexed) {
+        expect(SpeedLevel.twoNotesIn.tiers[k], [
+          for (final f in t) f.reversed.toList(),
+        ]);
+      }
       expect(SpeedLevel.boomerang.noteBeats, 1);
       expect(SpeedLevel.boomerang.pass(0), [53, 52, 53]);
       expect(SpeedLevel.arpeggios.pass(0).length, 4);
