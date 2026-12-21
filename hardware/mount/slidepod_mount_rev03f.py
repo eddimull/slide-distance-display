@@ -48,7 +48,7 @@ P.update(
     SIDE_W=2.6,         # side blocks on both sides, beyond the tray's walls: the cover screws
     USB_NOTCH=(15.0, -24.0),   # -X side block cut away for the plug: z length, up to this y
     SNAP_GAP_X=1.1,     # room behind the board's snap finger, cut into the side block
-    # cover screws: M2 x 8 pan-head self-tappers (head <= 4.0 dia, <= 1.5 tall; 6.6 mm in
+    # cover screws: M2 x 8 pan-head (machine screws into printed threads, SCREW_THREAD; was self-tappers) (head <= 4.0 dia, <= 1.5 tall; 6.6 mm in
     # the block, tip 1.4 mm short of the pilot's end), up through the cover into the side
     # blocks, (side, z): -X just ahead of the plug notch (z 2.6-17.6) and at the front,
     # clear of the snap finger; +X behind the button pin and at the front. The brace
@@ -81,13 +81,19 @@ P.update(
 P.update(
     BOARD_FIT=0.4,
     # M2 self-tappers split the body at a 1.6 pilot: 1.85, with a countersink at its mouth
-    SCREW_PILOT=1.85, PILOT_CSK=0.4,
+    SCREW_PILOT=1.85, PILOT_CSK=0.0,   # 0.4 before the printed threads (review: thinned the web)
     # a 1.0 mm cover was very flimsy; 1.5 printed solid. It's printed in clear resin, so the
     # LEDs show through it: no LED holes
     LID_T=1.5, LED_HOLES=False,
-    # the button pin slides in its channel: 0.3 a side, not 0.15; and the bare switch lever
+    # the button pin slides in its channel: 0.3 a side, not 0.15 (rev 0.2); rev 0.3 prints at
+    # 0.3 still needed the body sanded every time, so 0.45; and the bare switch lever
     # on rev 0.2 was too small to work with a fingertip, so the pin stands further out
-    PIN_CLR=0.3, PIN_PROUD=1.5,
+    PIN_CLR=0.45, PIN_PROUD=1.5,
+    PIN_CLR_BODY=0.6,   # the body's half of the channel (the part that kept needing sanding)
+    # a wide head on the pin, outside the wall, so a player finds and presses it without
+    # looking: z width, y height, thickness, gap to the wall at rest (more than the pin's
+    # 0.35 of travel to the switch), corner radius. None: a plain pin end, PIN_PROUD out
+    PIN_HEAD=(7.0, 6.0, 1.5, 0.8, 1.5),
     # flexing snaps didn't hold on rev 0.2 (and resin is brittle): no board snap; two posts
     # under the cover press the board's bare strip below the module (board y 16.7-20, x 0-20)
     SNAP_ZS=(),
@@ -97,7 +103,63 @@ P.update(
     # tall, so its tunnel runs from just under the top (WALL) down past the underside: the back
     # wall and brace rail carry on down the brace as a tab, BRACE_TAB_FLOOR under the tunnel
     STRAP_W=26.0, BRACE_STRAP_Y0=None, BRACE_TAB_FLOOR=1.2,
+    # the fin goes in with the board, dropped in from the cover side: its sensor and caps stand
+    # 1.56 / 0.8 proud of it into the front wall, so their windows run on up to the rim as a
+    # notch the cover closes (the first print had no way past the wall). Fin slot 0.3 a side
+    FIN_FIT=0.3, FIN_DROP_IN=True,
+    # a finger on the cover reaches down the fin slot onto the fin's top edge, beside the flex
+    # tail, so the fin can't ride up out of its slot: (gap to the fin's edge, clearance to the
+    # slot walls a side, clearance to the tail). None: no finger
+    FIN_HOLD=(0.15, 0.25, 0.4),
+    # the cover fills the front notch back in once the fin is home: a block down to the sensor
+    # window and the caps, and a skin in front of the caps (they sit 0.76 behind the sensor's
+    # face, so the skin comes out level with it). Clearance to the notch a side; None: open
+    NOTCH_PLUG=0.3,
+    # 2026-12-17 design review (SLA fits and strength):
+    # - the cover's head recesses broke through (1.6 deep in a 1.5 plate, 4.0 wide = an M2 pan
+    #   head's max) and the threads sat 0.5-0.66 from the board pocket: wider side blocks, screws
+    #   further in, a shallower roomier recess, no countersink on the threads
+    SIDE_W=4.0, SCREW_X_IN=3.3, HEAD_D=4.4, HEAD_SINK=1.0,   # thread 1.15 off the pocket
+    LID_BACK_CLR=0.25,      # cover's back face to the body's back wall (was 0.02: it bound)
+    BOARD_HOOK_GAP=0.3,     # board face to the underside of the top lip (was 0.1), and a
+    HOOK_LEAD=0.4,          # lead-in chamfer on the lip for the board's tipped-in edge
+    # ribs on the -X pocket wall so the board sits 0.1 off it: a button press can't shove the
+    # board 0.4 sideways before the switch moves: (rib proud of the wall, rib z width)
+    BOARD_RIBS=(0.3, 1.5),
+    PIN_FLANGE=(5.2, 0.8),  # 4.4 left a 0.1 catch in the 0.6-clearance body channel
+    FRONT_WALL=1.3,         # nothing (sensor, cap skin) stands proud of the front face
+    # printed M2 x 0.4 threads in the cover-screw holes (M2 x 8 machine screws, not self-
+    # tappers, which wedge the resin apart): (pitch, major dia, radial clearance), None = plain
+    # pilot. The tool's crests are cut 0.1 flat and the hole's crests stay at the 1.6 tap drill
+    SCREW_THREAD=(0.4, 2.0, 0.1),
+    # the printed channel measured 3.4 tall against the 2.3 shaft: 1.1 of rattle, so the pin
+    # dropped onto the body floor and its flange caught the board. The shaft (outside the
+    # flange) grows this much on its body side only; flange unchanged
+    PIN_SHAFT_GROW=1.0,
+    # optional button variant (_button_nub): the flange's inner face is cut back and a nub stands
+    # out of it on the switch stem's centre: (z width, height, flange cut back = nub length).
+    # Printed 2026-12: it didn't press as well as the flat face, so it's off
+    PIN_NUB=None,
 )
+
+
+def thread_tool(pitch, major, clr, length):
+    """Solid that cuts an internal thread: a core at the tap drill plus a 60 deg ridge swept
+    along a helix, axis +Y from the origin, `length` long."""
+    h = 0.866 * pitch
+    r_min = major / 2 - 5 / 8 * h + clr          # the hole's crest (about 1.6 dia for M2)
+    r_max = major / 2 + h / 8 + clr              # the tool's flat crest, past the major dia
+    core = Part.makeCylinder(r_min + 0.01, length, V(0, 0, 0), V(0, 0, 1))
+    half = pitch / 2 - 0.02                      # ridge half-width at the core
+    tip = max(0.03, half - (r_max - r_min) * math.tan(math.radians(30)))
+    prof = Part.makePolygon([V(r_min - 0.05, 0, -half), V(r_max, 0, -tip), V(r_max, 0, tip),
+                             V(r_min - 0.05, 0, half), V(r_min - 0.05, 0, -half)])
+    helix = Part.makeHelix(pitch, length + pitch, r_min)
+    ridge = Part.Wire(helix).makePipeShell([prof], True, True)
+    tool = core.fuse(ridge).common(Part.makeCylinder(r_max + 0.1, length, V(0, 0, 0),
+                                                     V(0, 0, 1)))
+    tool.rotate(V(0, 0, 0), V(1, 0, 0), -90)     # +Z -> +Y
+    return tool
 
 
 def build(p):
@@ -118,7 +180,7 @@ def build(p):
     bat_x1 = p['BAT_X1']
     bat_x0 = bat_x1 - p['BAT_T']
     x_board = bat_x1 + p['BACK_PARTS']
-    x_hook = x_board + p['BOARD_T'] + 0.1
+    x_hook = x_board + p['BOARD_T'] + p.get('BOARD_HOOK_GAP', 0.1)
     x_top = x_board + p['BOARD_T'] + p['LIP']
     x_out = bat_x0 - p['BAT_FIT'] - p['WALL']
     pz0 = p['BACK_WALL']
@@ -157,22 +219,43 @@ def build(p):
 
     inner = box(x_out, x_top, oy0, oy1, 0, L)
     inner = inner.cut(box(x_board, x_top + 1, py0, py1, pz0, pz1))
-    inner = inner.cut(box(bat_x0 - p['BAT_FIT'], x_board + 0.01, by0, by1, bz0, bz1))
+    # BAT_ROOF: stop the battery pocket this far above the cell (None: up to the board), so a
+    # cell as wide as the board leaves the ledges the board rests on
+    bat_top = x_board + 0.01 if p.get('BAT_ROOF') is None else bat_x1 + p['BAT_ROOF']
+    inner = inner.cut(box(bat_x0 - p['BAT_FIT'], bat_top, by0, by1, bz0, bz1))
     inner = inner.cut(box(bat_x1, x_board + 0.01, py0 + p['LEDGE'], py1 - p['LEDGE'],
                           pz0 + p['LEDGE'], pz1 - p['LEDGE']))
     inner = inner.cut(box(fx0, x_top + 1, fy0, fy1, fz0 - 0.01, fz1))
     wx = p['SENSOR_W'] / 2 + p['WINDOW_CLR']
     wy = p['SENSOR_HT'] / 2 + p['WINDOW_CLR']
-    inner = inner.cut(box(sen_x - wx, sen_x + wx, p['SENSOR_Y'] - wy, p['SENSOR_Y'] + wy, fz1 - 0.2,
-                          L + 1))
     c0, c1, cy0, cy1 = p['CAPS']
-    inner = inner.cut(box(c0 - 0.3, c1 + 0.3, cy0 - 0.3, cy1 + 0.3, fz1 - 0.2, L + 1))
+    drop = p.get('FIN_DROP_IN')
+    inner = inner.cut(box(sen_x - wx, x_top + 1 if drop else sen_x + wx,
+                          p['SENSOR_Y'] - wy, p['SENSOR_Y'] + wy, fz1 - 0.2, L + 1))
+    inner = inner.cut(box(c0 - 0.3, x_top + 1 if drop else c1 + 0.3, cy0 - 0.3, cy1 + 0.3,
+                          fz1 - 0.2, L + 1))
     ty1 = p['SENSOR_Y'] + p['TAIL_W'] / 2 + 0.2      # the tail, level with the sensor
     ty0 = p['SENSOR_Y'] - p['TAIL_W'] / 2 - 0.2
     inner = inner.cut(box(bat_x1, x_board + 0.01, ty0, ty1, pz1 - p['LEDGE'] - 0.01, fz0 + 0.01))
     inner = inner.cut(box(x_board - 1.5, x_top + 1, oy0 - 1, py0 + 0.01,
                           p['USB_Z'] - p['USB_HALF'], p['USB_Z'] + p['USB_HALF']))
-    inner = inner.fuse(box(x_hook, x_top, py1 - p['TOP_LIP'], py1 + 0.01, pz0 + 1.0, pz1 - 1.0))
+    # the lip starts at the button pin's pocket if it would leave a stub under 1 mm before it
+    pk0 = p['BTN_Z'] - p['PIN_FLANGE'][0] / 2 - (p.get('PIN_CLR_BODY') or p['PIN_CLR'])
+    lip_z0 = pz0 + 1.0 if pk0 - (pz0 + 1.0) >= 1.0 else max(pk0, pz0 + 1.0)
+    lip = box(x_hook, x_top, py1 - p['TOP_LIP'], py1 + 0.01, lip_z0, pz1 - 1.0)
+    hl = p.get('HOOK_LEAD') or 0
+    if hl:
+        yl = py1 - p['TOP_LIP']
+        lip = lip.cut(prism([(x_hook - 0.01, yl - 0.01, lip_z0 - 1), (x_hook + hl, yl - 0.01, lip_z0 - 1),
+                             (x_hook - 0.01, yl + hl, lip_z0 - 1)], (0, 0, pz1 - lip_z0 + 2)))
+    inner = inner.fuse(lip)
+    br = p.get('BOARD_RIBS')
+    if br:
+        rh, rw = br
+        uz1 = p['USB_Z'] + p['USB_HALF']
+        for rz in ((uz1 + pz1) / 2, pz1 - 3.0):
+            inner = inner.fuse(box(x_board - 0.01, x_board + p['BOARD_T'] + 0.2, py0 - 0.01,
+                                   py0 + rh, rz - rw / 2, rz + rw / 2))
     n = 2 ** -0.5
     hw, s = p['SNAP_W'] / 2, p['SNAP_SLIT']
     root = x_top - p['SNAP_LEN']
@@ -253,8 +336,40 @@ def build(p):
     body = body.cut(path.makePipeShell([prof], True, False))
 
     # --- cover: the pod's underside ---------------------------------------------------------
-    lid_old = box(x_top, lid_out, x_l - TX, x_r - TX, pz0 + 0.02, L)
+    lid_old = box(x_top, lid_out, x_l - TX, x_r - TX, pz0 + p.get('LID_BACK_CLR', 0.02), L)
     lid_old = lid_old.cut(box(x_top - 0.01, lid_in, py0, py1, pz0, pz1))
+    npl = p.get('NOTCH_PLUG')
+    if npl and p.get('FIN_DROP_IN'):
+        # one block filling the merged sensor + caps notch (clearance npl only on its outer
+        # sides, none where the two notches meet), down to the sensor window over the sensor
+        # and to the caps over the caps, then a skin in front of the caps out to the front face
+        np_face = fz0 + ff + p['FIN_T']                 # fin's front face: the parts sit on it
+        np_z0, np_z1 = fz1 + 0.05, L
+        np_y0 = p['SENSOR_Y'] - wy + npl                 # sensor side of the notch
+        np_y1 = cy1 + 0.3 - npl                          # caps side
+        y_mid = p['SENSOR_Y'] + wy                       # sensor window's edge toward the caps
+        np_plug = box(sen_x + wx, x_top + 0.01, np_y0, y_mid + 0.01, np_z0, np_z1)
+        np_plug = np_plug.fuse(box(c1 + 0.6, x_top + 0.01, y_mid - 0.01, np_y1, np_z0, np_z1))
+        np_skin0 = np_face + p['CAPS_T'] + 0.2
+        assert np_z1 - np_skin0 >= 0.5, 'skin over the caps too thin'
+        sk_y0 = max(cy0 - 0.3 + npl, p['SENSOR_Y'] + p['SENSOR_HT'] / 2 + 0.3)
+        np_plug = np_plug.fuse(box(c0 - 0.3 + npl, c1 + 0.61, sk_y0, np_y1, np_skin0, np_z1))
+        lid_old = lid_old.fuse(np_plug)
+    fh = p.get('FIN_HOLD')
+    if fh:
+        hg, hc, ht = fh
+        hy0 = p['SENSOR_Y'] + p['TAIL_W'] / 2 + ht
+        hy1 = p['SENSOR_Y'] + p['FIN_UP']
+        assert hy1 - hy0 >= 2.0, 'fin hold-down finger too narrow beside the tail'
+        lid_old = lid_old.fuse(box(p['FIN_X1'] + hg, x_top + 0.01, hy0, hy1,
+                                   fz0 + hc, fz1 - hc))
+        if npl and p.get('FIN_DROP_IN'):
+            # one piece: the notch plug carried back over the fin's top edge to meet the
+            # finger (no hairline gap between them); the flex tail lies further back, at z <=
+            # fz0 + 0.42
+            lid_old = lid_old.fuse(box(p['FIN_X1'] + hg, x_top + 0.01,
+                                       p['SENSOR_Y'] - wy + npl, np_y1, fz1 - hc - 0.01,
+                                       fz1 + 0.06))
     lid_old = lid_old.cut(box(x_top - 1, lid_out + 1, x_l - TX - 1, py0 + 0.3,
                               p['USB_Z'] - p['USB_HALF'], p['USB_Z'] + p['USB_HALF']))
     for lz in (p['LEDS'] if p['LED_HOLES'] else ()):
@@ -272,12 +387,20 @@ def build(p):
     lid = lid.cut(box(x_l - 1, x_w + 0.02, y_bot - 1, y_rim + 0.01, p['USB_Z'] - uz / 2,
                       p['USB_Z'] + uz / 2))
     screws = []
+    th = p.get('SCREW_THREAD')
+    if th:
+        th_tool = thread_tool(th[0], th[1], th[2], p['SCREW_DEPTH'] + 0.5)
+        th_r = th[1] / 2 - 5 / 8 * 0.866 * th[0] + th[2]
     for side_, zs in p['SCREWS']:
         xs = x_l + p['SCREW_X_IN'] if side_ < 0 else x_r - p['SCREW_X_IN']
         lid = lid.cut(cyl((xs, y_bot - 1, zs), (xs, y_rim + 1, zs), p['SCREW_CLEAR'] / 2))
         lid = lid.cut(cyl((xs, y_bot - 1, zs), (xs, y_bot + p['HEAD_SINK'], zs), p['HEAD_D'] / 2))
         body = body.cut(cyl((xs, y_rim - 0.5, zs), (xs, y_rim + p['SCREW_DEPTH'], zs),
-                            p['SCREW_PILOT'] / 2))
+                            p['SCREW_PILOT'] / 2 if not th else th_r))
+        if th:
+            t = th_tool.copy()
+            t.translate(V(xs, y_rim - 0.5, zs))
+            body = body.cut(t)
         cs = p['PILOT_CSK']
         if cs > 0:
             body = body.cut(Part.makeCone(p['SCREW_PILOT'] / 2 + cs + 0.5, p['SCREW_PILOT'] / 2,
@@ -297,14 +420,53 @@ def build(p):
     # the board's top lip is notched round the switch
     notch = box(xe - 4.5, nx(py1) + 0.01, y_rim - 0.01, ny(x_hook) + 0.01,
                 bz - p['BTN_BODY'][0] / 2 - 0.4, bz + p['BTN_BODY'][0] / 2 + 0.4)
-    body = body.cut(pocket).cut(shaft).cut(notch)
+    cb = p.get('PIN_CLR_BODY') or c                 # roomier channel in the body than the cover
+    ya_b, yb_b = ny(pd1 + cb), ny(pd0 - cb)
+    pocket_b = box(xe - 0.5, xf1 + p['PIN_FLOAT'], ya_b, yb_b, bz - fw / 2 - cb, bz + fw / 2 + cb)
+    shaft_b = box(xf1, x_r + 1, ya_b, yb_b, bz - p['PIN_W'] / 2 - cb, bz + p['PIN_W'] / 2 + cb)
+    body = body.cut(pocket_b).cut(shaft_b).cut(notch)
     lid = lid.cut(pocket).cut(shaft)
-    pin = box(xp0, xf1, ny(pd1), ny(pd0), bz - fw / 2, bz + fw / 2).fuse(
-        box(xf1 - 0.01, x_r + p['PIN_PROUD'], ny(pd1), ny(pd0), bz - p['PIN_W'] / 2,
+    hd = p['PIN_HEAD']
+    x_end = x_r + (hd[3] if hd else p['PIN_PROUD'])      # the shaft's outer end
+    g = p.get('PIN_SHAFT_GROW', 0.0)
+    ch0, ch1 = pd0 - cb, pd1 + c                     # channel (old x): body floor, cover roof
+    # the shaft grows on its body side only (toward the board), and the whole pin sits that
+    # much further out so the taller shaft is centred in the channel: it can no longer drop
+    # onto the body floor and let the flange catch the board's edge
+    sd0, sd1 = pd0 - g, pd1
+    dsh = (ch0 + ch1) / 2 - (sd0 + sd1) / 2
+    assert sd1 - sd0 < ch1 - ch0, 'pin shaft taller than its channel'
+    fd0, fd1 = pd0 + dsh, pd1 + dsh                  # flange, old x (unchanged size)
+    sd0, sd1 = sd0 + dsh, sd1 + dsh
+    pin = box(xp0, xf1, ny(fd1), ny(fd0), bz - fw / 2, bz + fw / 2).fuse(
+        box(xf1 - 0.01, x_end + 0.01, ny(sd1), ny(sd0), bz - p['PIN_W'] / 2,
             bz + p['PIN_W'] / 2))
+    if hd:
+        hw, hh, ht, _, hr = hd
+        # centred on the pin, or lifted just enough to stay clear of the pod's rounded bottom
+        yc = max((ny(fd1) + ny(fd0)) / 2, y_bot + p['ROUND'] + 0.5 + hh / 2)
+        assert y_bot + p['ROUND'] + 0.5 <= yc - hh / 2 and yc + hh / 2 <= yT - 0.5,             'button head runs off the pod side (y %.1f..%.1f)' % (yc - hh / 2, yc + hh / 2)
+        head = box(x_end, x_end + ht, yc - hh / 2, yc + hh / 2, bz - hw / 2, bz + hw / 2)
+        head = head.makeFillet(hr, [e for e in head.Edges if e.BoundBox.XLength > 1e-3])
+        face = [e for e in head.Edges if e.BoundBox.XMin > x_end + ht - 0.01]
+        head = head.makeFillet(0.6, face)                 # a soft rim on the finger face
+        pin = pin.fuse(head)
+        pin_out = x_end + ht
+    else:
+        pin_out = x_end
     pin = pin.removeSplitter()
-    ends = [e for e in pin.Edges if e.BoundBox.XMin > x_r + p['PIN_PROUD'] - 0.01]
-    pin = pin.makeFillet(0.4, ends)      # soften the finger end
+    pin_nub = None
+    if p.get('PIN_NUB'):
+        nw, nh, nl = p['PIN_NUB']
+        sc = x_board + p['BOARD_T'] + (p['BTN_STEM'][1] + p['BTN_STEM'][2]) / 2   # stem centre
+        assert nl < ft - 0.3, 'nub cut leaves the flange too thin'
+        pin_nub = pin.cut(box(xp0 - 0.01, xp0 + nl, ny(fd1) - 0.01, ny(fd0) + 0.01,
+                              bz - fw / 2 - 0.01, bz + fw / 2 + 0.01))
+        pin_nub = pin_nub.fuse(box(xp0, xp0 + nl + 0.01, ny(sc + nh / 2), ny(sc - nh / 2),
+                                   bz - nw / 2, bz + nw / 2)).removeSplitter()
+    if not hd:
+        ends = [e for e in pin.Edges if e.BoundBox.XMin > x_end - 0.01]
+        pin = pin.makeFillet(0.4, ends)  # soften the finger end
     for _, zs in p['SCREWS']:
         assert abs(zs - bz) > p['PIN_W'] / 2 + c + p['HEAD_D'] / 2 + 0.8, 'pin channel by a screw'
 
@@ -414,6 +576,8 @@ def build(p):
     refs = {k: rot(v) for k, v in old.items()}
     refs['lid'] = lid
     refs['pin'] = pin
+    if pin_nub is not None:
+        refs['pin_nub'] = pin_nub
     refs['tube'] = cyl((0, 0, -15), (0, 0, 70), tube_r)
     refs['brace'] = cyl((0, y_tab - 15, bzc), (0, 0, bzc), brace_r)
     cr = p['CROSSBAR_D'] / 2
@@ -423,7 +587,7 @@ def build(p):
     info = dict(L=L, x_out=x_l, x_top=x_r, oy0=y_bot, oy1=yT, y_rim=y_rim,
                 sensor_face=sens_z0 + p['SENSOR_T'], horn_top=horn_top, saddle=(sz0, sz1),
                 screws=screws, y_tab=y_tab, brace_tunnel=(bty0, bty0 + sw), sensor_x=0.0, sensor_y=ny(sen_x), usb_z=p['USB_Z'],
-                button=(x_r + p['PIN_PROUD'], p['BTN_Z']), pin_y=(ny(pd1), ny(pd0)),
+                button=(pin_out, p['BTN_Z']), pin_y=(ny(fd1), ny(fd0)),
                 stem_tip=nx(p['BTN_Y'] + p['BTN_BODY'][1] / 2 + p['BTN_STEM'][3]))
     return body, refs, info
 
@@ -476,7 +640,8 @@ def main():
     out = os.path.join(HERE, 'slidepod_mount_rev03f')
     body.exportStep(out + '.step')
     mp = __import__('MeshPart')
-    mp.meshFromShape(Shape=body, LinearDeflection=0.02, AngularDeflection=0.2).write(out + '.stl')
+    # angular deflection 0.5: finer settings leave self-intersecting facets on the threads
+    mp.meshFromShape(Shape=body, LinearDeflection=0.02, AngularDeflection=0.5).write(out + '.stl')
     lid.exportStep(out + '_cover.step')
     mp.meshFromShape(Shape=lid, LinearDeflection=0.02, AngularDeflection=0.2).write(out + '_cover.stl')
     pin = refs['pin']
@@ -487,7 +652,17 @@ def main():
     print('button pin %.1f x %.1f x %.1f mm, valid %s; gap to the stem %.2f mm; overlaps the '
           'switch by %.2f mm3' % (pb.XLength, pb.YLength, pb.ZLength, pin.isValid(),
                                  pb.XMin - info['stem_tip'], pin.common(refs['button']).Volume))
-    Part.makeCompound([r for k, r in refs.items() if k not in ('lid', 'pin')]).exportStep(
+    pn = refs.get('pin_nub')
+    if pn is not None:
+        pn.exportStep(out + '_button_nub.step')
+        mp.meshFromShape(Shape=pn, LinearDeflection=0.02, AngularDeflection=0.2).write(
+            out + '_button_nub.stl')
+        print('nub button pin valid %s, %d solid; gap to the stem %.2f mm; overlaps the switch '
+              '%.2f, the mount %.2f, the cover %.2f mm3'
+              % (pn.isValid(), len(pn.Solids), pn.BoundBox.XMin - info['stem_tip'],
+                 pn.common(refs['button']).Volume, body.common(pn).Volume,
+                 lid.common(pn).Volume))
+    Part.makeCompound([r for k, r in refs.items() if k not in ('lid', 'pin', 'pin_nub')]).exportStep(
         out + '_refs.step')
     print('wrote %s.step, .stl, _cover.step, _cover.stl, _button.step, _button.stl, _refs.step'
           % out)

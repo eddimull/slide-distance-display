@@ -47,9 +47,9 @@ SWAP = [
      'down (no snap). The push button is on the bell side, pressed through a '
      'printed pin (orange) in the side wall. USB-C on the -X side, away from the '
      'bell. The second fin holds the sensor level with the board centre, so the pod sits centred '
-     'under the tube. The cover takes four M2 × 8 self-tapping screws from below, two into each '
+     'under the tube. It drops in with the board: the sensor and cap windows in the front wall run on down to the cover seam as one notch, so they clear the wall on the way in, and the cover closes the notch; fin slot 0.3 a side. A finger on the cover reaches down the slot onto the fin top edge, beside its flex tail, so the fin cannot ride up. The cover also fills the notch back in: down to the sensor window, and as a skin in front of the caps, level with the sensor face. The cover takes four M2 × 8 machine screws from below, into printed M2 threads, two into each '
      'side block, so it fastens only to the pod. The back wall runs down to the underside, so the brace strap tunnel has a solid floor and the brace rail is tied in top and bottom. '
-     'Fits from the rev 0.2 prints: board 0.4 a side, 1.85 mm screw pilots with a countersink, 1.5 mm cover, button pin 0.3 a side and 1.5 mm proud. '
+     'After a design review: wider side blocks (pod 32 mm wide) so the threaded screw holes have 1.15 mm of wall, 1.0 deep head recesses, 0.25 behind the cover, a 1.3 mm slot under the board lip with a lead-in, two ribs on the -X wall to hold the board for the button, and a wider pin flange. Fits from the rev 0.2 prints: board 0.4 a side, threaded screw holes with a countersink, 1.5 mm cover, button channel 0.6 a side in the body and 0.45 in the cover, with a 7 × 6 mm head outside the wall for the thumb. The pin shaft is 1 mm taller on its body side and the pin sits that much further out, so it cannot drop in its channel and catch its flange on the board. '
      'The tube strap tunnel is 26 mm wide, for a 1 inch elastic hook-and-loop strap. The brace strap is 1 inch too: the pod is too short for its 26 mm tunnel, so the back wall carries on down the brace as a tab about 11 mm below the underside.'),
     # (no apostrophes: these labels sit inside single-quoted JS strings)
     ('Tray width across the slide (back wall to rim)', 'Pod width across the slide'),
