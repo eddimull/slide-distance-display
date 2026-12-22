@@ -29,6 +29,9 @@ class TakesScreen extends StatefulWidget {
   /// The tab's top bar (title, pod, profile); a plain one if null.
   final PreferredSizeWidget? topBar;
 
+  /// Start recording as soon as it opens (Play › Record).
+  final bool recordOnOpen;
+
   const TakesScreen({
     super.key,
     this.topBar,
@@ -36,6 +39,7 @@ class TakesScreen extends StatefulWidget {
     required this.cal,
     required this.onRecord,
     this.canRecord = true,
+    this.recordOnOpen = false,
   });
 
   @override
@@ -53,6 +57,11 @@ class _TakesScreenState extends State<TakesScreen> {
   void initState() {
     super.initState();
     _refresh();
+    if (widget.recordOnOpen && widget.canRecord) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _record();
+      });
+    }
   }
 
   Future<void> _refresh() async {
@@ -124,7 +133,7 @@ class _TakesScreenState extends State<TakesScreen> {
           AppBar(
             backgroundColor: TakeStyle.ground,
             foregroundColor: TakeStyle.text,
-            title: const Text('Takes',
+            title: const Text('Recordings',
                 style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600)),
           ),
       bottomNavigationBar: SafeArea(

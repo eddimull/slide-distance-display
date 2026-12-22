@@ -7,7 +7,8 @@ import 'seventh.dart';
 /// The pod's link, as the pill shows it.
 enum PodLink { off, connecting, on }
 
-/// The top bar of every tab: the title, the pod pill and your profile.
+/// The top bar of every tab: the Seventh brand, the pod pill and your
+/// profile, then the tab's title below them.
 class SeventhTopBar extends StatelessWidget implements PreferredSizeWidget {
   final String title;
   final Widget? pod;
@@ -15,30 +16,82 @@ class SeventhTopBar extends StatelessWidget implements PreferredSizeWidget {
   const SeventhTopBar({super.key, required this.title, this.pod, this.profile});
 
   @override
-  Size get preferredSize => const Size.fromHeight(64);
+  Size get preferredSize => const Size.fromHeight(112);
 
   @override
   Widget build(BuildContext context) => SafeArea(
     bottom: false,
     child: Padding(
-      padding: const EdgeInsets.fromLTRB(Seventh.gutter, 14, Seventh.gutter, 4),
-      child: Row(
+      padding: const EdgeInsets.fromLTRB(Seventh.gutter, 10, Seventh.gutter, 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Expanded(
-            child: Semantics(
-              header: true,
-              child: Text(
-                title,
-                style: Seventh.tabTitle,
-                overflow: TextOverflow.ellipsis,
-              ),
+          Row(
+            children: [
+              const Expanded(child: SeventhBrand()),
+              ?pod,
+              if (profile != null) ...[const SizedBox(width: 10), profile!],
+            ],
+          ),
+          const SizedBox(height: 10),
+          Semantics(
+            header: true,
+            child: Text(
+              title,
+              style: Seventh.tabTitle,
+              overflow: TextOverflow.ellipsis,
             ),
           ),
-          ?pod,
-          if (profile != null) ...[const SizedBox(width: 10), profile!],
         ],
       ),
     ),
+  );
+}
+
+/// The logo and the name, at the top of each tab.
+class SeventhBrand extends StatelessWidget {
+  const SeventhBrand({super.key});
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      // The icon's foreground has a wide safe zone: show its middle.
+      SizedBox(
+        width: 30,
+        height: 30,
+        child: ClipRect(
+          child: OverflowBox(
+            maxWidth: 68,
+            maxHeight: 68,
+            child: Image.asset(
+              'assets/icon/icon_foreground.png',
+              width: 68,
+              height: 68,
+              excludeFromSemantics: true,
+            ),
+          ),
+        ),
+      ),
+      const SizedBox(width: 6),
+      // A long pod name squeezes the word, never the pill.
+      const Flexible(
+        child: Text(
+        'Seventh',
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.fade,
+        style: TextStyle(
+          fontFamily: Seventh.titleFont,
+          fontSize: 21,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.8,
+          color: Seventh.text,
+        ),
+      ),
+      ),
+    ],
   );
 }
 
@@ -282,7 +335,7 @@ class ProfileAvatar extends StatelessWidget {
               : 'Sign in',
           excludeSemantics: true,
           child: Material(
-            color: signedIn ? const Color(0xFF2A3A4E) : Colors.transparent,
+            color: signedIn ? Seventh.accentBg : Colors.transparent,
             shape: CircleBorder(
               side: signedIn
                   ? BorderSide.none

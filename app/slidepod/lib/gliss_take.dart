@@ -175,6 +175,10 @@ class GlissTake {
   static const double stuckSemis = 2;
   static const double stuckMm = 10;
 
+  /// 1st–5th are full: enough to move on (the button lights), though 6th
+  /// and 7th may still be filling.
+  bool get requiredFull => !sensorStuck && _requiredFull;
+
   /// All the required boxes are full, and the 6th and 7th are full, never
   /// reached, or given up on ([graceSeconds] after 1st–5th filled).
   bool get done {

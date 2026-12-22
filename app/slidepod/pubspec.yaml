@@ -114,6 +114,7 @@ flutter:
     - fonts/OFL-Inter.txt
     - fonts/OFL-JetBrainsMono.txt
     - fonts/OFL-NotoMusic.txt
+    - assets/icon/icon_foreground.png
 
   # fonts:
   #   - family: Schyler

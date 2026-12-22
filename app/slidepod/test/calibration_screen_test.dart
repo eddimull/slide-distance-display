@@ -87,8 +87,12 @@ void main() {
             quiet: (t) => t > 3.0 && t < 3.4),
       );
       expect(slow, containsAll(['Fill the boxes', 'Got it!']));
-      // A moment on the check, then the next note by itself.
-      await tester.pump(const Duration(milliseconds: 1200));
+      // Held there until the player moves on.
+      await tester.pump(const Duration(seconds: 3));
+      expect(find.text('Got it!'), findsOneWidget);
+      await tester.tap(find.text(
+          i == 2 ? 'Finish calibration' : 'Next partial'));
+      await tester.pump();
     }
 
     expect(find.text('Slide calibrated'), findsOneWidget);
@@ -131,11 +135,15 @@ void main() {
     expect(find.text('Wrong note: play B♭2'), findsOneWidget);
   });
 
-  testWidgets('start over during the green check stays on the note',
+  testWidgets('Next partial waits for the boxes; start over when done stays',
       (tester) async {
     await open(tester);
+    FilledButton next() => tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, 'Next partial'));
+    expect(next().onPressed, isNull);
     await play(tester, pathFrames(2, inAndOut()));
     expect(find.text('Got it!'), findsWidgets);
+    expect(next().onPressed, isNotNull);
     // Pressed by keyboard or screen reader: a tap can't reach it.
     tester
         .widget<OutlinedButton>(find.widgetWithText(OutlinedButton, 'Start over'))
@@ -175,6 +183,8 @@ void main() {
     await open(tester);
     await play(tester, pathFrames(2, [(0, 0), (0.5, 0), (2.5, 2), (4, 2)]).take(180).toList());
     expect(find.bySemanticsLabel('Slide at 3rd'), findsOneWidget);
+    // The staff follows the slide: B♭2 in 1st is A♭2 in 3rd.
+    expect(find.text('A♭2'), findsOneWidget);
     handle.dispose();
   });
 }

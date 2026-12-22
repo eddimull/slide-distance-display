@@ -6,6 +6,7 @@ import 'package:flutter/scheduler.dart';
 import 'horn.dart';
 import 'temperature.dart';
 import 'note_diagnosis.dart' show ordinal;
+import 'staff_note.dart';
 import 'take_style.dart' show prettyNote;
 import 'trombone_chart.dart';
 import 'ui/cents_meter.dart';
@@ -158,11 +159,19 @@ class LiveView extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                // The Tuner leads with the note; Slide position with where
+                // the slide is.
+                if (detail) ...[
+                  _PlayingCard(r, detail: true),
+                  const SizedBox(height: 10),
+                  _HowCard(r),
+                  const SizedBox(height: 16),
+                ],
                 _PositionBlock(r),
                 const SizedBox(height: 14),
                 PositionRail(r.slide),
                 const SizedBox(height: 16),
-                _PlayingCard(r, detail: detail),
+                if (!detail) _PlayingCard(r, detail: false),
                 const SizedBox(height: 14),
                 if (!detail && onPractice != null)
                   _PracticeCard(onOpen: onPractice!, onHide: onHidePractice),
@@ -375,13 +384,12 @@ class _PlayingCard extends StatelessWidget {
     final note = r.note;
     final c = r.cents;
     final hearing = note != null && c != null;
-    return _Card(
-      child: Column(
+    final body = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // Fixed height whether or not a note sounds, so nothing jumps.
           SizedBox(
-            height: 74,
+            height: detail ? 96 : 74,
             child: Row(
               children: [
                 Expanded(
@@ -390,16 +398,33 @@ class _PlayingCard extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       const Text('PLAYING', style: Seventh.label),
-                      Text(
-                        hearing ? prettyNote(note.name) : '–',
-                        style: Seventh.screenTitle.copyWith(
-                            fontSize: 40,
-                            height: 1.1,
-                            color: hearing ? Seventh.text : Seventh.faint),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          hearing ? prettyNote(note.name) : '–',
+                          style: Seventh.screenTitle.copyWith(
+                              fontSize: detail ? 48 : 40,
+                              height: 1.1,
+                              fontWeight: FontWeight.w700,
+                              color: hearing ? Seventh.text : Seventh.faint),
+                        ),
                       ),
                     ],
                   ),
                 ),
+                // The Tuner: the note on the staff too.
+                if (detail && hearing)
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: FittedBox(
+                        fit: BoxFit.contain,
+                        child: StaffNote(note.midi,
+                            space: 9, color: Seventh.text),
+                      ),
+                    ),
+                  ),
                 if (hearing)
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
@@ -439,20 +464,102 @@ class _PlayingCard extends StatelessWidget {
                     style: Seventh.mono.copyWith(fontSize: 12, color: Seventh.muted),
                   ),
                 ),
-                if (hearing && r.lipCents != null)
-                  Text('lip ${signedCents(r.lipCents!)}',
-                      style: Seventh.mono.copyWith(
-                          fontSize: 12,
-                          color: r.lipCents!.abs() < 10
-                              ? Seventh.muted
-                              : Seventh.cents(r.lipCents!))),
               ],
             ),
           ],
         ],
+      );
+    if (!detail) return _Card(child: body);
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        gradient: Seventh.heroGradient,
+        border: Border.all(color: Seventh.heroLine),
+        borderRadius: BorderRadius.circular(Seventh.cardRadius),
       ),
+      child: body,
     );
   }
+}
+
+/// How the note was played, beside how in tune: lipped (the pitch against
+/// what the horn gives where the slide is) and how fast the slide moves.
+class _HowCard extends StatelessWidget {
+  final LiveReading r;
+  const _HowCard(this.r);
+
+  @override
+  Widget build(BuildContext context) {
+    final lip = r.note != null ? r.lipCents : null;
+    final moving = r.speed >= 0.2;
+    return Row(
+      children: [
+        Expanded(
+          child: _Stat(
+            label: 'LIPPING',
+            value: lip == null ? '–' : signedCents(lip),
+            color: lip == null
+                ? Seventh.faint
+                : lip.abs() < 10
+                    ? Seventh.inTune
+                    : Seventh.cents(lip),
+            sub: lip == null
+                ? 'Play to see'
+                : lip.abs() < 10
+                    ? 'Centred on the slide'
+                    // Lipped down: the horn's sharp where the slide is,
+                    // so out (and let it ring); lipped up, in.
+                    : lip > 0
+                        ? 'Lipped up: slide in'
+                        : 'Lipped down: slide out',
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: _Stat(
+            label: 'SLIDE SPEED',
+            value: '${r.speed.toStringAsFixed(1)} pos/s',
+            color: moving ? Seventh.text : Seventh.muted,
+            sub: moving ? 'Moving' : 'Still',
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _Stat extends StatelessWidget {
+  final String label, value, sub;
+  final Color color;
+  const _Stat(
+      {required this.label,
+      required this.value,
+      required this.sub,
+      required this.color});
+
+  @override
+  Widget build(BuildContext context) => _Card(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: Seventh.label),
+            const SizedBox(height: 4),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(value,
+                  style: Seventh.mono.copyWith(
+                      fontSize: 24, fontWeight: FontWeight.w600, color: color)),
+            ),
+            const SizedBox(height: 2),
+            Text(sub,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Seventh.small),
+          ],
+        ),
+      );
 }
 
 /// What to do about the tuning: flat → slide in, sharp → slide out.
