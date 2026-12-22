@@ -184,13 +184,27 @@ class _BuzzScreenState extends State<BuzzScreen> {
     }
     await Future<void>.delayed(const Duration(milliseconds: toneMs));
     if (!mounted) return;
+    await _takeMic();
+  }
+
+  /// Takes a fresh hold on the mic (waking it after a tone) and lets the
+  /// last go. Each hold is let go once: the swap happens after the await,
+  /// so calls that overlap each release the one before; a hold that comes
+  /// back after the screen closed is let go at once.
+  Future<void> _takeMic() async {
+    final h = await widget.holdMic?.call();
+    if (!mounted) {
+      h?.call();
+      return;
+    }
     final old = _mic;
-    _mic = await widget.holdMic?.call();
+    _mic = h;
     old?.call();
   }
 
   Future<void> _start() async {
-    _mic ??= await widget.holdMic?.call();
+    if (_mic == null) await _takeMic();
+    if (!mounted) return;
     _bestBefore = widget.scores.best(widget.spec.id)?.score;
     _saved = false;
     _dealt = null;

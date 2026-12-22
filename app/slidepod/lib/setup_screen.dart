@@ -51,13 +51,18 @@ class _SetupScreenState extends State<SetupScreen> {
   /// Only this step was asked for (from the pod's page): it ends there.
   bool get _single => widget.start != SetupStart.welcome;
 
-  /// The movement check: out past [_outAt], then back in past [_inAt].
+  /// The movement check: out [_outBy] from the nearest seen, then back to
+  /// within [_inBy] of it. Measured from where the slide was, not from
+  /// 1st on the map: before calibrating, a pod on another horn or mount
+  /// can read closed as well out from the map's 1st.
   bool _wentOut = false, _cameBack = false;
-  static const _outAt = 0.25, _inAt = 0.1;
+  double? _low;
+  static const _outBy = 0.25, _inBy = 0.1;
 
   @override
   void initState() {
     super.initState();
+    _low = widget.slide.value;
     widget.slide.addListener(_onSlide);
     widget.connection.addListener(_onConnection);
   }
@@ -72,8 +77,9 @@ class _SetupScreenState extends State<SetupScreen> {
   void _onSlide() {
     if (_step != _Step.check || _cameBack) return;
     final s = widget.slide.value;
-    if (s >= _outAt && !_wentOut) setState(() => _wentOut = true);
-    if (_wentOut && s <= _inAt) setState(() => _cameBack = true);
+    if (!_wentOut && (_low == null || s < _low!)) _low = s;
+    if (s >= _low! + _outBy && !_wentOut) setState(() => _wentOut = true);
+    if (_wentOut && s <= _low! + _inBy) setState(() => _cameBack = true);
   }
 
   void _onConnection() {
@@ -86,11 +92,23 @@ class _SetupScreenState extends State<SetupScreen> {
   }
 
   void _go(_Step s) => setState(() {
-        if (s == _Step.check) _wentOut = _cameBack = false;
+        if (s == _Step.check) {
+          _wentOut = _cameBack = false;
+          _low = widget.slide.value;
+        }
         _step = s;
       });
 
   void _done() => Navigator.of(context).pop();
+
+  /// The step before step [i] of the steps after the welcome; connecting
+  /// is skipped while connected (it has nothing to do then).
+  void _back(int i) {
+    const steps = [_Step.mount, _Step.connect, _Step.check, _Step.horn];
+    if (i <= 0) return _go(_Step.welcome);
+    final prev = steps[i - 1];
+    _go(prev == _Step.connect && widget.connection.value ? _Step.mount : prev);
+  }
 
   /// After fitting: connect, unless it already is.
   void _afterMount() {
@@ -107,7 +125,7 @@ class _SetupScreenState extends State<SetupScreen> {
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
         // Back: the step before (the welcome before fitting).
-        _go(i <= 0 ? _Step.welcome : steps[i - 1]);
+        _back(i);
       },
       child: Scaffold(
         backgroundColor: Seventh.ground,
@@ -127,7 +145,7 @@ class _SetupScreenState extends State<SetupScreen> {
                       else ...[
                         if (!_single && i > 0)
                           TextButton(
-                            onPressed: () => _go(steps[i - 1]),
+                            onPressed: () => _back(i),
                             child: const Text('‹ Back'),
                           ),
                         const Spacer(),

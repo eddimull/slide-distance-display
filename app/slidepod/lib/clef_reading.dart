@@ -26,6 +26,10 @@ class ClefReadingRules {
 
   /// The seconds a player can give each note.
   static const seconds = [3, 5, 8];
+
+  /// The most readings a note's log keeps (and is judged on): 8 s at a
+  /// pod's ~100 a second, with room.
+  static const maxReadings = 1200;
 }
 
 /// The game a round is posted as.

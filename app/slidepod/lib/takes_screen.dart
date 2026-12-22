@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'dart:math' as math;
 
+import 'button_actions.dart';
 import 'review_screen.dart';
 import 'slide_calibration.dart';
 import 'take.dart';
@@ -53,9 +54,27 @@ class _TakesScreenState extends State<TakesScreen> {
   /// from their title).
   static final _stats = <String, TakeStats>{};
 
+  // The pod's take button, while the recordings are open: record here,
+  // back on this page (not a second recordings page on top).
+  VoidCallback? _unclaim;
+
+  void _onTakeButton() {
+    if (!widget.canRecord || _recording) return;
+    final me = ModalRoute.of(context);
+    Navigator.of(context).popUntil((r) => r == me);
+    _record();
+  }
+
+  @override
+  void dispose() {
+    _unclaim?.call();
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
+    _unclaim = ButtonRouter.instance.claim(ButtonAction.take, _onTakeButton);
     _refresh();
     if (widget.recordOnOpen && widget.canRecord) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -97,8 +116,16 @@ class _TakesScreenState extends State<TakesScreen> {
     _refresh(); // it may have been renamed
   }
 
+  bool _recording = false;
+
   Future<void> _record() async {
-    final take = await widget.onRecord();
+    _recording = true;
+    final Take? take;
+    try {
+      take = await widget.onRecord();
+    } finally {
+      _recording = false;
+    }
     if (!mounted) return;
     await _refresh();
     if (take != null && mounted) await _review(take);

@@ -64,6 +64,10 @@ void main() {
       }
       expect((r.step, r.index), (BuzzStep.horn, 0));
       expect(r.buzzCents, closeTo(10, 1)); // both notes' mean
+      // The mouthpiece out and into the horn: a break in the sound.
+      for (var i = 0; i < 6; i++, t += 50) {
+        r.update(t, semis: 0);
+      }
       // The second note first doesn't count: F3 is wanted, in 1st.
       for (var i = 0; i < 12; i++, t += 50) {
         r.update(t, horn: hz(52), semis: 1);
@@ -101,6 +105,9 @@ void main() {
       }
       expect(r.step, BuzzStep.horn);
       expect(r.buzzCents, closeTo(10, 0.5));
+      for (var i = 0; i < 6; i++, t += 50) {
+        r.update(t, semis: 0); // the mouthpiece into the horn
+      }
       // The right note, the slide in 4th: not yet.
       for (var i = 0; i < 20; i++, t += 50) {
         r.update(t, horn: hz(53, -5), semis: 3);
@@ -118,6 +125,47 @@ void main() {
       r.update(t + 1500, semis: 0);
       expect(r.step, BuzzStep.buzz);
       expect(r.done, 1);
+    });
+
+    test('heard by the mic, the buzz going on is not the horn', () {
+      final r = round();
+      var t = 0;
+      for (; t <= 1100; t += 50) {
+        r.update(t, mic: hz(53), semis: 0);
+      }
+      expect(r.step, BuzzStep.horn);
+      // Buzzing on: the mic's pitch is the horn's too. Not the horn.
+      for (var i = 0; i < 30; i++, t += 50) {
+        r.update(t, mic: hz(53), horn: hz(53), semis: 0);
+      }
+      expect(r.step, BuzzStep.horn);
+      // A break, then the horn.
+      for (var i = 0; i < 6; i++, t += 50) {
+        r.update(t, semis: 0);
+      }
+      for (var i = 0; i < 12; i++, t += 50) {
+        r.update(t, horn: hz(53), semis: 0);
+      }
+      expect(r.step, BuzzStep.got);
+    });
+
+    test('sharp on one note and flat on the other do not cancel', () {
+      final r = BuzzRound(
+          pool: const [[53, 52]], centre: (p, m) => p - 1.0, rng: math.Random(1))
+        ..start(0);
+      var t = 0;
+      for (; r.step == BuzzStep.buzz && t < 5000; t += 50) {
+        r.update(t, mic: hz(r.midi, r.index == 0 ? 30 : -30), semis: 0);
+      }
+      for (var i = 0; i < 6; i++, t += 50) {
+        r.update(t, semis: 0);
+      }
+      for (; r.step == BuzzStep.horn && t < 10000; t += 50) {
+        r.update(t, horn: hz(r.midi), semis: r.position - 1.0);
+      }
+      expect(r.step, BuzzStep.got);
+      expect(r.buzzCents, closeTo(0, 2)); // the readout: signed
+      expect(r.points, lessThan(2000 + 1000 + 1000 - 400)); // 30¢ off both
     });
 
     test('a wobble eats into the hold, not the whole of it', () {
@@ -146,6 +194,7 @@ void main() {
         r.update(t,
             mic: r.step == BuzzStep.buzz ? f : null,
             horn: r.step == BuzzStep.horn ? f : null,
+            hornIsPod: true,
             semis: r.position - 1.0);
       }
       expect(r.step, BuzzStep.done);

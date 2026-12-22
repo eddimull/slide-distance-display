@@ -195,7 +195,7 @@ class LiveView extends StatelessWidget {
                 const SizedBox(height: 14),
                 PositionRail(r.slide),
                 const SizedBox(height: 16),
-                if (!detail) _PlayingCard(r, detail: false),
+                if (!detail) _PlayingCard(r),
                 const SizedBox(height: 14),
                 if (!detail && onPractice != null)
                   _PracticeCard(onOpen: onPractice!, onHide: onHidePractice),
@@ -534,8 +534,7 @@ class _TunerCard extends StatelessWidget {
 
 class _PlayingCard extends StatelessWidget {
   final LiveReading r;
-  final bool detail;
-  const _PlayingCard(this.r, {required this.detail});
+  const _PlayingCard(this.r);
 
   @override
   Widget build(BuildContext context) {
@@ -547,7 +546,7 @@ class _PlayingCard extends StatelessWidget {
         children: [
           // Fixed height whether or not a note sounds, so nothing jumps.
           SizedBox(
-            height: detail ? 96 : 74,
+            height: 74,
             child: Row(
               children: [
                 Expanded(
@@ -562,7 +561,7 @@ class _PlayingCard extends StatelessWidget {
                         child: Text(
                           hearing ? prettyNote(note.name) : '–',
                           style: Seventh.screenTitle.copyWith(
-                              fontSize: detail ? 48 : 40,
+                              fontSize: 40,
                               height: 1.1,
                               fontWeight: FontWeight.w700,
                               color: hearing ? Seventh.text : Seventh.faint),
@@ -590,48 +589,11 @@ class _PlayingCard extends StatelessWidget {
               ],
             ),
           ),
-          // The Tuner: the note on the staff too, on a row of its own so
-          // the hint beside the note can't squeeze it. One size whatever
-          // the note: far ones are written an octave in, marked.
-          if (detail) ...[
-            const SizedBox(height: 6),
-            Center(child: tunerStaff(hearing ? note.midi : null, height: 104)),
-          ],
           const SizedBox(height: 10),
           CentsMeter(cents: hearing ? c : null, band: hearing ? r.band : null),
-          if (detail) ...[
-            const SizedBox(height: 10),
-            const Divider(),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    hearing
-                        ? [
-                            '${r.freq?.toStringAsFixed(1)} Hz',
-                            ?r.freqSource,
-                            '${ordinal(note.partial)} partial',
-                          ].join(' · ')
-                        : '–',
-                    style: Seventh.mono.copyWith(fontSize: 12, color: Seventh.muted),
-                  ),
-                ),
-              ],
-            ),
-          ],
         ],
       );
-    if (!detail) return _Card(child: body);
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        gradient: Seventh.heroGradient,
-        border: Border.all(color: Seventh.heroLine),
-        borderRadius: BorderRadius.circular(Seventh.cardRadius),
-      ),
-      child: body,
-    );
+    return _Card(child: body);
   }
 }
 

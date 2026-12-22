@@ -376,7 +376,7 @@ class ClefRoundScreen extends StatefulWidget {
 }
 
 class _ClefRoundScreenState extends State<ClefRoundScreen> {
-  static const _maxReadings = 600;
+
   late final List<ClefCard> _deck =
       clefReadingDeck(widget.clefs, widget.rng ?? math.Random());
   late final StaffRange _range = StaffRange.of(
@@ -422,11 +422,12 @@ class _ClefRoundScreenState extends State<ClefRoundScreen> {
       _finish();
       return;
     }
-    if (!tick) {
-      if (_readings.length < _maxReadings) {
-        _readings.add([ms, hz == null ? null : (hz * 10).round() / 10]);
-      }
-      _held.add(ms, hz);
+    // Only what's logged is judged, so the server judges the same: past
+    // the cap (a pod reads ~100 times a second), a note isn't heard.
+    if (!tick && _readings.length < ClefReadingRules.maxReadings) {
+      final logged = hz == null ? null : (hz * 10).round() / 10;
+      _readings.add([ms, logged]);
+      _held.add(ms, logged);
       if (_held.answer != null) {
         _finish();
         return;
@@ -441,7 +442,12 @@ class _ClefRoundScreenState extends State<ClefRoundScreen> {
     if (mounted) setState(() {});
   }
 
-  void _next() {
+  Future<void> _next() async {
+    // A tone (Hear) pauses the mic on Android: stop it and wake the mic
+    // before the next note's clock starts.
+    await _tone.stop();
+    await widget.input.ensureMic?.call();
+    if (!mounted) return;
     if (_index + 1 >= _deck.length) {
       Navigator.of(context).pop(ClefRound(widget.clefs, widget.seconds, _played));
       return;

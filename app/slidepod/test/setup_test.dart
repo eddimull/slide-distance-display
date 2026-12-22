@@ -94,6 +94,50 @@ void main() {
     expect(find.text('open'), findsOneWidget);
   });
 
+  testWidgets('a closed slide reading past 1st (not calibrated yet) still passes',
+      (tester) async {
+    await phone(tester);
+    final connection = ValueNotifier(true);
+    final slide = ValueNotifier(0.15);
+    await tester.pumpWidget(MaterialApp(
+        home: SetupScreen(
+      start: SetupStart.check,
+      connection: connection,
+      searching: ValueNotifier(false),
+      slide: slide,
+      onConnect: () {},
+      onCalibrate: () async {},
+    )));
+    slide.value = 0.45;
+    await tester.pumpAndSettle();
+    expect(find.text('Now bring the slide back'), findsOneWidget);
+    slide.value = 0.2;
+    await tester.pumpAndSettle();
+    expect(find.text('✓ Movement detected both ways'), findsOneWidget);
+  });
+
+  testWidgets('back from the check while connected: to fitting, past connect',
+      (tester) async {
+    await phone(tester);
+    final connection = ValueNotifier(true);
+    await tester.pumpWidget(MaterialApp(
+        home: SetupScreen(
+      connection: connection,
+      searching: ValueNotifier(false),
+      slide: ValueNotifier(0.0),
+      onConnect: () {},
+      onCalibrate: () async {},
+    )));
+    await tester.tap(find.byKey(const Key('setup-start')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('setup-mounted')));
+    await tester.pumpAndSettle();
+    expect(find.text('Move the slide'), findsOneWidget);
+    await tester.tap(find.text('‹ Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('Fit the pod'), findsOneWidget);
+  });
+
   testWidgets('one step again (from the pod): it ends there', (tester) async {
     await phone(tester);
     await tester.pumpWidget(MaterialApp(

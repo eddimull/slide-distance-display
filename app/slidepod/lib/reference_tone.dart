@@ -50,5 +50,12 @@ class ReferenceTonePlayer {
     } catch (_) {}
   }
 
+  /// Stops a tone still sounding.
+  Future<void> stop() async {
+    try {
+      await _player?.stop();
+    } catch (_) {}
+  }
+
   void dispose() => _player?.dispose();
 }

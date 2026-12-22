@@ -868,8 +868,13 @@ class _LearnPathScreenState extends State<LearnPathScreen> {
     if (mounted) setState(() {});
   }
 
+  /// The player the places were loaded for.
+  int? _placesFor;
+
   void _accountChanged() {
-    if (!mounted) return;
+    // Account changes for pods and calibrations too: only a different
+    // player (or signing in or out) needs the places again.
+    if (!mounted || _who == _placesFor) return;
     setState(_places.clear);
     _loadPlaces();
   }
@@ -881,8 +886,8 @@ class _LearnPathScreenState extends State<LearnPathScreen> {
 
   Future<void> _loadPlaces() async {
     final a = widget.learn.account;
+    final who = _placesFor = _who;
     if (a == null || !a.signedIn) return;
-    final who = _who;
     for (final g in p.games) {
       if (!g.playableOn(_horn)) continue;
       final id = g.current(_s, _horn).id;

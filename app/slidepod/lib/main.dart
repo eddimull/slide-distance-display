@@ -1019,6 +1019,7 @@ class _HomePageState extends State<HomePage> {
                     openTuner: () {
                       setState(() => _tab = _tabs.indexOf(_Tab.play));
                       _openTool(_PlayTool.tuner);
+                      unawaited(_ensurePitch()); // a lesson's tones paused it
                     },
                     micPitch: _pitchDetector.pitchStream,
                     holdMic: _holdMic),
@@ -1290,8 +1291,16 @@ class _HomePageState extends State<HomePage> {
   }
 
   /// Something needs pitch: the mic, unless the pod hears the notes itself.
+  /// A mic already on is woken if a tone paused it (on Android a tone
+  /// takes audio focus and the recorder pauses).
   Future<void> _ensurePitch() async {
-    if (!_micActive && !_source.isMock && !_podHears) await _toggleMic();
+    if (_micActive) {
+      try {
+        await _pitchDetector.start(); // resumes it if a tone paused it
+      } catch (_) {}
+      return;
+    }
+    if (!_source.isMock && !_podHears) await _toggleMic();
   }
 
   Future<void> _startMock() async {

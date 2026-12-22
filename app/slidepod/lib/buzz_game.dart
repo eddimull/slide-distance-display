@@ -155,8 +155,18 @@ class BuzzRound {
         BuzzStep.idle => 0,
       };
 
-  double _held = 0, _sum = 0;
+  // _sum: signed cents, for the readout; _off: how far off, for the
+  // points (a sharp note and a flat one don't cancel out).
+  double _held = 0, _sum = 0, _off = 0, _buzzOff = 0;
   int _n = 0;
+
+  /// The horn step heard no pitch for this long (ms) since it began. When
+  /// the horn's pitch comes from the phone's mic (the pod doesn't hear),
+  /// the buzz sounds just like the horn there: the mouthpiece has to come
+  /// out and go into the horn, a break in the sound, before the horn
+  /// counts.
+  double _quiet = 0;
+  static const _breakMs = 250.0;
   int? _last, _gotAt;
   final _deck = <int>[];
   int? _lastItem;
@@ -191,7 +201,9 @@ class BuzzRound {
   void _reset() {
     _held = 0;
     _sum = 0;
+    _off = 0;
     _n = 0;
+    _quiet = 0;
   }
 
   /// A reading: the mic's pitch (null: none, or not listening), the horn's
@@ -213,6 +225,7 @@ class BuzzRound {
         if (near(micNow)) {
           _held += dt;
           _sum += micNow!;
+          _off += micNow!.abs();
           _n++;
         } else {
           _held = math.max(0, _held - dt); // a wobble doesn't start it over
@@ -223,6 +236,7 @@ class BuzzRound {
             _held = 0;
           } else {
             buzzCents = _n == 0 ? 0 : _sum / _n;
+            _buzzOff = _n == 0 ? 0 : _off / _n;
             step = BuzzStep.horn;
             index = 0;
             hornTooSoon = false;
@@ -230,9 +244,14 @@ class BuzzRound {
           }
         }
       case BuzzStep.horn:
+        if (!hornIsPod && _quiet < _breakMs) {
+          _quiet = hornNow == null ? _quiet + dt : 0;
+          break;
+        }
         if (near(hornNow) && slideIn) {
           _held += dt;
           _sum += hornNow!;
+          _off += hornNow!.abs();
           _n++;
         } else {
           _held = math.max(0, _held - dt);
@@ -242,7 +261,7 @@ class BuzzRound {
           _held = 0;
         } else if (_held >= rules.hornHoldMs) {
           hornCents = _n == 0 ? 0 : _sum / _n;
-          points = pointsFor(buzzCents!, hornCents!);
+          points = pointsFor(_buzzOff, _n == 0 ? 0 : _off / _n);
           score += points;
           done++;
           step = BuzzStep.got;
