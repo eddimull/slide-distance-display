@@ -169,7 +169,24 @@ class LiveView extends StatelessWidget {
                 // The Tuner leads with the note; Slide position with where
                 // the slide is.
                 if (detail) ...[
-                  _TunerCard(r),
+                  // The partials in this position stand beside the tuner,
+                  // highest at the top, the one sounding lit.
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(child: _TunerCard(r)),
+                        const SizedBox(width: 8),
+                        SizedBox(
+                          width: 46,
+                          child: _Partials(
+                              spot: r.spot ?? Spot(r.slide),
+                              horn: r.horn,
+                              active: r.note),
+                        ),
+                      ],
+                    ),
+                  ),
                   const SizedBox(height: 10),
                   _HowCard(r),
                   const SizedBox(height: 16),
@@ -183,9 +200,6 @@ class LiveView extends StatelessWidget {
                 if (!detail && onPractice != null)
                   _PracticeCard(onOpen: onPractice!, onHide: onHidePractice),
                 if (detail) ...[
-                  _Partials(
-                      spot: r.spot ?? Spot(r.slide), horn: r.horn, active: r.note),
-                  const SizedBox(height: 12),
                   _TraceCard(
                       positions: positionHistory,
                       pitches: pitchHistory,
@@ -466,7 +480,7 @@ class _TunerCard extends StatelessWidget {
                     ),
                   ),
                 ),
-                tunerStaff(hearing ? note.midi : null, height: 112, width: 176),
+                tunerStaff(hearing ? note.midi : null, height: 112, width: 150),
               ],
             ),
           ),
@@ -813,10 +827,12 @@ class _Partials extends StatelessWidget {
         .reversed
         .take(7)
         .toList();
-    return Row(
+    return Column(
+      key: const Key('tuner-partials'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (var i = 0; i < notes.length; i++) ...[
-          if (i > 0) const SizedBox(width: 4),
+          if (i > 0) const SizedBox(height: 4),
           Expanded(child: _PartialChip(notes[i], active: active?.partial == notes[i].partial)),
         ],
       ],
@@ -831,7 +847,8 @@ class _PartialChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(vertical: 7),
+        padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 2),
+        alignment: Alignment.center,
         decoration: BoxDecoration(
           color: active ? Seventh.inTuneBg : Seventh.card,
           borderRadius: BorderRadius.circular(10),
@@ -844,11 +861,12 @@ class _PartialChip extends StatelessWidget {
             children: [
               Text(prettyNote(note.name),
                   style: TextStyle(
-                      fontSize: 13,
+                      fontSize: 12,
+                      height: 1.1,
                       fontWeight: FontWeight.w600,
                       color: active ? Seventh.inTune : Seventh.text)),
               Text('×${note.partial}',
-                  style: Seventh.mono.copyWith(fontSize: 9, color: Seventh.muted)),
+                  style: Seventh.mono.copyWith(fontSize: 8, height: 1.1, color: Seventh.muted)),
             ],
           ),
         ),

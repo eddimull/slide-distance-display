@@ -140,14 +140,18 @@ class _TickPainter extends CustomPainter {
         RRect.fromLTRBR(x(-10), 2, x(10), base + 2, const Radius.circular(6)),
         Paint()..color = Seventh.mint.withValues(alpha: 0.15));
 
+    // The trail: where the last 150 ms have been, full height in the
+    // tuning colour of their average, so a held note reads steady though
+    // the needle flickers. Its average gets a line of its own (drawn over
+    // the ticks, below).
     final b = band;
     if (b != null) {
       final colour = Seventh.cents(b.mid);
       final mid = x(b.mid);
-      final lo = math.min(x(b.lo), mid - 3), hi = math.max(x(b.hi), mid + 3);
+      final lo = math.min(x(b.lo), mid - 4), hi = math.max(x(b.hi), mid + 4);
       canvas.drawRRect(
-          RRect.fromLTRBR(lo, base - 4, hi, base + 2, const Radius.circular(3)),
-          Paint()..color = colour.withValues(alpha: 0.35));
+          RRect.fromLTRBR(lo, 2, hi, base + 2, const Radius.circular(4)),
+          Paint()..color = colour.withValues(alpha: 0.32));
     }
 
     for (var i = 0; i <= 40; i++) {
@@ -161,6 +165,17 @@ class _TickPainter extends CustomPainter {
             ..strokeWidth = i == 20 ? 2 : 1);
     }
 
+    if (b != null) {
+      final mid = x(b.mid);
+      canvas.drawLine(
+          Offset(mid, 2),
+          Offset(mid, base + 2),
+          Paint()
+            ..color = Seventh.cents(b.mid).withValues(alpha: 0.85)
+            ..strokeWidth = 2);
+    }
+
+    // The needle: each reading as it comes (it never waits for the trail).
     final c = cents;
     if (c != null) {
       final m = x(c);
@@ -169,7 +184,7 @@ class _TickPainter extends CustomPainter {
           Offset(m, base + 4),
           Paint()
             ..color = Seventh.cents(c)
-            ..strokeWidth = 4
+            ..strokeWidth = 3
             ..strokeCap = StrokeCap.round);
     }
   }
