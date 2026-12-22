@@ -11,6 +11,7 @@ import 'take_style.dart' show prettyNote;
 import 'trombone_chart.dart';
 import 'ui/cents_meter.dart';
 import 'ui/seventh.dart';
+import 'slide_speed_screen.dart' show SlideSpeedDial, SlideSpeedometer;
 
 /// What the Live tab shows, from the pod and the pitch.
 class LiveReading {
@@ -38,6 +39,10 @@ class LiveReading {
   /// Slide speed now, positions per second.
   final double speed;
 
+  /// For the speedometer: the slide's speed now and the fastest lately
+  /// (m/s), as Movement's [SlideSpeedometer] reads them.
+  final double speedMs, speedPeak;
+
   const LiveReading({
     required this.position,
     this.mm,
@@ -48,6 +53,8 @@ class LiveReading {
     this.freq,
     this.freqSource,
     this.speed = 0,
+    this.speedMs = 0,
+    this.speedPeak = 0,
     this.at,
     this.spot,
     this.horn = Horn.tenor,
@@ -162,7 +169,7 @@ class LiveView extends StatelessWidget {
                 // The Tuner leads with the note; Slide position with where
                 // the slide is.
                 if (detail) ...[
-                  _PlayingCard(r, detail: true),
+                  _TunerCard(r),
                   const SizedBox(height: 10),
                   _HowCard(r),
                   const SizedBox(height: 16),
@@ -374,6 +381,143 @@ class PositionRail extends StatelessWidget {
       );
 }
 
+/// The Tuner's staff spans E2 to F4, a ledger line or two either side:
+/// big enough to read. Notes past it are written an octave in, 8va or 8vb.
+const _staffLo = 40, _staffHi = 65;
+final _staffRange = StaffRange.of(
+    [for (var m = _staffLo; m <= _staffHi; m++) m], const [Clef.bass]);
+
+/// How tall the Tuner's staff is drawn.
+const tunerStaffHeight = 120.0;
+
+/// The staff the Tuner and the Play tab show the note on: one size
+/// whatever the note (null: none, the staff kept), [tunerStaffHeight] tall.
+Widget tunerStaff(int? midi, {double height = tunerStaffHeight, double? width}) {
+  final (m, octave) = StaffNote.within(midi ?? 53, _staffLo, _staffHi);
+  return SizedBox(
+    height: height,
+    width: width,
+    child: FittedBox(
+      fit: BoxFit.contain,
+      child: StaffNote(m,
+          key: const Key('tuner-staff'),
+          space: 14,
+          range: _staffRange,
+          octave: octave,
+          showNote: midi != null,
+          color: Seventh.text),
+    ),
+  );
+}
+
+/// The Tuner's lead card, as the prototype draws it: the note big beside
+/// its staff, then "+3¢ · In tune" with the Hz, the meter, and what to do
+/// in plain words. Every row a fixed size, so nothing moves note to note.
+class _TunerCard extends StatelessWidget {
+  final LiveReading r;
+  const _TunerCard(this.r);
+
+  static String _tune(double c) =>
+      c.abs() < 10 ? 'In tune' : c > 0 ? 'Sharp' : 'Flat';
+
+  /// Flat → slide in, sharp → slide out (as the hint tag said).
+  static String _hint(double c) {
+    final a = c.abs();
+    if (a < 10) return 'Right in the centre. Hold it steady.';
+    final little = a < 25 ? ' a little' : '';
+    return c < 0
+        ? 'A bit low: slide in$little.'
+        : 'A bit high: slide out$little.';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final note = r.note;
+    final c = r.cents;
+    final hearing = note != null && c != null;
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        gradient: Seventh.heroGradient,
+        border: Border.all(color: Seventh.heroLine),
+        borderRadius: BorderRadius.circular(Seventh.cardRadius),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text('PLAYING', style: Seventh.label),
+          SizedBox(
+            height: 112,
+            child: Row(
+              children: [
+                Expanded(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      hearing ? prettyNote(note.name) : '–',
+                      key: const Key('tuner-note'),
+                      style: Seventh.screenTitle.copyWith(
+                          fontSize: 64,
+                          height: 1.05,
+                          letterSpacing: -2.5,
+                          fontWeight: FontWeight.w700,
+                          color: hearing ? Seventh.text : Seventh.faint),
+                    ),
+                  ),
+                ),
+                tunerStaff(hearing ? note.midi : null, height: 112, width: 176),
+              ],
+            ),
+          ),
+          const SizedBox(height: 4),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Expanded(
+                child: Text(
+                  hearing ? '${signedCents(c)} · ${_tune(c)}' : 'Play a note',
+                  key: const Key('tuner-cents'),
+                  style: TextStyle(
+                      fontFamily: Seventh.titleFont,
+                      fontFamilyFallback: Seventh.fallback,
+                      fontSize: 24,
+                      fontWeight: FontWeight.w700,
+                      color: hearing ? Seventh.cents(c) : Seventh.muted),
+                ),
+              ),
+              if (hearing && r.freq != null)
+                Text('${r.freq!.toStringAsFixed(1)} Hz',
+                    style: Seventh.mono.copyWith(fontSize: 13, color: Seventh.muted)),
+            ],
+          ),
+          const SizedBox(height: 8),
+          CentsMeter(
+              cents: hearing ? c : null,
+              band: hearing ? r.band : null,
+              ticks: true),
+          const SizedBox(height: 10),
+          Text(
+            hearing ? _hint(c) : ' ',
+            key: const Key('tuner-hint'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 15, color: Seventh.body),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            hearing
+                ? [?r.freqSource, '${ordinal(note.partial)} partial'].join(' · ')
+                : ' ',
+            style: Seventh.mono.copyWith(fontSize: 12, color: Seventh.muted),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _PlayingCard extends StatelessWidget {
   final LiveReading r;
   final bool detail;
@@ -413,18 +557,6 @@ class _PlayingCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                // The Tuner: the note on the staff too.
-                if (detail && hearing)
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      child: FittedBox(
-                        fit: BoxFit.contain,
-                        child: StaffNote(note.midi,
-                            space: 9, color: Seventh.text),
-                      ),
-                    ),
-                  ),
                 if (hearing)
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
@@ -444,6 +576,13 @@ class _PlayingCard extends StatelessWidget {
               ],
             ),
           ),
+          // The Tuner: the note on the staff too, on a row of its own so
+          // the hint beside the note can't squeeze it. One size whatever
+          // the note: far ones are written an octave in, marked.
+          if (detail) ...[
+            const SizedBox(height: 6),
+            Center(child: tunerStaff(hearing ? note.midi : null, height: 104)),
+          ],
           const SizedBox(height: 10),
           CentsMeter(cents: hearing ? c : null, band: hearing ? r.band : null),
           if (detail) ...[
@@ -491,8 +630,9 @@ class _HowCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final lip = r.note != null ? r.lipCents : null;
-    final moving = r.speed >= 0.2;
-    return Row(
+    return IntrinsicHeight(
+      child: Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Expanded(
           child: _Stat(
@@ -516,14 +656,20 @@ class _HowCard extends StatelessWidget {
         ),
         const SizedBox(width: 10),
         Expanded(
-          child: _Stat(
-            label: 'SLIDE SPEED',
-            value: '${r.speed.toStringAsFixed(1)} pos/s',
-            color: moving ? Seventh.text : Seventh.muted,
-            sub: moving ? 'Moving' : 'Still',
+          child: _Card(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text('SLIDE SPEED', style: Seventh.label),
+                const SizedBox(height: 6),
+                SlideSpeedDial(speed: r.speedMs, peak: r.speedPeak),
+              ],
+            ),
           ),
         ),
       ],
+      ),
     );
   }
 }

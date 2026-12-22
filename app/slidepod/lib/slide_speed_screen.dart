@@ -1950,7 +1950,7 @@ class _LiveCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 12),
-              Expanded(child: _Speedometer(speed: speed, peak: peak)),
+              Expanded(child: SlideSpeedDial(speed: speed, peak: peak)),
               const SizedBox(width: 12),
               SizedBox(
                 width: 64,
@@ -1992,11 +1992,11 @@ class _LiveCard extends StatelessWidget {
 }
 
 /// A half dial, 0 to [max] m/s: the needle the slide's speed now, a tick
-/// the fastest lately.
-class _Speedometer extends StatelessWidget {
+/// the fastest lately. Movement's, and the Tuner's.
+class SlideSpeedDial extends StatelessWidget {
   static const max = 5.0;
   final double speed, peak;
-  const _Speedometer({required this.speed, required this.peak});
+  const SlideSpeedDial({super.key, required this.speed, required this.peak});
 
   @override
   Widget build(BuildContext context) => Semantics(

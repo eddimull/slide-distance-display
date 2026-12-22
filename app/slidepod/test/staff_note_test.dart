@@ -66,4 +66,27 @@ void main() {
     }
     expect(find.bySemanticsLabel('Alto clef note'), findsOneWidget);
   });
+
+  test('far notes are written an octave in, marked', () {
+    expect(StaffNote.within(53, 40, 65), (53, 0)); // F3: as it is
+    expect(StaffNote.within(70, 40, 65), (58, 1)); // B♭4: B♭3, 8va
+    expect(StaffNote.within(82, 40, 65), (58, 2)); // B♭5: B♭3, 15ma
+    expect(StaffNote.within(34, 40, 65), (46, -1)); // pedal B♭1: B♭2, 8vb
+  });
+
+  testWidgets('a fixed range keeps the staff one size, note or none',
+      (tester) async {
+    final range = StaffRange.of([40, 70], const [Clef.bass]);
+    Future<Size> size(Widget w) async {
+      await tester.pumpWidget(
+          Directionality(textDirection: TextDirection.ltr, child: Center(child: w)));
+      return tester.getSize(find.byType(CustomPaint).last);
+    }
+
+    final a = await size(StaffNote(46, space: 9, range: range));
+    final b = await size(StaffNote(70, space: 9, range: range, octave: 1));
+    final c = await size(StaffNote(53, space: 9, range: range, showNote: false));
+    expect(b, a);
+    expect(c, a);
+  });
 }

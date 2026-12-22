@@ -143,6 +143,9 @@ class _HomePageState extends State<HomePage> {
 
   // Velocity tracking
   double _velocity = 0;
+
+  /// The Tuner's speedometer (m/s now, and the fastest lately).
+  var _speedo = SlideSpeedometer();
   double _prevPosition = 0;
   DateTime _prevTime = DateTime.now();
   static const _velocitySmoothing = 0.3;
@@ -439,6 +442,7 @@ class _HomePageState extends State<HomePage> {
             // link dropped (the quiet watchdog stops with the link).
             _frames.add((t: DateTime.now(), mm: null, freq: null, freqT: null, level: null));
             _velocity = 0;
+            _speedo = SlideSpeedometer();
             _posHistory.clear();
             _timeHistory.clear();
             _livePos.reset();
@@ -575,6 +579,7 @@ class _HomePageState extends State<HomePage> {
       final rawVel = delta / dt;
       _velocity = _velocity * (1 - _velocitySmoothing) + rawVel * _velocitySmoothing;
     }
+    if (filt != null) _speedo.add(now.millisecondsSinceEpoch, filt.toDouble());
     _prevPosition = d.position;
     _prevTime = now;
 
@@ -1296,6 +1301,7 @@ class _HomePageState extends State<HomePage> {
     _connection.value = false;
     _frames.add((t: DateTime.now(), mm: null, freq: null, freqT: null, level: null)); // see the listener
     _velocity = 0;
+    _speedo = SlideSpeedometer();
     _posHistory.clear();
     _timeHistory.clear();
     _livePos.reset();
@@ -1668,6 +1674,8 @@ class _HomePageState extends State<HomePage> {
                   freq: _freq,
                   freqSource: _freqSource,
                   speed: velocityPosPerSec,
+                  speedMs: _blind ? 0 : _speedo.now,
+                  speedPeak: _blind ? 0 : _speedo.peak,
                 ),
                 detail: !_easy,
                 micActive: _micActive || _source.isMock,

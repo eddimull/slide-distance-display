@@ -122,12 +122,36 @@ class StaffNote extends StatelessWidget {
   /// How tall to draw the staff; null: just enough for this note.
   final StaffRange? range;
 
+  /// The note sounds this many octaves from where it's written: 1 marks it
+  /// 8va, -1 8vb (beside the note), 0 nothing.
+  final int octave;
+
+  /// Draw the staff but not the note (keeps a place for one).
+  final bool showNote;
+
   const StaffNote(this.midi,
       {super.key,
       this.clef = Clef.bass,
       this.space = 14,
       this.range,
+      this.octave = 0,
+      this.showNote = true,
       this.color = Seventh.text});
+
+  /// [midi] written within [lo]..[hi], an octave at a time: the note to
+  /// draw, and its [octave] mark. Keeps a staff one size for far notes.
+  static (int midi, int octave) within(int midi, int lo, int hi) {
+    var m = midi, o = 0;
+    while (m > hi && m - 12 >= lo) {
+      m -= 12;
+      o++;
+    }
+    while (m < lo && m + 12 <= hi) {
+      m += 12;
+      o--;
+    }
+    return (m, o);
+  }
 
   StaffRange get _range => range ?? StaffRange.of([midi], [clef]);
 
@@ -138,7 +162,8 @@ class StaffNote extends StatelessWidget {
         label: '${clef.label} note',
         child: CustomPaint(
           size: Size(width(space), _range.height(space)),
-          painter: _StaffPainter(midi, clef, space, color, _range),
+          painter: _StaffPainter(midi, clef, space, color, _range,
+              octave: octave, showNote: showNote),
         ),
       );
 }
@@ -149,7 +174,10 @@ class _StaffPainter extends CustomPainter {
   final double s;
   final Color color;
   final StaffRange range;
-  _StaffPainter(this.midi, this.clef, this.s, this.color, this.range);
+  final int octave;
+  final bool showNote;
+  _StaffPainter(this.midi, this.clef, this.s, this.color, this.range,
+      {this.octave = 0, this.showNote = true});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -166,6 +194,8 @@ class _StaffPainter extends CustomPainter {
     final ink = Paint()..color = color;
     canvas.drawPath(
         StaffRange.glyph(clef).at(s * 0.55, yOf(clef.clefLine), s), ink);
+
+    if (!showNote) return;
 
     // The note.
     final o = clef.offset(midi);
@@ -214,10 +244,36 @@ class _StaffPainter extends CustomPainter {
             ..strokeCap = StrokeCap.round
             ..strokeJoin = StrokeJoin.round);
     }
+    _octaveMark(canvas, size, nx, o, yOf);
+  }
+
+  /// "8va" (or "15ma") or "8vb" left of the note, clear of any flat.
+  void _octaveMark(Canvas canvas, Size size, double nx, int o, double Function(num) yOf) {
+    if (octave == 0) return;
+    final up = octave > 0;
+    final label = switch (octave.abs()) { 1 => up ? '8va' : '8vb', _ => up ? '15ma' : '15mb' };
+    final tp = TextPainter(
+      text: TextSpan(
+          text: label,
+          style: TextStyle(
+              color: color,
+              fontSize: s * 1.05,
+              fontStyle: FontStyle.italic,
+              fontWeight: FontWeight.w600)),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final right = nx - s * (Clef.isFlat(midi) ? 2.3 : 1.3);
+    final y = yOf(o) - tp.height / 2;
+    tp.paint(
+        canvas,
+        Offset(right - tp.width,
+            y.clamp(0.0, math.max(0.0, size.height - tp.height))));
   }
 
   @override
   bool shouldRepaint(_StaffPainter old) =>
+      old.octave != octave ||
+      old.showNote != showNote ||
       old.midi != midi ||
       old.clef != clef ||
       old.s != s ||

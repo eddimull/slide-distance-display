@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'live_view.dart' show LiveReading, PositionRail;
-import 'staff_note.dart';
+import 'live_view.dart' show LiveReading, PositionRail, tunerStaff;
 import 'take_style.dart' show centsLabel, prettyNote;
 import 'ui/entry.dart';
 import 'ui/seventh.dart';
@@ -155,13 +154,7 @@ class PlayHome extends StatelessWidget {
                   ),
                   Expanded(
                     flex: 6,
-                    child: note == null
-                        ? const SizedBox()
-                        : FittedBox(
-                            fit: BoxFit.contain,
-                            child: StaffNote(note.midi,
-                                space: 10, color: Seventh.text),
-                          ),
+                    child: tunerStaff(note?.midi),
                   ),
                 ],
               ),
