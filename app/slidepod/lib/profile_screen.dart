@@ -222,7 +222,7 @@ class ProfileScreen extends StatelessWidget {
             height: 64,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: signedIn ? const Color(0xFF2A3A4E) : Seventh.card,
+              color: signedIn ? Seventh.accentBg : Seventh.card,
               shape: BoxShape.circle,
             ),
             child: signedIn && name != null && name.isNotEmpty

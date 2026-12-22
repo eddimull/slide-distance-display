@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'clef.dart';
 import 'clef_glyphs.dart';
+import 'ui/seventh.dart';
 
 export 'clef.dart';
 
@@ -126,7 +127,7 @@ class StaffNote extends StatelessWidget {
       this.clef = Clef.bass,
       this.space = 14,
       this.range,
-      this.color = const Color(0xFFE8EAED)});
+      this.color = Seventh.text});
 
   StaffRange get _range => range ?? StaffRange.of([midi], [clef]);
 

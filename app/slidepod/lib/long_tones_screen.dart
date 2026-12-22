@@ -269,7 +269,7 @@ class _LongTonesSetupScreenState extends State<LongTonesSetupScreen> {
         },
         child: Container(
           constraints: const BoxConstraints(minHeight: 64),
-          color: picked ? const Color(0xFF1B2530) : null,
+          color: picked ? Seventh.accentBg : null,
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           child: Row(
             children: [

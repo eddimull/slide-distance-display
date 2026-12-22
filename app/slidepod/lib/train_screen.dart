@@ -163,7 +163,7 @@ class TrainScreen extends StatelessWidget {
     final drills = t.routine;
     final done = t.doneToday;
     return _card(
-      color: const Color(0xFF1B2530),
+      color: Seventh.accentBg,
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(

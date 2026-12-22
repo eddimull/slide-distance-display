@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'take_analysis.dart';
 import 'take_style.dart';
+import 'ui/seventh.dart';
 
 /// The take on one time axis: where the slide was (against this horn's
 /// target for each note, with ▲ overshoots and ▼ short stops), how fast it
@@ -414,7 +415,7 @@ class _TimelinePainter extends CustomPainter {
         Rect.fromLTRB(gutter, _yCents(10), w - right, _yCents(-10)),
         Paint()..color = TakeStyle.good.withValues(alpha: 0.12));
     canvas.drawLine(Offset(gutter, _yCents(0)), Offset(w - right, _yCents(0)),
-        Paint()..color = const Color(0xFF5F6670));
+        Paint()..color = Seventh.faint);
     for (final c in [25.0, -25.0]) {
       _dashed(canvas, Offset(gutter, _yCents(c)), Offset(w - right, _yCents(c)),
           divider);

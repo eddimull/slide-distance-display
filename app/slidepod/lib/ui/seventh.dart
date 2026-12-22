@@ -2,26 +2,42 @@ import 'package:flutter/material.dart';
 
 import '../horn.dart';
 
-/// The Seventh design system ("Instrument panel"): one dark ground, one
-/// blue for actions, the seven position colours as the app's signature, and
+/// The Seventh design system ("Instrument panel"): one dark blue-grey
+/// ground, one gold for actions (brass), the seven position colours as the app's signature, and
 /// one set of tuning colours. See the Foundations board of the app design.
 class Seventh {
   Seventh._();
 
   // ── Surfaces and text ──
-  static const ground = Color(0xFF0F1115);
-  static const card = Color(0xFF181B21);
-  static const raised = Color(0xFF22262E);
-  static const line = Color(0xFF2C313A);
-  static const text = Color(0xFFE8EAED);
-  static const body = Color(0xFFC4C7CC);
-  static const muted = Color(0xFF9AA0A6);
-  static const faint = Color(0xFF5F6670);
+  static const ground = Color(0xFF12191D);
+  static const card = Color(0xFF232C31);
+  static const raised = Color(0xFF35434A);
+  static const line = Color(0xFF394245);
+  static const text = Color(0xFFF6F4E9);
+  static const body = Color(0xFFCAD3D5);
+  static const muted = Color(0xFFB6C1C3);
+  static const faint = Color(0xFF5E6B70);
 
   /// Actions, selection and the playhead. Nothing else.
-  static const accent = Color(0xFF64B5F6);
-  static const accentSoft = Color(0xFF90CAF9);
-  static const onAccent = ground;
+  static const accent = Color(0xFFFFCC7A);
+  static const accentSoft = Color(0xFFFFDDA6);
+  static const onAccent = Color(0xFF20190F);
+
+  /// Something picked or current, behind it: a dark brass wash. With
+  /// [accentLine] round it when it needs an edge.
+  static const accentBg = Color(0xFF3A3122);
+  static const accentLine = Color(0xFF6B5A36);
+
+  /// Good news that isn't tuning: connected, done, the pod pill.
+  static const mint = Color(0xFF96E2CA);
+
+  /// The lead card on a tab (the prototype's hero): a teal wash.
+  static const heroGradient = LinearGradient(
+    begin: Alignment(-0.6, -1),
+    end: Alignment(0.6, 1),
+    colors: [Color(0xFF304546), Color(0xFF1B2A31)],
+  );
+  static const heroLine = Color(0xFF435856);
 
   /// Recording, and the record button.
   static const record = Color(0xFFEF5350);
@@ -76,8 +92,8 @@ class Seventh {
   static const positionFade = Duration(milliseconds: 200);
 
   // ── Shape ──
-  static const cardRadius = 16.0;
-  static const buttonRadius = 14.0;
+  static const cardRadius = 20.0;
+  static const buttonRadius = 15.0;
   static const tagRadius = 8.0;
   static const buttonHeight = 52.0;
   static const gutter = 20.0;
@@ -90,12 +106,12 @@ class Seventh {
   /// ♭ ♮ ♯, which the fonts above lack (B♭, never Bb).
   static const fallback = ['Seventh Symbols'];
 
-  /// Tab titles: Live, Takes, Learn.
+  /// Tab titles: Play, Learn, Practice, Progress.
   static const tabTitle = TextStyle(
     fontFamily: titleFont, fontFamilyFallback: fallback,
-    fontSize: 30,
+    fontSize: 34,
     fontWeight: FontWeight.w700,
-    letterSpacing: -0.6,
+    letterSpacing: -1.2,
     height: 1.1,
     color: text,
   );
@@ -129,12 +145,13 @@ class Seventh {
   );
 
   /// Section labels, set in capitals by the caller: "LAST 4 SECONDS".
+  /// Gold, like the brass.
   static const label = TextStyle(
     fontFamily: bodyFont, fontFamilyFallback: fallback,
     fontSize: 11,
-    fontWeight: FontWeight.w600,
-    letterSpacing: 1.1,
-    color: muted,
+    fontWeight: FontWeight.w700,
+    letterSpacing: 1.5,
+    color: accent,
   );
 
   /// Numbers: positions, cents, scores, times.
