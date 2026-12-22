@@ -410,22 +410,13 @@ class _BuzzScreenState extends State<BuzzScreen> {
     if (r.notes.length == 1) {
       return Center(child: StaffNote(r.midi, clef: clef, color: Seventh.accent));
     }
-    final range = StaffRange.of(r.notes, [clef]);
-    return FittedBox(
-      fit: BoxFit.scaleDown,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final (i, m) in r.notes.indexed)
-            StaffNote(m,
-                clef: clef,
-                space: 11,
-                range: range,
-                color: r.step == BuzzStep.got || i == r.index
-                    ? Seventh.accent
-                    : Seventh.muted),
-        ],
-      ),
+    Color colour(int i) =>
+        r.step == BuzzStep.got || i == r.index ? Seventh.accent : Seventh.muted;
+    return Center(
+      child: StaffNote(r.notes[0],
+          clef: clef,
+          noteColor: colour(0),
+          then: (r.notes[1], colour(1))),
     );
   }
 

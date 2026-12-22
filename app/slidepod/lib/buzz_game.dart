@@ -27,7 +27,7 @@ class BuzzRules {
     this.slideWindow = 0.75,
     this.buzzHoldMs = 1000,
     this.hornHoldMs = 500,
-    this.notes = 10,
+    this.notes = 5,
     this.gotMs = 1400,
   });
 }
@@ -261,11 +261,13 @@ class BuzzRound {
     }
   }
 
-  /// An item's points: 1,000 for getting it, and up to 500 more each for
-  /// how close the buzz and the horn were (on average, for a move).
+  /// An item's points: 2,000 for getting it, and up to 1,000 more each for
+  /// how close the buzz and the horn were (on average, for a move). Five
+  /// items a round (the mouthpiece goes in and out each time), so a clean
+  /// round is 20,000 and 15,000 passes.
   int pointsFor(double buzz, double horn) {
     int bonus(double c) =>
-        (500 * (1 - c.abs() / rules.windowCents)).clamp(0, 500).round();
-    return 1000 + bonus(buzz) + bonus(horn);
+        (1000 * (1 - c.abs() / rules.windowCents)).clamp(0, 1000).round();
+    return 2000 + bonus(buzz) + bonus(horn);
   }
 }

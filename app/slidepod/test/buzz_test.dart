@@ -112,7 +112,7 @@ void main() {
         r.update(t, horn: hz(53, -5), semis: 0.6);
       }
       expect(r.step, BuzzStep.got);
-      expect(r.points, closeTo(1000 + 375 + 437.5, 1.5)); // ±10¢ buzz, ±5¢ horn
+      expect(r.points, closeTo(2000 + 750 + 875, 1.5)); // ±10¢ buzz, ±5¢ horn
       expect(r.score, r.points);
       // On to the next note.
       r.update(t + 1500, semis: 0);
@@ -136,7 +136,7 @@ void main() {
       expect(r.step, BuzzStep.buzz);
     });
 
-    test('a round is ten notes', () {
+    test('a round is five notes', () {
       final r = BuzzRound(pool: const [[46], [53], [58]], centre: (p, m) => p - 1.0)
         ..start(0);
       var t = 0;
@@ -149,7 +149,7 @@ void main() {
             semis: r.position - 1.0);
       }
       expect(r.step, BuzzStep.done);
-      expect(r.done, 10);
+      expect(r.done, 5);
       expect(r.score, 20000);
     });
   });
@@ -245,13 +245,13 @@ void main() {
       ),
     ));
     expect(find.text('Next door'), findsOneWidget);
-    expect(find.textContaining('10 moves'), findsOneWidget);
+    expect(find.textContaining('5 moves'), findsOneWidget);
     await tester.tap(find.byKey(const Key('buzz-start')));
     await tester.pump();
-    expect(find.text('LEVEL 3 · MOVE 1 OF 10'), findsOneWidget);
+    expect(find.text('LEVEL 3 · MOVE 1 OF 5'), findsOneWidget);
     final names = tester.widget<Text>(find.byKey(const Key('buzz-note'))).data!.split(' → ');
     expect(names, hasLength(2));
-    expect(find.byType(StaffNote), findsNWidgets(2));
+    expect(find.byType(StaffNote), findsOneWidget); // both notes, one staff
     expect(find.text('Buzz ${names[0]} on the mouthpiece'), findsOneWidget);
     now += 4000;
     await tester.pump(const Duration(milliseconds: 2700)); // both tones

@@ -129,6 +129,13 @@ class StaffNote extends StatelessWidget {
   /// Draw the staff but not the note (keeps a place for one).
   final bool showNote;
 
+  /// The note's own colour (null: [color], the staff's).
+  final Color? noteColor;
+
+  /// A second note after it on the same staff, in its own colour (a move:
+  /// F3 then E3).
+  final (int midi, Color color)? then;
+
   const StaffNote(this.midi,
       {super.key,
       this.clef = Clef.bass,
@@ -136,6 +143,8 @@ class StaffNote extends StatelessWidget {
       this.range,
       this.octave = 0,
       this.showNote = true,
+      this.noteColor,
+      this.then,
       this.color = Seventh.text});
 
   /// [midi] written within [lo]..[hi], an octave at a time: the note to
@@ -153,17 +162,21 @@ class StaffNote extends StatelessWidget {
     return (m, o);
   }
 
-  StaffRange get _range => range ?? StaffRange.of([midi], [clef]);
+  StaffRange get _range =>
+      range ?? StaffRange.of([midi, if (then case (final m, _)) m], [clef]);
 
   static double width(double space) => space * 13.5;
 
   @override
   Widget build(BuildContext context) => Semantics(
-        label: '${clef.label} note',
+        label: '${clef.label} ${then == null ? 'note' : 'notes'}',
         child: CustomPaint(
-          size: Size(width(space), _range.height(space)),
+          size: Size(width(space) * (then == null ? 1 : 1.2), _range.height(space)),
           painter: _StaffPainter(midi, clef, space, color, _range,
-              octave: octave, showNote: showNote),
+              octave: octave,
+              showNote: showNote,
+              noteColor: noteColor,
+              then: then),
         ),
       );
 }
@@ -176,8 +189,10 @@ class _StaffPainter extends CustomPainter {
   final StaffRange range;
   final int octave;
   final bool showNote;
+  final Color? noteColor;
+  final (int, Color)? then;
   _StaffPainter(this.midi, this.clef, this.s, this.color, this.range,
-      {this.octave = 0, this.showNote = true});
+      {this.octave = 0, this.showNote = true, this.noteColor, this.then});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -197,10 +212,19 @@ class _StaffPainter extends CustomPainter {
 
     if (!showNote) return;
 
-    // The note.
+    final second = then;
+    final nx = second == null ? w * 0.66 : w * 0.5;
+    final o = _note(canvas, midi, nx, noteColor ?? color, yOf);
+    if (second != null) _note(canvas, second.$1, w * 0.8, second.$2, yOf);
+    _octaveMark(canvas, size, nx, o, yOf);
+  }
+
+  /// One note at [nx]: ledger lines, head, stem and any flat, in [color].
+  /// Its offset from the bottom line.
+  int _note(Canvas canvas, int midi, double nx, Color color, double Function(num) yOf) {
+    final ink = Paint()..color = color;
     final o = clef.offset(midi);
     final y = yOf(o);
-    final nx = w * 0.66;
     final ledger = Paint()
       ..color = color.withValues(alpha: 0.75)
       ..strokeWidth = math.max(1.2, s / 8);
@@ -244,7 +268,7 @@ class _StaffPainter extends CustomPainter {
             ..strokeCap = StrokeCap.round
             ..strokeJoin = StrokeJoin.round);
     }
-    _octaveMark(canvas, size, nx, o, yOf);
+    return o;
   }
 
   /// "8va" (or "15ma") or "8vb" left of the note, clear of any flat.
@@ -274,6 +298,8 @@ class _StaffPainter extends CustomPainter {
   bool shouldRepaint(_StaffPainter old) =>
       old.octave != octave ||
       old.showNote != showNote ||
+      old.noteColor != noteColor ||
+      old.then != then ||
       old.midi != midi ||
       old.clef != clef ||
       old.s != s ||
