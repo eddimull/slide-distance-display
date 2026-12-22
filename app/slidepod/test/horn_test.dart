@@ -151,9 +151,12 @@ void main() {
     test('alto games for the alto only; Trigger Zone listed for all', () {
       final alto = learnGamesFor(Horn.alto).map((g) => g.title);
       expect(alto, ['Alto Position Flash', 'Alto Note Flash', 'Alto Play the Note',
-          'Trigger Zone']);
-      expect(learnGamesFor(Horn.bass).map((g) => g.title),
-          ['Position Flash', 'Note Flash', 'Play the Note', 'Trigger Zone']);
+          'Buzz it, play it', 'Alto Note Flash', 'Alto Play the Note', 'Trigger Zone']);
+      expect(learnGamesFor(Horn.bass).map((g) => g.title), [
+        'Position Flash', 'Note Flash', 'Play the Note', 'Buzz it, play it', // Fundamentals
+        'Note Flash', 'Play the Note', // Advanced
+        'Trigger Zone',
+      ]);
       final tz = learnGames.firstWhere((g) => g.title == 'Trigger Zone');
       expect(tz.playableOn(Horn.alto), isFalse);
       expect(tz.playableOn(Horn.tenor), isFalse);

@@ -28,6 +28,9 @@ import 'live_position.dart';
 import 'live_view.dart';
 import 'one_euro.dart';
 import 'pitch_detector.dart';
+import 'play_screen.dart';
+import 'progress_screen.dart';
+import 'setup_screen.dart';
 import 'pod_clock.dart';
 import 'pod_info.dart' show PodPower;
 import 'position_colors.dart';
@@ -133,6 +136,9 @@ class _HomePageState extends State<HomePage> {
   /// [_connected], for screens pushed on top (the Learn levels) that don't
   /// rebuild with this one.
   final _connection = ValueNotifier(false);
+
+  /// The slide now, 0 (1st) to 1 (7th), for the setup's movement check.
+  final _slidePos = ValueNotifier(0.0);
   late String _status = widget.autoMock ? 'Mock mode' : 'Tap to connect';
 
   // Velocity tracking
@@ -196,8 +202,12 @@ class _HomePageState extends State<HomePage> {
   ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? _calPrompt;
   Future<void> _calLoaded = Future.value();
   // Easy mode: a limited display for new players learning positions.
+  /// Slide position (the big, coloured view; the pod's LED follows the
+  /// slide) rather than the Tuner. Only while a Play tool is open.
   bool _easy = false;
-  static const _easyKey = 'ui_easy';
+
+  /// The Play tool open (Tuner or Slide position); null: Play's home.
+  _PlayTool? _playTool;
   // The pod's LED: the colour it's heading for and the one last sent
   // (they differ during a fade); null = the pod's own colours.
   // [_ledFresh] false = unknown, resend.
@@ -317,10 +327,19 @@ class _HomePageState extends State<HomePage> {
       _prefs ??= p;
       if (mounted) {
         setState(() {
-          _easy = p.getBool(_easyKey) ?? false;
           _practiceHidden = p.getBool(_practiceKey) ?? false;
           _fahrenheitChosen = p.getBool(_fahrenheitKey);
         });
+        // The first launch: meet the pod. Not for anyone who's already
+        // connected one or calibrated.
+        final firstRun = !(p.getBool(_setupKey) ?? false) &&
+            p.getString(_lastPodKey) == null &&
+            p.getString('slide_cal') == null;
+        p.setBool(_setupKey, true);
+        if (firstRun) {
+          WidgetsBinding.instance
+              .addPostFrameCallback((_) => _openSetup());
+        }
       }
     });
     _keeper = CalibrationKeeper(_cal,
@@ -501,7 +520,9 @@ class _HomePageState extends State<HomePage> {
     // its gaps would let the room and other players in.
     final freq = _podHears ? raw?.pitchHz : raw?.pitchHz ?? _detectedFreq;
     // The pod hears now: a mic left on is only listening to the room.
-    if (raw != null && _podHears && _micActive && !_recording) _toggleMic();
+    if (raw != null && _podHears && _micActive && !_recording && _micHolds == 0) {
+      _toggleMic();
+    }
 
     final double position;
     // The slide for Live, not capped at 7th: a calibrated horn can play
@@ -602,6 +623,7 @@ class _HomePageState extends State<HomePage> {
           'pos=${(1 + 6 * position).toStringAsFixed(2)} '
           'freq=${freq?.toStringAsFixed(1) ?? '-'} vel=${(_velocity * 6).toStringAsFixed(2)}');
     }
+    _slidePos.value = d.position;
     setState(() {
       _data = d;
       // A pod packet with no pitch of its own would add the mic's last
@@ -794,10 +816,68 @@ class _HomePageState extends State<HomePage> {
             )));
   }
 
-  void _setEasy(bool easy) {
-    setState(() => _easy = easy);
-    _prefs?.setBool(_easyKey, easy);
+  static const _setupKey = 'setup_seen';
+
+  /// Meet your SlidePod: the whole setup, or one of its steps again.
+  Future<void> _openSetup({SetupStart start = SetupStart.welcome}) async {
+    if (!mounted) return;
+    await Navigator.of(context).push(MaterialPageRoute(
+      fullscreenDialog: start == SetupStart.welcome,
+      builder: (_) => SetupScreen(
+        start: start,
+        connection: _connection,
+        searching: _searching,
+        slide: _slidePos,
+        onConnect: _scanAndConnect,
+        onCalibrate: _openCalibration,
+      ),
+    ));
+  }
+
+  /// Opens a Play tool, or (null) goes back to Play's home.
+  void _openTool(_PlayTool? tool) {
+    setState(() {
+      _playTool = tool;
+      _easy = tool == _PlayTool.slide;
+    });
     _syncLed(_slide);
+  }
+
+  /// The tabs, in order (Practice only when Training is on).
+  static final _tabs = [
+    _Tab.play,
+    _Tab.learn,
+    if (trainingEnabled) _Tab.practice,
+    _Tab.progress,
+  ];
+  _Tab get _tabNow => _tabs[_tab.clamp(0, _tabs.length - 1)];
+
+  /// The takes, as their own screen (Play › Recordings, Progress), or
+  /// straight into recording one ([record]: Play › Record, the button).
+  Future<void> _openRecordings({bool record = false}) async {
+    final store = await (_store ??= TakeStore.open());
+    if (!mounted) return;
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => ValueListenableBuilder<bool>(
+        valueListenable: _connection,
+        builder: (_, connected, _) => TakesScreen(
+          store: store,
+          cal: _cal,
+          canRecord: connected,
+          recordOnOpen: record,
+          onRecord: ({title}) => _recordTake(store, title: title),
+        ),
+      ),
+    ));
+    if (mounted) setState(() => _takesVersion++);
+  }
+
+  /// Profile › Training, from Progress (signed in).
+  Future<void> _openHistory() async {
+    final t = await _openTraining();
+    if (!mounted) return;
+    await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => ProfileTrainingScreen(training: t)));
   }
 
   /// In Easy mode the pod's LED shows the colour of the position shown
@@ -881,25 +961,30 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  /// The Takes tab: recorded takes, where new ones are recorded from.
-  Widget _takesTab() => FutureBuilder<TakeStore>(
-        future: _store ??= TakeStore.open(),
+  /// The Progress tab: recordings, training history, scores, profile.
+  Widget _progressTab() => FutureBuilder<Account>(
+        future: _openAccount(),
         builder: (context, snap) {
-          final store = snap.data;
-          if (store == null) {
-            return Center(
-              child: snap.hasError
-                  ? Text('Can\'t open the takes: ${snap.error}')
-                  : const CircularProgressIndicator(),
-            );
-          }
-          return TakesScreen(
-            key: ValueKey(_takesVersion),
-            topBar: _topBar('Takes'),
-            store: store,
-            cal: _cal,
-            canRecord: _connected,
-            onRecord: ({title}) => _recordTake(store, title: title),
+          final a = snap.data;
+          return ListenableBuilder(
+            listenable: a ?? _connection,
+            builder: (context, _) {
+              final signedIn = a?.signedIn ?? false;
+              return ProgressScreen(
+                key: ValueKey(_takesVersion),
+                topBar: _topBar('Progress'),
+                onRecordings: _openRecordings,
+                onHistory:
+                    trainingEnabled && signedIn ? _openHistory : null,
+                historySub: !trainingEnabled
+                    ? 'Not on this build'
+                    : signedIn
+                        ? 'Streak, practice days and each drill\'s trend'
+                        : 'Sign in to keep your practice history',
+                onScores: _openScores,
+                onProfile: _openProfile,
+              );
+            },
           );
         },
       );
@@ -924,7 +1009,13 @@ class _HomePageState extends State<HomePage> {
                     pod: (_) => _podPill(compact: true),
                     connection: _connection,
                     searching: _searching,
-                    connect: _scanAndConnect),
+                    connect: _scanAndConnect,
+                    openTuner: () {
+                      setState(() => _tab = _tabs.indexOf(_Tab.play));
+                      _openTool(_PlayTool.tuner);
+                    },
+                    micPitch: _pitchDetector.pitchStream,
+                    holdMic: _holdMic),
                 connected: _connected,
               ),
       );
@@ -935,7 +1026,7 @@ class _HomePageState extends State<HomePage> {
         builder: (context, snap) => snap.data == null
             ? const Center(child: CircularProgressIndicator())
             : TrainScreen(
-                topBar: _topBar('Train'),
+                topBar: _topBar('Practice'),
                 onDrill: (d, {required kept}) => _playDrill(d, kept: kept),
                 onStart: () => _playRoutine(snap.data!),
                 train: TrainContext(
@@ -1094,16 +1185,9 @@ class _HomePageState extends State<HomePage> {
         return;
       case ButtonAction.take:
         if (!_connected) return;
-        final store = await (_store ??= TakeStore.open());
-        final take = await _recordTake(store);
-        // Saved (the record screen stops itself on the next press): show
-        // it in the list.
-        if (take != null && mounted) {
-          setState(() {
-            _tab = 1;
-            _takesVersion++;
-          });
-        }
+        // Into the recordings, recording: a saved take (the record screen
+        // stops itself on the next press) opens there.
+        await _openRecordings(record: true);
       case ButtonAction.learn:
         await _openPractice();
       case ButtonAction.playPause:
@@ -1157,6 +1241,34 @@ class _HomePageState extends State<HomePage> {
     } finally {
       _recording = false;
     }
+  }
+
+  /// Screens holding the mic on ([_holdMic]).
+  int _micHolds = 0;
+
+  /// Turns the mic on and keeps it on, though the pod hears (Buzz it, play
+  /// it listens to the mouthpiece there). Called again, it wakes a mic a
+  /// tone paused. Call what it returns to let it go.
+  Future<VoidCallback> _holdMic() async {
+    _micHolds++;
+    try {
+      if (_micActive) {
+        await _pitchDetector.start(); // resumes it if a tone paused it
+      } else {
+        await _toggleMic();
+      }
+    } catch (_) {
+      // No mic: the buzz won't be heard; the screen says it's listening.
+    }
+    var held = true;
+    return () {
+      if (!held) return;
+      held = false;
+      _micHolds--;
+      if (_micHolds == 0 && mounted && _podHears && _micActive && !_recording) {
+        _toggleMic();
+      }
+    };
   }
 
   /// Something needs pitch: the mic, unless the pod hears the notes itself.
@@ -1245,7 +1357,7 @@ class _HomePageState extends State<HomePage> {
 
   /// Connection problems, wherever you are (Live also shows them in place).
   void _notice(String msg) {
-    if (!mounted || _tab == 0) return;
+    if (!mounted || (_tabNow == _Tab.play && _playTool != null)) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 
@@ -1343,6 +1455,8 @@ class _HomePageState extends State<HomePage> {
         onCalibrate: _openCalibration,
         onInstruments: _openInstruments,
         onButton: _buttonSettings == null ? null : _openButtons,
+        onGuide: () => _openSetup(start: SetupStart.mount),
+        onCheck: () => _openSetup(start: SetupStart.check),
         buttonSettings: _buttonSettings,
         onUpdate: _source.isMock
             ? null
@@ -1496,31 +1610,23 @@ class _HomePageState extends State<HomePage> {
     final live = SafeArea(
         child: Column(
           children: [
-            // ── Top bar, then the view switch ──
-            _topBar('Live'),
+            // ── The tool's bar: back to Play, its name, the pod ──
             Padding(
-              padding: const EdgeInsets.fromLTRB(
-                  Seventh.gutter, 8, Seventh.gutter, 0),
+              padding: const EdgeInsets.fromLTRB(8, 8, Seventh.gutter, 0),
               child: Row(
                 children: [
+                  IconButton(
+                    key: const Key('tool-back'),
+                    tooltip: 'Back to Play',
+                    icon: const Icon(Icons.arrow_back),
+                    onPressed: () => _openTool(null),
+                  ),
                   Expanded(
-                    child: SegmentedButton<bool>(
-                      segments: const [
-                        ButtonSegment(value: true, label: Text('Simple')),
-                        ButtonSegment(value: false, label: Text('Detail')),
-                      ],
-                      selected: {_easy},
-                      showSelectedIcon: false,
-                      onSelectionChanged: (s) => _setEasy(s.first),
-                      // The design's 36 px switch, not a 48 px button row.
-                      style: const ButtonStyle(
-                        visualDensity: VisualDensity(vertical: -3),
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
-                    ),
+                    child: Text(_easy ? 'Slide position' : 'Tuner',
+                        style: Seventh.screenTitle.copyWith(fontSize: 24),
+                        overflow: TextOverflow.ellipsis),
                   ),
                   if (kDebugMode) ...[
-                    const SizedBox(width: 8),
                     Tooltip(
                       message: 'Debug: simulated pod',
                       child: Row(
@@ -1534,7 +1640,9 @@ class _HomePageState extends State<HomePage> {
                         ],
                       ),
                     ),
+                    const SizedBox(width: 6),
                   ],
+                  _podPill(compact: true),
                 ],
               ),
             ),
@@ -1587,16 +1695,47 @@ class _HomePageState extends State<HomePage> {
         ),
     );
 
+    final playHome = PlayHome(
+      topBar: _topBar('Play'),
+      connected: _connected,
+      reading: LiveReading(
+        at: slideNum,
+        spot: spot,
+        horn: _cal.horn,
+        position: _data.position,
+        note: activeNote,
+        cents: activeCents,
+      ),
+      onConnect: _scanning ? null : _scanAndConnect,
+      onTuner: () => _openTool(_PlayTool.tuner),
+      onSlide: () => _openTool(_PlayTool.slide),
+      onRecord: () => _openRecordings(record: true),
+      onRecordings: _openRecordings,
+      onGuide: () => _openSetup(start: SetupStart.mount),
+    );
+
     return Scaffold(
-      body: switch (_tab) {
-        1 => _takesTab(),
-        2 => _learnTab(),
-        3 when trainingEnabled => _trainTab(),
-        _ => live,
+      body: switch (_tabNow) {
+        _Tab.learn => _learnTab(),
+        _Tab.practice => _trainTab(),
+        _Tab.progress => _progressTab(),
+        _Tab.play => _playTool == null
+            ? playHome
+            : PopScope(
+                canPop: false,
+                onPopInvokedWithResult: (didPop, _) {
+                  if (!didPop) _openTool(null);
+                },
+                child: live,
+              ),
       },
       bottomNavigationBar: NavigationBar(
-        selectedIndex: _tab,
+        selectedIndex: _tab.clamp(0, _tabs.length - 1),
         onDestinationSelected: (i) {
+          // Play again from Play: back to its home.
+          if (i == _tab && _tabNow == _Tab.play && _playTool != null) {
+            _openTool(null);
+          }
           setState(() => _tab = i);
           // Back from playing takes: the recorder paused when playback took
           // audio focus, so the mic would look on but hear nothing.
@@ -1605,22 +1744,31 @@ class _HomePageState extends State<HomePage> {
           }
         },
         destinations: [
-          const NavigationDestination(icon: Icon(Icons.graphic_eq), label: 'Live'),
-          const NavigationDestination(
-              icon: Icon(Icons.library_music_outlined),
-              selectedIcon: Icon(Icons.library_music),
-              label: 'Takes'),
-          const NavigationDestination(
-              icon: Icon(Icons.school_outlined),
-              selectedIcon: Icon(Icons.school),
-              label: 'Learn'),
-          if (trainingEnabled)
-            NavigationDestination(
-                icon: TrainTabIcon(training: _train),
-                selectedIcon: TrainTabIcon(training: _train, selected: true),
-                label: 'Train'),
+          for (final t in _tabs)
+            switch (t) {
+              _Tab.play => const NavigationDestination(
+                  icon: Icon(Icons.graphic_eq), label: 'Play'),
+              _Tab.learn => const NavigationDestination(
+                  icon: Icon(Icons.school_outlined),
+                  selectedIcon: Icon(Icons.school),
+                  label: 'Learn'),
+              _Tab.practice => NavigationDestination(
+                  icon: TrainTabIcon(training: _train),
+                  selectedIcon: TrainTabIcon(training: _train, selected: true),
+                  label: 'Practice'),
+              _Tab.progress => const NavigationDestination(
+                  icon: Icon(Icons.insights_outlined),
+                  selectedIcon: Icon(Icons.insights),
+                  label: 'Progress'),
+            },
         ],
       ),
     );
   }
 }
+
+/// The tabs along the bottom.
+enum _Tab { play, learn, practice, progress }
+
+/// Play's tools that show the live reading.
+enum _PlayTool { tuner, slide }
