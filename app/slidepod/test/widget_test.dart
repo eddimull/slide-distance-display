@@ -5,19 +5,31 @@ import 'package:slidepod/main.dart';
 
 void main() {
   testWidgets('App renders without errors', (WidgetTester tester) async {
-    SharedPreferences.setMockInitialValues({});
+    // A phone's screen (390 × 844), so all of Play's tools are on it.
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({'setup_seen': true});
     await tester.pumpWidget(const MaterialApp(
       home: HomePage(autoMock: false),
     ));
-    // The pod pill and the button in the middle both connect.
-    expect(find.text('Connect'), findsNWidgets(2));
+    // Play's home: the pod pill and the card both connect; the tools are
+    // listed, each its own screen.
+    expect(find.text('Connect'), findsOneWidget);
+    expect(find.text('Connect a SlidePod'), findsOneWidget);
+    for (final tool in ['Tuner', 'Slide position', 'Record', 'Recordings']) {
+      expect(find.text(tool), findsOneWidget);
+    }
+    // The Tuner says so when there's no pod.
+    await tester.tap(find.text('Tuner'));
+    await tester.pump();
     expect(find.text('Connect your SlidePod'), findsOneWidget);
     expect(find.text('Not connected'), findsOneWidget);
   });
 
   testWidgets('no calibration prompt for the mock, only for a real pod',
       (WidgetTester tester) async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({'setup_seen': true});
     await tester.pumpWidget(const MaterialApp(home: HomePage(autoMock: true)));
     await tester.pump(const Duration(seconds: 2));
     expect(find.text('Calibrate your slide so positions read true'),
@@ -26,40 +38,47 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   });
 
-  testWidgets('Simple shows the position and tuning; Detail adds more',
+  testWidgets('Slide position shows the position and tuning; Tuner adds more',
       (WidgetTester tester) async {
-    SharedPreferences.setMockInitialValues({'ui_easy': true});
+    SharedPreferences.setMockInitialValues({'setup_seen': true});
     await tester.pumpWidget(const MaterialApp(home: HomePage(autoMock: true)));
     await tester.pump(const Duration(seconds: 2));
 
+    await tester.tap(find.text('Slide position'));
+    await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('POSITION'), findsOneWidget);
     expect(find.text('PLAYING'), findsOneWidget);
     expect(find.text('LAST 4 SECONDS'), findsNothing);
 
-    // Detail adds the trace and calibration, and is remembered.
-    await tester.tap(find.text('Detail'));
+    // Back to Play, then the Tuner: the trace and calibration too.
+    await tester.tap(find.byKey(const Key('tool-back')));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(find.text('Tuner'));
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('POSITION'), findsOneWidget);
     expect(find.text('LAST 4 SECONDS'), findsOneWidget);
     expect(find.textContaining('alibrat'), findsWidgets);
-    final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getBool('ui_easy'), isFalse);
 
     // Stop the mock's timers before the test ends.
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));
   });
 
-  testWidgets('tabs: Live, Takes, Learn; Easy mode has a practice card',
-      (WidgetTester tester) async {
-    SharedPreferences.setMockInitialValues({'ui_easy': true});
+  testWidgets('tabs: Play, Learn, Practice, Progress; Slide position has a '
+      'practice card', (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({'setup_seen': true});
     await tester.pumpWidget(const MaterialApp(home: HomePage(autoMock: true)));
     await tester.pump(const Duration(seconds: 2));
-    // Prefs are cached across tests (an earlier one picked Full): pick Easy.
-    await tester.tap(find.text('Simple'));
-    await tester.pump(const Duration(milliseconds: 100));
 
     expect(find.byType(NavigationBar), findsOneWidget);
+    for (final tab in ['Play', 'Learn', 'Practice', 'Progress']) {
+      expect(
+          find.descendant(
+              of: find.byType(NavigationBar), matching: find.text(tab)),
+          findsOneWidget);
+    }
+    await tester.tap(find.text('Slide position'));
+    await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('Practise your positions'), findsOneWidget);
 
     // Closing it hides it, says where the games are, and remembers. (The
@@ -83,7 +102,13 @@ void main() {
     await tester.tap(find.text('Learn'));
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pump(const Duration(milliseconds: 100));
-    expect(find.text('Position Flash'), findsOneWidget);
+    expect(find.text('Fundamentals'), findsOneWidget);
+
+    // Progress opens what you've played.
+    await tester.tap(find.text('Progress'));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('Recordings'), findsOneWidget);
+    expect(find.text('Personal bests'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));

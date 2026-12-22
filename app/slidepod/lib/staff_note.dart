@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'clef.dart';
 import 'clef_glyphs.dart';
+import 'ui/seventh.dart';
 
 export 'clef.dart';
 
@@ -121,23 +122,61 @@ class StaffNote extends StatelessWidget {
   /// How tall to draw the staff; null: just enough for this note.
   final StaffRange? range;
 
+  /// The note sounds this many octaves from where it's written: 1 marks it
+  /// 8va, -1 8vb (beside the note), 0 nothing.
+  final int octave;
+
+  /// Draw the staff but not the note (keeps a place for one).
+  final bool showNote;
+
+  /// The note's own colour (null: [color], the staff's).
+  final Color? noteColor;
+
+  /// A second note after it on the same staff, in its own colour (a move:
+  /// F3 then E3).
+  final (int midi, Color color)? then;
+
   const StaffNote(this.midi,
       {super.key,
       this.clef = Clef.bass,
       this.space = 14,
       this.range,
-      this.color = const Color(0xFFE8EAED)});
+      this.octave = 0,
+      this.showNote = true,
+      this.noteColor,
+      this.then,
+      this.color = Seventh.text});
 
-  StaffRange get _range => range ?? StaffRange.of([midi], [clef]);
+  /// [midi] written within [lo]..[hi], an octave at a time: the note to
+  /// draw, and its [octave] mark. Keeps a staff one size for far notes.
+  static (int midi, int octave) within(int midi, int lo, int hi) {
+    var m = midi, o = 0;
+    while (m > hi && m - 12 >= lo) {
+      m -= 12;
+      o++;
+    }
+    while (m < lo && m + 12 <= hi) {
+      m += 12;
+      o--;
+    }
+    return (m, o);
+  }
+
+  StaffRange get _range =>
+      range ?? StaffRange.of([midi, if (then case (final m, _)) m], [clef]);
 
   static double width(double space) => space * 13.5;
 
   @override
   Widget build(BuildContext context) => Semantics(
-        label: '${clef.label} note',
+        label: '${clef.label} ${then == null ? 'note' : 'notes'}',
         child: CustomPaint(
-          size: Size(width(space), _range.height(space)),
-          painter: _StaffPainter(midi, clef, space, color, _range),
+          size: Size(width(space) * (then == null ? 1 : 1.2), _range.height(space)),
+          painter: _StaffPainter(midi, clef, space, color, _range,
+              octave: octave,
+              showNote: showNote,
+              noteColor: noteColor,
+              then: then),
         ),
       );
 }
@@ -148,7 +187,12 @@ class _StaffPainter extends CustomPainter {
   final double s;
   final Color color;
   final StaffRange range;
-  _StaffPainter(this.midi, this.clef, this.s, this.color, this.range);
+  final int octave;
+  final bool showNote;
+  final Color? noteColor;
+  final (int, Color)? then;
+  _StaffPainter(this.midi, this.clef, this.s, this.color, this.range,
+      {this.octave = 0, this.showNote = true, this.noteColor, this.then});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -166,10 +210,21 @@ class _StaffPainter extends CustomPainter {
     canvas.drawPath(
         StaffRange.glyph(clef).at(s * 0.55, yOf(clef.clefLine), s), ink);
 
-    // The note.
+    if (!showNote) return;
+
+    final second = then;
+    final nx = second == null ? w * 0.66 : w * 0.5;
+    final o = _note(canvas, midi, nx, noteColor ?? color, yOf);
+    if (second != null) _note(canvas, second.$1, w * 0.8, second.$2, yOf);
+    _octaveMark(canvas, size, nx, o, yOf);
+  }
+
+  /// One note at [nx]: ledger lines, head, stem and any flat, in [color].
+  /// Its offset from the bottom line.
+  int _note(Canvas canvas, int midi, double nx, Color color, double Function(num) yOf) {
+    final ink = Paint()..color = color;
     final o = clef.offset(midi);
     final y = yOf(o);
-    final nx = w * 0.66;
     final ledger = Paint()
       ..color = color.withValues(alpha: 0.75)
       ..strokeWidth = math.max(1.2, s / 8);
@@ -213,10 +268,38 @@ class _StaffPainter extends CustomPainter {
             ..strokeCap = StrokeCap.round
             ..strokeJoin = StrokeJoin.round);
     }
+    return o;
+  }
+
+  /// "8va" (or "15ma") or "8vb" left of the note, clear of any flat.
+  void _octaveMark(Canvas canvas, Size size, double nx, int o, double Function(num) yOf) {
+    if (octave == 0) return;
+    final up = octave > 0;
+    final label = switch (octave.abs()) { 1 => up ? '8va' : '8vb', _ => up ? '15ma' : '15mb' };
+    final tp = TextPainter(
+      text: TextSpan(
+          text: label,
+          style: TextStyle(
+              color: color,
+              fontSize: s * 1.05,
+              fontStyle: FontStyle.italic,
+              fontWeight: FontWeight.w600)),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final right = nx - s * (Clef.isFlat(midi) ? 2.3 : 1.3);
+    final y = yOf(o) - tp.height / 2;
+    tp.paint(
+        canvas,
+        Offset(right - tp.width,
+            y.clamp(0.0, math.max(0.0, size.height - tp.height))));
   }
 
   @override
   bool shouldRepaint(_StaffPainter old) =>
+      old.octave != octave ||
+      old.showNote != showNote ||
+      old.noteColor != noteColor ||
+      old.then != then ||
       old.midi != midi ||
       old.clef != clef ||
       old.s != s ||

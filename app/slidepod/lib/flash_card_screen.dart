@@ -11,7 +11,6 @@ import 'high_scores.dart';
 import 'high_scores_screen.dart';
 import 'learn_screen.dart' show levelUpScore;
 import 'pod_info.dart';
-import 'rank.dart';
 import 'seventh_api.dart';
 import 'slide_calibration.dart';
 import 'staff_note.dart';
@@ -78,6 +77,28 @@ class FlashGameSpec {
   });
 
   bool get needsPitch => rules.needsPitch;
+
+  /// The same level (same id, scores and leaderboard) numbered [n] where
+  /// it's shown: a learning path takes a run of a game's levels.
+  FlashGameSpec renumbered(int n) => n == level
+      ? this
+      : FlashGameSpec(
+          id: id,
+          title: title,
+          level: n,
+          levelName: levelName,
+          headline: headline,
+          summary: summary,
+          firstStep: firstStep,
+          thirdStep: thirdStep,
+          notes: notes,
+          showNames: showNames,
+          deck: deck,
+          rules: rules,
+          rulesVersion: rulesVersion,
+          valves: valves,
+          training: training,
+        );
 
   /// Whether [horn] can play it.
   bool playableOn(Horn horn) => valves.every(horn.tubings.contains);
@@ -476,9 +497,6 @@ class FlashCardScreen extends StatefulWidget {
   final FlashGameSpec? next;
   final ValueChanged<FlashGameSpec>? onPlay;
 
-  /// The player's seat as the scores stand now (null: no ranks here).
-  final SeatStanding Function()? standing;
-
   /// Whether the round is kept (saved here and posted). Training signed
   /// out: shown, then thrown away.
   final bool keep;
@@ -500,7 +518,6 @@ class FlashCardScreen extends StatefulWidget {
     this.clock,
     this.next,
     this.onPlay,
-    this.standing,
     this.keep = true,
     this.onRoundOver,
   });
@@ -546,7 +563,7 @@ String _positions(FlashCard card) {
 /// Multiplier colours, ×1 to ×4: (background, text).
 const _multColors = [
   (TakeStyle.chip, TakeStyle.body),
-  (Color(0xFF1E2A3A), Color(0xFF90CAF9)),
+  (Seventh.accentBg, Seventh.accentSoft),
   (Color(0xFF3A2E1A), Color(0xFFFFCC80)),
   (Color(0xFF1E3A24), Color(0xFF8FD694)),
 ];
@@ -613,7 +630,6 @@ class _FlashCardScreenState extends State<FlashCardScreen>
   // with it even if the pod drops out before the round ends.
   PodInfo? _pod;
   int? _bestBefore;
-  SeatStanding? _standingBefore, _standingAfter;
   bool _submitted = false;
 
   /// The online leaderboards, after a round: where it placed, or why it
@@ -666,8 +682,6 @@ class _FlashCardScreenState extends State<FlashCardScreen>
     _posted = null;
     _postError = null;
     _bestBefore = widget.scores.best(widget.spec.id)?.score;
-    _standingBefore = widget.standing?.call();
-    _standingAfter = null;
     _pod = widget.account?.podInUse?.call();
     _round.start(_now);
     if (!_ticker.isActive) _ticker.start();
@@ -690,10 +704,7 @@ class _FlashCardScreenState extends State<FlashCardScreen>
       ),
     );
     if (mounted) {
-      setState(() {
-        _rank = rank;
-        _standingAfter = widget.standing?.call();
-      });
+      setState(() => _rank = rank);
     }
     await _post();
   }
@@ -1398,17 +1409,10 @@ class _FlashCardScreenState extends State<FlashCardScreen>
   /// The level this round opened; null if none.
   FlashGameSpec? get _unlocked => _passedNow ? widget.next : null;
 
-  /// The seat this round moved the player up to; null if it didn't.
-  Seat? get _seatUp {
-    final b = _standingBefore, a = _standingAfter;
-    return b != null && a != null && a.seat.index > b.seat.index ? a.seat : null;
-  }
-
   Widget _results() {
     final newBest = _rank == 1;
     final beat = _bestBefore == null ? null : _round.score - _bestBefore!;
     final unlocked = _unlocked;
-    final seatUp = _seatUp;
     final wasPassed = (_bestBefore ?? 0) >= levelUpScore;
     final Widget pill;
     if (_passedNow) {
@@ -1463,12 +1467,8 @@ class _FlashCardScreenState extends State<FlashCardScreen>
                 const SizedBox(height: 18),
                 _toPass(),
               ],
-              if (seatUp != null) ...[
-                const SizedBox(height: 18),
-                _seatPanel(seatUp),
-              ],
               if (unlocked != null) ...[
-                SizedBox(height: seatUp == null ? 18 : 12),
+                const SizedBox(height: 18),
                 _unlockPanel(unlocked),
               ],
               const SizedBox(height: 18),
@@ -1584,40 +1584,13 @@ class _FlashCardScreenState extends State<FlashCardScreen>
     );
   }
 
-  Widget _seatPanel(Seat seat) {
-    final st = _standingAfter!;
-    return Container(
-      key: const Key('seat-up'),
-      padding: const EdgeInsets.fromLTRB(18, 20, 18, 18),
-      decoration: BoxDecoration(
-        color: Seventh.closeBg,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFF5A4A26)),
-      ),
-      child: Column(
-        children: [
-          const Icon(Icons.star_rounded, size: 36, color: Seventh.close),
-          const SizedBox(height: 4),
-          Text('YOU MOVED UP',
-              style: TakeStyle.sectionLabel.copyWith(color: Seventh.close)),
-          Text(seat.label,
-              style: Seventh.screenTitle.copyWith(fontSize: 28, color: TakeStyle.text)),
-          Text('${st.passed} of ${st.total} levels passed',
-              style: const TextStyle(fontSize: 13, color: TakeStyle.body)),
-          const SizedBox(height: 14),
-          SeatLadder(st, color: Seventh.close),
-        ],
-      ),
-    );
-  }
-
   Widget _unlockPanel(FlashGameSpec next) => Container(
         key: const Key('unlocked'),
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: const Color(0xFF1B2530),
+          color: Seventh.accentBg,
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: const Color(0xFF2E4A63)),
+          border: Border.all(color: Seventh.accentLine),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2180,7 +2153,7 @@ class _MeterPainter extends CustomPainter {
     canvas.drawRRect(bar(-inTune, inTune),
         Paint()..color = TakeStyle.good.withValues(alpha: 0.45));
     canvas.drawLine(Offset(w / 2, 0), Offset(w / 2, size.height),
-        Paint()..color = const Color(0xFF5F6670));
+        Paint()..color = Seventh.faint);
     final c = cents;
     if (c == null || c.abs() > range) return;
     canvas.drawRRect(

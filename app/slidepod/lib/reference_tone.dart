@@ -32,19 +32,28 @@ Uint8List referenceToneWav(double freq,
 /// Plays [referenceToneWav]s; one player, made on first use.
 class ReferenceTonePlayer {
   AudioPlayer? _player;
-  final _cache = <int, Uri>{};
+  final _cache = <(int, int), Uri>{};
 
-  /// Plays the equal-tempered note [midi]. Errors (no audio output) are
-  /// swallowed: the tone is a convenience.
-  Future<void> play(int midi) async {
+  /// Plays the equal-tempered note [midi], [cents] off it (for hearing
+  /// flat and sharp). Errors (no audio output) are swallowed: the tone is
+  /// a convenience.
+  Future<void> play(int midi, {int cents = 0}) async {
     try {
-      final uri = _cache[midi] ??= Uri.dataFromBytes(
-          referenceToneWav(440.0 * math.pow(2, (midi - 69) / 12)),
+      final uri = _cache[(midi, cents)] ??= Uri.dataFromBytes(
+          referenceToneWav(
+              440.0 * math.pow(2, (midi - 69 + cents / 100) / 12)),
           mimeType: 'audio/wav');
       final p = _player ??= AudioPlayer();
       await p.stop();
       await p.setAudioSource(AudioSource.uri(uri));
       p.play();
+    } catch (_) {}
+  }
+
+  /// Stops a tone still sounding.
+  Future<void> stop() async {
+    try {
+      await _player?.stop();
     } catch (_) {}
   }
 

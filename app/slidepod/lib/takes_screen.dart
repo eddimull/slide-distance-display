@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'dart:math' as math;
 
+import 'button_actions.dart';
 import 'review_screen.dart';
 import 'slide_calibration.dart';
 import 'take.dart';
@@ -29,6 +30,9 @@ class TakesScreen extends StatefulWidget {
   /// The tab's top bar (title, pod, profile); a plain one if null.
   final PreferredSizeWidget? topBar;
 
+  /// Start recording as soon as it opens (Play › Record).
+  final bool recordOnOpen;
+
   const TakesScreen({
     super.key,
     this.topBar,
@@ -36,6 +40,7 @@ class TakesScreen extends StatefulWidget {
     required this.cal,
     required this.onRecord,
     this.canRecord = true,
+    this.recordOnOpen = false,
   });
 
   @override
@@ -49,10 +54,33 @@ class _TakesScreenState extends State<TakesScreen> {
   /// from their title).
   static final _stats = <String, TakeStats>{};
 
+  // The pod's take button, while the recordings are open: record here,
+  // back on this page (not a second recordings page on top).
+  VoidCallback? _unclaim;
+
+  void _onTakeButton() {
+    if (!widget.canRecord || _recording) return;
+    final me = ModalRoute.of(context);
+    Navigator.of(context).popUntil((r) => r == me);
+    _record();
+  }
+
+  @override
+  void dispose() {
+    _unclaim?.call();
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
+    _unclaim = ButtonRouter.instance.claim(ButtonAction.take, _onTakeButton);
     _refresh();
+    if (widget.recordOnOpen && widget.canRecord) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _record();
+      });
+    }
   }
 
   Future<void> _refresh() async {
@@ -88,8 +116,16 @@ class _TakesScreenState extends State<TakesScreen> {
     _refresh(); // it may have been renamed
   }
 
+  bool _recording = false;
+
   Future<void> _record() async {
-    final take = await widget.onRecord();
+    _recording = true;
+    final Take? take;
+    try {
+      take = await widget.onRecord();
+    } finally {
+      _recording = false;
+    }
     if (!mounted) return;
     await _refresh();
     if (take != null && mounted) await _review(take);
@@ -124,7 +160,7 @@ class _TakesScreenState extends State<TakesScreen> {
           AppBar(
             backgroundColor: TakeStyle.ground,
             foregroundColor: TakeStyle.text,
-            title: const Text('Takes',
+            title: const Text('Recordings',
                 style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600)),
           ),
       bottomNavigationBar: SafeArea(

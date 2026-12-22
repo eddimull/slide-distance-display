@@ -172,6 +172,10 @@ class PodSheet extends StatefulWidget {
   /// What the button does, for the row's summary.
   final ButtonSettings? buttonSettings;
 
+  /// The setup's fitting guide and movement check, again (the sheet closes
+  /// first); null hides the row.
+  final VoidCallback? onGuide, onCheck;
+
   /// Where updates come from (tests).
   final FirmwareCatalog? catalog;
   const PodSheet({
@@ -185,6 +189,8 @@ class PodSheet extends StatefulWidget {
     this.onButton,
     this.buttonSettings,
     this.catalog,
+    this.onGuide,
+    this.onCheck,
   });
 
   @override
@@ -461,6 +467,26 @@ class _PodSheetState extends State<PodSheet> {
                           onTap: () {
                             Navigator.pop(context);
                             widget.onInstruments!();
+                          },
+                        ),
+                      if (widget.onGuide != null)
+                        _Row(
+                          icon: Icons.menu_book_outlined,
+                          title: 'Attachment guide',
+                          divider: true,
+                          onTap: () {
+                            Navigator.pop(context);
+                            widget.onGuide!();
+                          },
+                        ),
+                      if (widget.onCheck != null)
+                        _Row(
+                          icon: Icons.swap_horiz,
+                          title: 'Check movement',
+                          divider: true,
+                          onTap: () {
+                            Navigator.pop(context);
+                            widget.onCheck!();
                           },
                         ),
                       if (widget.onCalibrate != null)

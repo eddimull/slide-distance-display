@@ -5,6 +5,7 @@ import 'account_screen.dart';
 import 'flash_card_screen.dart' show ordinal, thousands;
 import 'seventh_api.dart';
 import 'take_style.dart';
+import 'ui/seventh.dart';
 
 /// A game's online leaderboard on seventh.app, this week's or all time:
 /// the top players, and where the signed-in player stands.
@@ -169,7 +170,7 @@ class _LeaderboardViewState extends State<LeaderboardView>
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
       decoration: BoxDecoration(
         color: mine
-            ? const Color(0xFF1E2A3A)
+            ? Seventh.accentBg
             : top
                 ? const Color(0xFF17291B)
                 : null,

@@ -5,6 +5,7 @@ import 'account_screen.dart';
 import 'flash_card_screen.dart' show thousands;
 import 'take_style.dart' show noteName;
 import 'seventh_api.dart';
+import 'train_screen.dart' show RoutineScreen;
 import 'training.dart';
 import 'ui/seventh.dart';
 
@@ -222,7 +223,7 @@ class ProfileScreen extends StatelessWidget {
             height: 64,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: signedIn ? const Color(0xFF2A3A4E) : Seventh.card,
+              color: signedIn ? Seventh.accentBg : Seventh.card,
               shape: BoxShape.circle,
             ),
             child: signedIn && name != null && name.isNotEmpty
@@ -340,7 +341,7 @@ class _ProfileTrainingScreenState extends State<ProfileTrainingScreen> {
                     : routine.map((d) => d.title).join(' · '),
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute(
-                    builder: (_) => RoutineSettingsScreen(training: t),
+                    builder: (_) => RoutineScreen(training: t),
                   ),
                 ),
               ),
@@ -539,12 +540,14 @@ class _ProfileTrainingScreenState extends State<ProfileTrainingScreen> {
     TrainDrill.rangeExpansion => 'Highest',
     TrainDrill.targetPractice => 'Group size',
     TrainDrill.slideSpeed => 'Best round',
+    TrainDrill.clefReading => 'Best round',
   };
 
   /// A trend's value as it reads: a note for Range Expansion.
   static String _value(TrainDrill d, int v) => switch (d) {
     TrainDrill.rangeExpansion => noteName(v),
     TrainDrill.targetPractice => '$v mm',
+    TrainDrill.clefReading => '$v / 8',
     _ => thousands(v),
   };
 
@@ -701,53 +704,6 @@ class _Spark extends CustomPainter {
 
   @override
   bool shouldRepaint(_Spark old) => old.weeks != weeks;
-}
-
-/// Pick the drills in the daily routine.
-class RoutineSettingsScreen extends StatelessWidget {
-  final Training training;
-  const RoutineSettingsScreen({super.key, required this.training});
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: training,
-    builder: (context, _) {
-      final routine = training.routine;
-      return Scaffold(
-        backgroundColor: Seventh.ground,
-        appBar: _bar('Daily routine'),
-        body: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-          children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(4, 0, 4, 14),
-              child: Text(
-                'Pick the drills in your daily routine.',
-                style: Seventh.bodyText,
-              ),
-            ),
-            _card([
-              for (final d in TrainDrill.values)
-                MergeSemantics(
-                  child: _Row(
-                    d.title,
-                    key: Key('routine-${d.name}'),
-                    sub: d.blurb,
-                    onTap: () => training.setInRoutine(d, !routine.contains(d)),
-                    trailing: Switch(
-                      value: routine.contains(d),
-                      activeThumbColor: Seventh.ground,
-                      activeTrackColor: Seventh.accent,
-                      onChanged: (on) => training.setInRoutine(d, on),
-                    ),
-                  ),
-                ),
-            ]),
-          ],
-        ),
-      );
-    },
-  );
 }
 
 /// Profile › Pods: the pods linked to the account; unlink one here. A pod

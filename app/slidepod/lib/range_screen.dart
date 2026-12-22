@@ -295,7 +295,7 @@ class _RangeLevelsScreenState extends State<RangeLevelsScreen> {
           constraints: const BoxConstraints(minHeight: 62),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
-            color: picked ? const Color(0xFF1B2530) : null,
+            color: picked ? Seventh.accentBg : null,
             border: first
                 ? null
                 : const Border(top: BorderSide(color: Seventh.line)),

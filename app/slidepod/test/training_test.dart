@@ -1,3 +1,5 @@
+import 'dart:ui' show CheckedState;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -60,6 +62,7 @@ void main() {
         TrainDrill.alternateUniverse,
         TrainDrill.rangeExpansion,
         TrainDrill.slideSpeed,
+        TrainDrill.clefReading,
       ]);
     });
 
@@ -143,6 +146,7 @@ void main() {
           'alternate_universe',
           'range_expansion',
           'slide_speed',
+          'clef_reading',
         ],
       });
 
@@ -150,6 +154,7 @@ void main() {
       server.routes.clear();
       await t.setInRoutine(TrainDrill.longTones, false);
       await t.setInRoutine(TrainDrill.slideSpeed, false);
+      await t.setInRoutine(TrainDrill.clefReading, false);
       await t.markDoneToday();
       expect(t.doneToday, isTrue);
       expect(t.routine, [TrainDrill.alternateUniverse, TrainDrill.rangeExpansion]);
@@ -209,6 +214,7 @@ void main() {
           'alternate_universe',
           'range_expansion',
           'slide_speed',
+          'clef_reading',
         ],
       });
     });
@@ -370,7 +376,7 @@ void main() {
       final t = Training(await SharedPreferences.getInstance(), a);
       await tester.pumpWidget(MaterialApp(home: TrainScreen(train: trainContext(t))));
 
-      expect(find.text('Sign in to train daily'), findsOneWidget);
+      expect(find.text('Sign in to practise daily'), findsOneWidget);
       expect(find.byKey(const Key('train-sign-in')), findsOneWidget);
       expect(find.text("TRY A DRILL · RESULTS AREN'T KEPT"), findsOneWidget);
       for (final d in TrainDrill.values) {
@@ -387,20 +393,28 @@ void main() {
       await tester.pumpWidget(MaterialApp(
           home: TrainScreen(train: trainContext(t), onStart: () => started++)));
 
-      expect(find.text('Daily routine'), findsOneWidget);
-      expect(find.text('DRILLS'), findsOneWidget);
+      expect(find.text('TODAY · DAILY ROUTINE'), findsOneWidget);
+      expect(find.text('${TrainDrill.values.length - 1} drills'), findsOneWidget);
+      expect(find.text('INDIVIDUAL DRILLS'), findsOneWidget);
       expect(find.byKey(const Key('drill-targetPractice-routine')), findsOneWidget);
       expect(find.byKey(const Key('drill-longTones-routine')), findsNothing);
       await tester.tap(find.byKey(const Key('train-start')));
       expect(started, 1);
 
-      // Nothing left in it: Start is off.
+      // Edit opens the routine.
+      await tester.tap(find.byKey(const Key('routine-edit')));
+      await tester.pumpAndSettle();
+      expect(find.byType(RoutineScreen), findsOneWidget);
+      await tester.tap(find.byKey(const Key('routine-done')));
+      await tester.pumpAndSettle();
+
+      // Nothing left in it: pick drills instead of Start.
       for (final d in TrainDrill.values) {
         await t.setInRoutine(d, false);
       }
       await tester.pump();
-      final start = tester.widget<FilledButton>(find.byKey(const Key('train-start')));
-      expect(start.onPressed, isNull);
+      expect(find.byKey(const Key('train-start')), findsNothing);
+      expect(find.byKey(const Key('train-pick')), findsOneWidget);
     });
   });
 
@@ -416,7 +430,7 @@ void main() {
       expect(find.byKey(const Key('profile-scores')), findsOneWidget);
     });
 
-    testWidgets('Training › Daily routine: a switch per drill, kept', (tester) async {
+    testWidgets('Training › Daily routine: a box per drill, kept', (tester) async {
       final (a, _) = await signedInAccount();
       final t = Training(await SharedPreferences.getInstance(), a);
       await tester.pumpWidget(MaterialApp(home: ProfileScreen(account: a, training: t)));
@@ -429,10 +443,10 @@ void main() {
       await tester.tap(find.byKey(const Key('profile-routine')));
       await tester.pumpAndSettle();
 
-      expect(find.byType(Switch), findsNWidgets(TrainDrill.values.length));
+      expect(find.byType(Checkbox), findsNWidgets(TrainDrill.values.length));
       await tester.tap(find.descendant(
           of: find.byKey(const Key('routine-rangeExpansion')),
-          matching: find.byType(Switch)));
+          matching: find.byType(Checkbox)));
       await tester.pumpAndSettle();
       expect(t.routine, isNot(contains(TrainDrill.rangeExpansion)));
     });
@@ -466,23 +480,15 @@ void main() {
       expect(find.text('Bass pod'), findsNothing);
     });
 
-    testWidgets('each routine switch is named by its drill', (tester) async {
+    testWidgets('each routine box is named by its drill', (tester) async {
       final handle = tester.ensureSemantics();
       final (a, _) = await signedInAccount();
       final t = Training(await SharedPreferences.getInstance(), a);
-      await tester.pumpWidget(MaterialApp(home: RoutineSettingsScreen(training: t)));
-      for (final d in TrainDrill.values) {
-        expect(
-            tester.getSemantics(find.byKey(Key('routine-${d.name}'))),
-            matchesSemantics(
-                label: '${d.title}\n${d.blurb}',
-                hasToggledState: true,
-                isToggled: true,
-                hasEnabledState: true,
-                isEnabled: true,
-                isFocusable: true,
-                hasTapAction: true,
-                hasFocusAction: true));
+      await tester.pumpWidget(MaterialApp(home: RoutineScreen(training: t)));
+      for (final (i, d) in TrainDrill.values.indexed) {
+        final node = tester.getSemantics(find.byKey(Key('routine-${d.name}')));
+        expect(node.label, '${d.title}\n${d.blurb}\n${i + 1}');
+        expect(node.getSemanticsData().flagsCollection.isChecked, CheckedState.isTrue);
       }
       handle.dispose();
     });

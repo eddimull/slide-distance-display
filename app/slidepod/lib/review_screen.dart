@@ -633,7 +633,7 @@ class _ReviewScreenState extends State<ReviewScreen>
           constraints: const BoxConstraints(minHeight: 56),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
           decoration: BoxDecoration(
-            color: n.index == _selected ? const Color(0xFF1E2430) : null,
+            color: n.index == _selected ? Seventh.accentBg : null,
             border: rows.isEmpty
                 ? null
                 : const Border(top: BorderSide(color: TakeStyle.chip)),
@@ -762,7 +762,7 @@ class _ReviewScreenState extends State<ReviewScreen>
                   constraints: const BoxConstraints(minHeight: 52),
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                   decoration: BoxDecoration(
-                    color: n.index == _selected ? const Color(0xFF1E2430) : null,
+                    color: n.index == _selected ? Seventh.accentBg : null,
                     border: n.index == 0
                         ? null
                         : const Border(top: BorderSide(color: TakeStyle.chip)),

@@ -468,7 +468,7 @@ class _TrailPainter extends CustomPainter {
     canvas.drawLine(
       Offset(0, mid),
       Offset(w, mid),
-      Paint()..color = const Color(0xFF5F6670),
+      Paint()..color = Seventh.faint,
     );
 
     void stroke(

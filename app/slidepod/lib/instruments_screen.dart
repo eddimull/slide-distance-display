@@ -210,7 +210,7 @@ class _Row extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.fromLTRB(14, 10, 4, 10),
         decoration: BoxDecoration(
-          color: current ? const Color(0xFF1E2A3A) : null,
+          color: current ? Seventh.accentBg : null,
           border: divider ? const Border(top: BorderSide(color: Seventh.raised)) : null,
         ),
         child: Row(

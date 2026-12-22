@@ -8,6 +8,7 @@ import 'slide_calibration.dart';
 import 'take_analysis.dart';
 import 'take_store.dart';
 import 'take_style.dart';
+import 'ui/seventh.dart';
 
 /// One note up close: what went wrong and why, how the slide arrived, the
 /// pitch against what the slide alone would give, and the same note in
@@ -285,7 +286,7 @@ class _HistoryChip extends StatelessWidget {
         margin: const EdgeInsets.only(left: 6),
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
         decoration: BoxDecoration(
-          color: current ? const Color(0xFF1E2A3A) : TakeStyle.chip,
+          color: current ? Seventh.accentBg : TakeStyle.chip,
           borderRadius: BorderRadius.circular(6),
         ),
         child: Text(centsLabel(cents).replaceAll('¢', ''),
@@ -366,7 +367,7 @@ class _ArrivalPainter extends CustomPainter {
           ..color = TakeStyle.body
           ..strokeWidth = 1.5);
 
-    final guide = Paint()..color = const Color(0xFF5F6670);
+    final guide = Paint()..color = Seventh.faint;
     void mark(int t, String label) {
       if (t < from || t > to) return;
       _dash(canvas, Offset(x(t), 0), Offset(x(t), h), guide);
@@ -439,7 +440,7 @@ class _PitchPainter extends CustomPainter {
     canvas.drawRect(Rect.fromLTRB(left, y(10), w, y(-10)),
         Paint()..color = TakeStyle.good.withValues(alpha: 0.12));
     canvas.drawLine(Offset(left, y(0)), Offset(w, y(0)),
-        Paint()..color = const Color(0xFF5F6670));
+        Paint()..color = Seventh.faint);
     for (final c in [0.0, 25.0, -25.0]) {
       if (c.abs() > range) continue;
       final tp = _label(c == 0 ? '0' : centsLabel(c).replaceAll('¢', ''), TakeStyle.muted, size: 8);

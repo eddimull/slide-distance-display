@@ -11,7 +11,8 @@ import 'ui/seventh.dart';
 
 /// Guided slide calibration: which horn, a line of instructions, then a
 /// note on each of the 2nd, 3rd and 4th partials (open), glissed in and
-/// out until the seven position boxes fill, then a summary. The horn
+/// out until 1st–5th fill (6th and 7th if reached), then Next partial,
+/// then a summary. The horn
 /// chosen comes back with the calibration. Made for a player who won't
 /// read: few words, and what they'd do anyway is what works.
 ///
@@ -75,12 +76,6 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
   static final _done = _firstGliss + _partials.length;
   StreamSubscription<CalFrame>? _sub;
 
-  /// A note's boxes are full: the check shows for a moment, then the next.
-  /// (A tap you can feel, not a chime: playing a sound takes Android's audio
-  /// focus, and the mic stops listening.)
-  Timer? _advance;
-  static const advanceAfter = Duration(milliseconds: 1100);
-
   @override
   void initState() {
     super.initState();
@@ -90,29 +85,27 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
   @override
   void dispose() {
     _sub?.cancel();
-    _advance?.cancel();
     widget.onListeningFor?.call(null);
     super.dispose();
   }
 
   void _onFrame(CalFrame f) {
     final take = _take;
-    if (take == null || !mounted || _advance != null) return;
+    // Done: held as it is until Next partial (or Start over).
+    if (take == null || !mounted || take.done) return;
     take.feed(f);
-    if (take.done) {
-      _advance = Timer(advanceAfter, () {
-        _advance = null;
-        if (!mounted) return;
-        _staged.addGliss(take.partial, take.fitSamples, take.closedMm!);
-        _goTo(_step + 1);
-      });
-    }
     setState(() {});
   }
 
+  /// This note's done: keep it, on to the next (or the summary).
+  void _next() {
+    final take = _take;
+    if (take == null || !take.requiredFull) return;
+    _staged.addGliss(take.partial, take.fitSamples, take.closedMm!);
+    _goTo(_step + 1);
+  }
+
   void _goTo(int step) {
-    _advance?.cancel();
-    _advance = null;
     setState(() {
       if (step < _firstGliss) _staged = SlideCalibration(horn: _horn);
       _step = step;
@@ -154,29 +147,18 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
         horn: _horn,
         take: _take!,
         onBack: () => _goTo(1),
-        onRestart: () => setState(() {
-          // Not mid-advance: the take is about to be emptied.
-          _advance?.cancel();
-          _advance = null;
-          _take!.restart();
-        }),
+        onRestart: () => setState(() => _take!.restart()),
         onSkip: _staged.calibrated ? () => _goTo(_step + 1) : null,
+        onNext: _next,
       ),
     };
     return Scaffold(
       backgroundColor: _ground,
-      body: Stack(
-        children: [
-          SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
-              child: page,
-            ),
-          ),
-          // A note done: the whole screen says so, readable from the
-          // music stand (a buzz can't be felt with the phone on one).
-          if (_advance != null) const Positioned.fill(child: _GotIt()),
-        ],
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+          child: page,
+        ),
       ),
     );
   }
@@ -211,39 +193,9 @@ String _ordinal(int p) => switch (p) {
   _ => '${p}th',
 };
 
-/// The full-screen green check between notes.
-class _GotIt extends StatelessWidget {
-  const _GotIt();
-
-  @override
-  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
-    tween: Tween(begin: 0, end: 1),
-    duration: const Duration(milliseconds: 220),
-    curve: Curves.easeOutBack,
-    builder: (context, k, child) => ColoredBox(
-      color: Color.lerp(_ground, _good, k.clamp(0.0, 1.0))!,
-      child: Center(child: Transform.scale(scale: 0.6 + 0.4 * k, child: child)),
-    ),
-    child: const Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(Icons.check_rounded, color: _ground, size: 180),
-        Text(
-          'Got it!',
-          style: TextStyle(
-            fontSize: 44,
-            fontWeight: FontWeight.w700,
-            color: _ground,
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
 class _PrimaryButton extends StatelessWidget {
   final String label;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
   const _PrimaryButton(this.label, this.onPressed);
 
   @override
@@ -468,7 +420,7 @@ class _GlissPage extends StatelessWidget {
   final int index; // 1–3
   final Horn horn;
   final GlissTake take;
-  final VoidCallback onBack, onRestart;
+  final VoidCallback onBack, onRestart, onNext;
   final VoidCallback? onSkip;
 
   const _GlissPage({
@@ -479,13 +431,14 @@ class _GlissPage extends StatelessWidget {
     required this.onBack,
     required this.onRestart,
     required this.onSkip,
+    required this.onNext,
   });
 
   @override
   Widget build(BuildContext context) {
     final total = SlideCalibration.glissPartials.length;
     final note = _note(take.partial, horn);
-    final (String cue, Color cueColor) = take.done
+    final (String cue, Color cueColor) = take.requiredFull
         ? ('Got it!', _good)
         : take.sensorStuck
         ? ("Pod can't see the slide", _warn)
@@ -496,12 +449,23 @@ class _GlissPage extends StatelessWidget {
         : take.tooFast
         ? ('Slower', _warn)
         : ('Fill the boxes', _text);
+    // The note where the slide is: it falls as the slide goes out.
+    final semis = take.semis;
+    final at = take.started && !take.lost && semis != null
+        ? GlissTake.boxOf(semis)
+        : 1;
+    final midi = horn.midiAt(take.partial, at);
+    final required = [
+      for (var p = 1; p <= GlissTake.requiredBoxes; p++)
+        if (take.boxFill(p) >= 1) p,
+    ].length;
 
     return _Fit(
-      tall: 560,
+      tall: 640,
       builder: (space) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Close, the three notes, and the pod.
+        // Close, which step, and the pod.
         Row(
           children: [
             IconButton(
@@ -510,13 +474,23 @@ class _GlissPage extends StatelessWidget {
               tooltip: 'Back to instructions',
             ),
             const SizedBox(width: 4),
+            Expanded(
+              child: Text('CALIBRATION · STEP $index OF $total',
+                  style: Seventh.label),
+            ),
+            ?pod,
+          ],
+        ),
+        const SizedBox(height: 6),
+        Row(
+          children: [
             for (var i = 1; i <= total; i++) ...[
               if (i > 1) const SizedBox(width: 6),
               Expanded(
                 child: Container(
-                  height: 6,
+                  height: 4,
                   decoration: BoxDecoration(
-                    color: i < index || (i == index && take.done)
+                    color: i < index || (i == index && take.requiredFull)
                         ? _good
                         : i == index
                         ? _accent
@@ -526,47 +500,102 @@ class _GlissPage extends StatelessWidget {
                 ),
               ),
             ],
-            if (pod != null) ...[const SizedBox(width: 10), pod!],
           ],
         ),
         space(),
-        const Text('Play', style: TextStyle(fontSize: 18, color: _muted)),
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              note,
-              style: const TextStyle(
-                fontFamily: Seventh.titleFont,
-                fontSize: 88,
-                fontWeight: FontWeight.w700,
-                color: _text,
-                height: 1.05,
-              ),
-            ),
-            const SizedBox(width: 16),
-            StaffNote(horn.midiAt(take.partial, 1), space: 9, color: _text),
-          ],
+        Text(
+          '${_ordinal(take.partial)} partial',
+          style: const TextStyle(
+            fontFamily: Seventh.titleFont,
+            fontSize: 30,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -1,
+            color: _text,
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 4),
+        // The staff first (players know the note by sight, not "F3"),
+        // its name beside it.
+        SizedBox(
+          height: 130,
+          child: Row(
+            children: [
+              Expanded(
+                flex: 7,
+                child: FittedBox(
+                  fit: BoxFit.contain,
+                  alignment: Alignment.centerLeft,
+                  child: StaffNote(midi, space: 12, color: _text),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                flex: 3,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    TromboneChart.noteName(midi).replaceFirst('b', '♭'),
+                    style: const TextStyle(
+                      fontFamily: Seventh.titleFont,
+                      fontFamilyFallback: Seventh.fallback,
+                      fontSize: 44,
+                      fontWeight: FontWeight.w700,
+                      color: _text,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Glide to 5th and back. Breathe when you need to.'
+          '${horn.hasValves ? ' Trigger up.' : ''}',
+          style: Seventh.bodyText,
+        ),
+        const SizedBox(height: 10),
         Text(
           cue,
+          textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: 26,
             fontWeight: FontWeight.w600,
             color: cueColor,
           ),
         ),
-        const SizedBox(height: 40),
-        _Boxes(
-          fill: [for (var p = 1; p <= 7; p++) take.boxFill(p)],
-          marker: take.semis,
-          done: take.done,
+        const SizedBox(height: 10),
+        Container(
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 4),
+          decoration: BoxDecoration(
+            gradient: Seventh.heroGradient,
+            border: Border.all(color: Seventh.heroLine),
+            borderRadius: BorderRadius.circular(Seventh.cardRadius),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '$required of ${GlissTake.requiredBoxes} required',
+                style: Seventh.heading.copyWith(color: Seventh.mint),
+              ),
+              _Boxes(
+                fill: [for (var p = 1; p <= 7; p++) take.boxFill(p)],
+                marker: take.semis,
+                done: take.done,
+              ),
+            ],
+          ),
         ),
+        const SizedBox(height: 8),
+        const Text('Stop at 5th if you like: 6th and 7th are optional.',
+            style: Seventh.small),
         space(),
+        _PrimaryButton(
+          index == total ? 'Finish calibration' : 'Next partial',
+          take.requiredFull ? onNext : null,
+        ),
+        const SizedBox(height: 8),
         Row(
           children: [
             Expanded(
@@ -716,14 +745,16 @@ class _Box extends StatelessWidget {
         decoration: BoxDecoration(
           color: _card,
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: colour.withValues(alpha: optional ? 0.35 : 0.9),
-            width: 2,
-          ),
+          // 6th and 7th: a dashed edge, drawn below.
+          border: optional
+              ? null
+              : Border.all(color: colour.withValues(alpha: 0.9), width: 2),
         ),
         child: Stack(
           fit: StackFit.expand,
           children: [
+            if (optional)
+              CustomPaint(painter: _Dashed(colour.withValues(alpha: 0.7))),
             Align(
               alignment: Alignment.bottomCenter,
               child: FractionallySizedBox(
@@ -802,4 +833,29 @@ class _Done extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A dashed rounded edge: the boxes you needn't reach.
+class _Dashed extends CustomPainter {
+  final Color color;
+  _Dashed(this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2;
+    final path = Path()
+      ..addRRect(RRect.fromRectAndRadius(
+          (Offset.zero & size).deflate(1), const Radius.circular(8)));
+    for (final m in path.computeMetrics()) {
+      for (var d = 0.0; d < m.length; d += 9) {
+        canvas.drawPath(m.extractPath(d, d + 5), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Dashed old) => old.color != color;
 }

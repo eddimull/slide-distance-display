@@ -12,7 +12,6 @@ import 'package:slidepod/high_scores.dart';
 import 'package:slidepod/high_scores_screen.dart';
 import 'package:slidepod/learn_screen.dart';
 import 'package:slidepod/pod_info.dart';
-import 'package:slidepod/rank.dart';
 import 'package:slidepod/note_diagnosis.dart';
 import 'package:slidepod/slide_calibration.dart';
 
@@ -85,8 +84,8 @@ void main() {
           play = game('Play the Note');
       // Every game's Level 1 is open from the start.
       expect(pos.open(s), [true, false]);
-      expect(notes.open(s), [true, false, false, false, false, false]);
-      expect(play.open(s), [true, false, false, false, false, false]);
+      expect(notes.open(s), [true, false]);
+      expect(play.open(s), [true, false]);
       expect(notes.current(s), noteFlash);
 
       await s.submit(positionFlash.id, entry(14999));
@@ -96,18 +95,39 @@ void main() {
       expect(pos.current(s), positionFlashAll);
       // Position Flash doesn't open anything in the other games.
       await s.submit(positionFlashAll.id, entry(15000));
-      expect(notes.open(s), [true, false, false, false, false, false]);
-      expect(play.open(s), [true, false, false, false, false, false]);
+      expect(notes.open(s), [true, false]);
+      expect(play.open(s), [true, false]);
 
       // Note Flash's levels don't open Play the Note's, nor the other way.
       await s.submit(noteFlashLevels[0].id, entry(16000));
-      await s.submit(noteFlashLevels[1].id, entry(15000));
-      expect(notes.open(s), [true, true, true, false, false, false]);
-      expect(notes.current(s), noteFlashLevels[2]);
-      expect(play.open(s), [true, false, false, false, false, false]);
+      expect(notes.open(s), [true, true]);
+      expect(notes.current(s), noteFlashLevels[1]);
+      expect(play.open(s), [true, false]);
       await s.submit(playTheNoteLevels[0].id, entry(15000));
-      expect(play.open(s), [true, true, false, false, false, false]);
-      expect(notes.open(s), [true, true, true, false, false, false]);
+      expect(play.open(s), [true, true]);
+    });
+
+    test('paths: Fundamentals, Advanced and Valves, each open from the start',
+        () async {
+      final s = await freshScores();
+      expect(learnPathsFor(Horn.tenor).map((p) => p.title),
+          ['Fundamentals', 'Advanced', 'Valves']);
+      final adv = learnPathsFor(Horn.tenor)[1];
+      final notes = adv.games.first;
+      // Full range onwards, numbered from 1 here, scored as before.
+      expect([for (final l in notes.levels) l.id],
+          ['note_flash_wide', 'note_flash_tenor', 'note_flash_alto', 'note_flash_mixed']);
+      expect([for (final l in notes.levels) l.level], [1, 2, 3, 4]);
+      expect(notes.open(s), [true, false, false, false]);
+      expect(adv.levels(Horn.tenor), hasLength(8));
+      expect(learnPathsFor(Horn.tenor)[0].levels(Horn.tenor), hasLength(10));
+      // Valves: listed for every horn, playable with a trigger.
+      final valves = learnPathsFor(Horn.tenor)[2];
+      expect(valves.playableOn(Horn.tenor), isFalse);
+      expect(valves.playableOn(Horn.tenorF), isTrue);
+      expect(learnPathsFor(Horn.alto).map((p) => p.title),
+          ['Fundamentals', 'Advanced', 'Valves']);
+      expect(learnPathsFor(Horn.alto)[0].games.first.title, 'Alto Position Flash');
     });
 
     test('the levels: ids, ranges and names', () {
@@ -174,71 +194,83 @@ void main() {
       expect([for (final l in noteFlashLevels) l.rulesVersion], [4, 2, 2, 3, 3, 3]);
     });
 
-    testWidgets('the tab: rank, up next, and a row per game', (tester) async {
+    Widget tab(HighScores s) => MaterialApp(
+          home: LearnScreen(
+            learn: LearnContext(
+                frames: const Stream.empty(), cal: SlideCalibration(), scores: s),
+          ),
+        );
+
+    testWidgets('the tab: up next, the paths, and the lessons', (tester) async {
       tall(tester);
       final s = await freshScores();
       await s.submit(positionFlash.id, entry(16000));
       await s.submit(positionFlashAll.id, entry(10800));
-      await tester.pumpWidget(MaterialApp(
-        home: LearnScreen(
-          learn: LearnContext(
-              frames: const Stream.empty(), cal: SlideCalibration(), scores: s),
-        ),
-      ));
-      // One level passed of 14 (Trigger Zone doesn't count).
-      expect(find.text('Sub List'), findsWidgets);
-      expect(find.text('1 of 14 levels passed'), findsOneWidget);
-      expect(find.text('3 more levels to Third chair'), findsOneWidget);
-      // Up next: the level being played in the first game.
-      expect(find.text('UP NEXT'), findsOneWidget);
+      await tester.pumpWidget(tab(s));
+      // No rank.
+      expect(find.text('Sub List'), findsNothing);
+      // Up next: the level being played in the path last played.
+      expect(find.text('CONTINUE · FUNDAMENTALS'), findsOneWidget);
       expect(find.text('Position Flash · All seven'), findsOneWidget);
       expect(find.text('Best 10,800 · 4,200 to pass'), findsOneWidget);
       expect(find.widgetWithText(FilledButton, 'Play'), findsOneWidget);
-      // A row per game.
-      expect(find.text('Position Flash'), findsOneWidget);
-      expect(find.text('Level 2 of 2'), findsOneWidget);
-      expect(find.text('Level 1 of 6'), findsNWidgets(2));
-      expect(find.text('Trigger Zone'), findsOneWidget);
-      expect(find.textContaining('doesn\'t count toward rank'), findsOneWidget);
+      // A row per path; Valves greyed out on a plain tenor.
+      expect(find.text('1 of 10'), findsOneWidget); // Fundamentals
+      expect(find.text('0 of 8'), findsOneWidget);
+      expect(find.text('Needs an F attachment or a bass'), findsOneWidget);
       expect(find.text('Alto Note Flash'), findsNothing);
+      expect(find.text('Harmonic series'), findsOneWidget);
+      expect(find.text('Intonation'), findsOneWidget);
 
-      // A game's levels: passed, current, locked.
-      await tester.tap(find.text('Position Flash'));
+      // A path's games and levels: passed, current, locked.
+      await tester.tap(find.byKey(const Key('path-fundamentals')));
       await tester.pumpAndSettle();
-      expect(find.byType(LearnLevelsScreen), findsOneWidget);
+      expect(find.byType(LearnPathScreen), findsOneWidget);
       expect(find.text('LEVEL 2 · NOW'), findsOneWidget);
       expect(find.text('16,000'), findsOneWidget);
-      expect(find.text('Play Level 2 · All seven'), findsOneWidget);
+      expect(find.text('Play Position Flash · All seven'), findsOneWidget);
       expect(find.text('NEW'), findsNothing); // played already
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Note Flash'));
-      await tester.pumpAndSettle();
-      expect(find.text('LEVEL 1 · NOW'), findsOneWidget);
-      expect(find.text('15,000 in Level 1 opens it'), findsOneWidget);
-      expect(find.text('Play Level 1 · One octave'), findsOneWidget);
+      // Note Flash's and Play the Note's Level 2: locked.
+      expect(find.text('15,000 in Level 1 opens it'), findsWidgets);
     });
 
-    testWidgets('a game\'s last level passed: complete, not still going',
+    testWidgets('a first visit starts with Fundamentals', (tester) async {
+      tall(tester);
+      await tester.pumpWidget(tab(await freshScores()));
+      expect(find.text('FIRST TIME ON THE SLIDE?'), findsOneWidget);
+      expect(find.text('Start with Fundamentals'), findsOneWidget);
+      expect(find.text('Position Flash · First four'), findsOneWidget);
+    });
+
+    testWidgets('Advanced is open from the start, and up next once played',
+        (tester) async {
+      tall(tester);
+      final s = await freshScores();
+      await s.submit(positionFlash.id, entry(3000, 1));
+      await s.submit('note_flash_wide', entry(5000, 5));
+      await tester.pumpWidget(tab(s));
+      expect(find.text('CONTINUE · ADVANCED'), findsOneWidget);
+      expect(find.text('Note Flash · Full range'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('path-advanced')));
+      await tester.pumpAndSettle();
+      expect(find.text('Play Note Flash · Full range'), findsOneWidget);
+      expect(find.text('LEVEL 1 · NOW'), findsOneWidget);
+      expect(find.text('5,000'), findsOneWidget);
+    });
+
+    testWidgets('a game\'s last level passed: on to the next game',
         (tester) async {
       tall(tester);
       final s = await freshScores();
       await s.submit(positionFlash.id, entry(16000));
       await s.submit(positionFlashAll.id, entry(15500));
-      await tester.pumpWidget(MaterialApp(
-        home: LearnScreen(
-          learn: LearnContext(
-              frames: const Stream.empty(), cal: SlideCalibration(), scores: s),
-        ),
-      ));
-      expect(find.text('Complete'), findsOneWidget);
-      expect(find.text('2 of 14 levels passed'), findsOneWidget);
+      await tester.pumpWidget(tab(s));
+      expect(find.text('2 of 10'), findsOneWidget);
       // Up next moves on to the next game.
       expect(find.text('Note Flash · One octave'), findsOneWidget);
-      await tester.tap(find.text('Position Flash'));
+      await tester.tap(find.byKey(const Key('path-fundamentals')));
       await tester.pumpAndSettle();
-      expect(find.text('Complete: every level passed'), findsOneWidget);
-      expect(find.textContaining('· NOW'), findsNothing);
+      expect(find.text('Play Note Flash · One octave'), findsOneWidget);
       expect(find.byWidgetPredicate((w) => w is Icon && w.semanticLabel == 'Passed'),
           findsNWidgets(2));
     });
@@ -247,26 +279,30 @@ void main() {
       tall(tester);
       final s = await freshScores();
       await s.submit(noteFlash.id, entry(15200));
-      await tester.pumpWidget(MaterialApp(
-        home: LearnScreen(
-          learn: LearnContext(
-              frames: const Stream.empty(), cal: SlideCalibration(), scores: s),
-        ),
-      ));
-      expect(find.text('NEW LEVEL UNLOCKED'), findsOneWidget);
+      await tester.pumpWidget(tab(s));
+      expect(find.text('NEW LEVEL · FUNDAMENTALS'), findsOneWidget);
       expect(find.text('Note Flash · No names'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('path-fundamentals')));
+      await tester.pumpAndSettle();
       expect(find.text('NEW'), findsOneWidget);
     });
 
-    test('seats: Third chair at 4, Second at 8, Principal at all', () {
-      expect(const SeatStanding(0, 14).seat, Seat.subList);
-      expect(const SeatStanding(4, 14).seat, Seat.third);
-      expect(const SeatStanding(8, 14).seat, Seat.second);
-      expect(const SeatStanding(13, 14).seat, Seat.second);
-      expect(const SeatStanding(13, 14).toNext, 1);
-      expect(const SeatStanding(14, 14).seat, Seat.principal);
-      expect(const SeatStanding(14, 14).next, isNull);
-      expect(const SeatStanding(6, 14).progress, 0.5);
+    testWidgets('the lessons play their notes', (tester) async {
+      tall(tester);
+      await tester.pumpWidget(tab(await freshScores()));
+      await tester.tap(find.byKey(const Key('lesson-harmonics')));
+      await tester.pumpAndSettle();
+      expect(find.text('2nd partial · B♭2'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('partial-4')));
+      await tester.pump();
+      expect(find.text('4th partial · B♭3'), findsOneWidget);
+      expect(find.textContaining('two places'), findsNothing);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('lesson-intonation')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('F3 three ways'), findsOneWidget);
+      expect(find.byKey(const Key('open-tuner')), findsNothing); // no Tuner here
     });
 
     testWidgets('not connected: no playing', (tester) async {
@@ -316,13 +352,13 @@ void main() {
       await tester.pump();
       expect(find.text('Connect the slide pod to play'), findsOneWidget);
 
-      // On a game's levels, the same; then the pod connects.
-      await tester.tap(find.text('Position Flash'));
+      // On a path, the same; then the pod connects.
+      await tester.tap(find.byKey(const Key('path-fundamentals')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Connect the slide pod to play'));
       expect(connects, 2);
       FilledButton play() =>
-          tester.widget(find.widgetWithText(FilledButton, 'Play Level 1 · First four'));
+          tester.widget(find.widgetWithText(FilledButton, 'Play Position Flash · First four'));
       expect(play().onPressed, isNull);
       connection.value = true;
       await tester.pump();
@@ -331,7 +367,7 @@ void main() {
     });
   });
 
-  testWidgets('passing a level: it says what opened, and a new seat',
+  testWidgets('passing a level: it says what opened',
       (tester) async {
     tall(tester);
     final scores = await freshScores();
@@ -339,8 +375,6 @@ void main() {
     final frames = StreamController<CalFrame>.broadcast();
     var now = 0;
     FlashGameSpec? played;
-    // Three levels passed before; this round makes four: Third chair.
-    const passedBefore = 3;
     await tester.pumpWidget(MaterialApp(
       home: FlashCardScreen(
           frames: frames.stream,
@@ -348,9 +382,7 @@ void main() {
           scores: scores,
           clock: () => now,
           next: positionFlashAll,
-          onPlay: (l) => played = l,
-          standing: () => SeatStanding(
-              passedBefore + (scores.best(positionFlash.id) == null ? 0 : 1), 14)),
+          onPlay: (l) => played = l),
     ));
     Future<void> slideTo(double semis) async {
       frames.add((t: DateTime.now(), mm: mmAtSemis(cal, semis), freq: null, freqT: null, level: null));
@@ -382,8 +414,6 @@ void main() {
     expect(find.text('Level 1 passed'), findsOneWidget);
     expect(find.byKey(const Key('unlocked')), findsOneWidget);
     expect(find.text('Level 2 · All seven'), findsOneWidget);
-    expect(find.byKey(const Key('seat-up')), findsOneWidget);
-    expect(find.text('Third chair'), findsOneWidget);
     // The new level is the big button; this one again is the small one.
     expect(find.text('Play again'), findsNothing);
     await tester.ensureVisible(find.text('Play Level 2'));

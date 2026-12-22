@@ -403,6 +403,8 @@ void main() {
                 cal: SlideCalibration(),
                 scores: scores,
                 account: a))));
+    await tester.tap(find.byKey(const Key('path-fundamentals')));
+    await tester.pumpAndSettle();
     expect(find.textContaining('#3 of 40'), findsNothing);
 
     await a.signInWithGoogle('google-id-token');

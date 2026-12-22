@@ -268,7 +268,7 @@ class _AccountRow extends StatelessWidget {
               children: [
                 CircleAvatar(
                   radius: 20,
-                  backgroundColor: signedIn ? const Color(0xFF2A3A4E) : Seventh.raised,
+                  backgroundColor: signedIn ? Seventh.accentBg : Seventh.raised,
                   child: signedIn && name != null && name.isNotEmpty
                       ? Text(name.characters.first.toUpperCase(),
                           style: const TextStyle(
