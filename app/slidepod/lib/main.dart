@@ -47,6 +47,7 @@ import 'training.dart';
 import 'trombone_chart.dart';
 import 'calibration_keeper.dart';
 import 'cents_band.dart';
+import 'clef_reading_screen.dart';
 import 'ui/seventh.dart';
 import 'ui/top_bar.dart';
 
@@ -1126,6 +1127,18 @@ class _HomePageState extends State<HomePage> {
               pod: () => _source.isMock ? null : _source.pod,
               account: kept ? account : null,
               best: kept ? training.history?.speed ?? const {} : const {},
+              onRoundPlayed: () => played = true),
+        ));
+        if (kept) unawaited(training.load());
+      case TrainDrill.clefReading:
+        final training = await _openTraining();
+        if (!mounted) return false;
+        await Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) => ClefReadingScreen(
+              input: ClefReadingInput(
+                  frames: _frames.stream, ensureMic: _ensurePitch),
+              account: kept ? account : null,
+              keep: kept,
               onRoundPlayed: () => played = true),
         ));
         if (kept) unawaited(training.load());

@@ -363,7 +363,7 @@ class Account extends ChangeNotifier {
   /// Range Expansion): [log] as [longTonesLog] writes it.
   Future<PostedRound?> postTraining(String game, int rulesVersion,
       List<Map<String, Object?>> log, int clientScore,
-      {required PodInfo pod, int? bpm, int? durationMs}) async {
+      {required PodInfo? pod, int? bpm, int? durationMs}) async {
     if (_token == null || platform == null) return null;
     return _guard((t) => api.postRound(t,
         game: game,
@@ -372,7 +372,7 @@ class Account extends ChangeNotifier {
         clientScore: clientScore,
         cards: log,
         appBuild: appBuild,
-        pod: pod.toApi(),
+        pod: pod?.toApi(),
         day: localDay(DateTime.now()),
         bpm: bpm,
         durationMs: durationMs));

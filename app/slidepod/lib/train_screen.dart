@@ -6,6 +6,7 @@ import 'account_screen.dart';
 import 'gliss_take.dart';
 import 'slide_calibration.dart';
 import 'training.dart';
+import 'ui/entry.dart';
 import 'ui/seventh.dart';
 
 /// What the Train tab gets from the app (as [LearnContext] for Learn).
@@ -48,8 +49,8 @@ class TrainContext {
   });
 }
 
-/// The Train tab: today's routine (signed in) or the way to sign in for one,
-/// and every drill.
+/// The Practice tab: today's routine (signed in) or the way to sign in for
+/// one, and every drill on its own.
 class TrainScreen extends StatelessWidget {
   final TrainContext train;
 
@@ -70,6 +71,28 @@ class TrainScreen extends StatelessWidget {
     this.onDrill,
   });
 
+  /// The drills as the tab lists them: the newest first.
+  static const listed = [
+    TrainDrill.clefReading,
+    TrainDrill.targetPractice,
+    TrainDrill.longTones,
+    TrainDrill.alternateUniverse,
+    TrainDrill.rangeExpansion,
+    TrainDrill.slideSpeed,
+  ];
+
+  /// Marked NEW in the list.
+  static const _new = {TrainDrill.clefReading};
+
+  static IconData icon(TrainDrill d) => switch (d) {
+        TrainDrill.clefReading => Icons.queue_music,
+        TrainDrill.targetPractice => Icons.track_changes,
+        TrainDrill.longTones => Icons.horizontal_rule,
+        TrainDrill.alternateUniverse => Icons.swap_horiz,
+        TrainDrill.rangeExpansion => Icons.trending_up,
+        TrainDrill.slideSpeed => Icons.swap_horizontal_circle_outlined,
+      };
+
   @override
   Widget build(BuildContext context) {
     final account = train.account;
@@ -83,28 +106,15 @@ class TrainScreen extends StatelessWidget {
               AppBar(
                 backgroundColor: Seventh.ground,
                 automaticallyImplyLeading: false,
-                title: const Text('Train', style: Seventh.tabTitle),
+                title: const Text('Practice', style: Seventh.tabTitle),
               ),
           body: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+            padding: const EdgeInsets.fromLTRB(Seventh.gutter, 4, Seventh.gutter, 24),
             children: [
-              const Padding(
-                padding: EdgeInsets.fromLTRB(4, 0, 4, 14),
-                child: Text(
-                  'A few minutes a day. No levels to unlock: every drill '
-                  'measures you against your own last week.',
-                  style: Seventh.bodyText,
-                ),
-              ),
               signedIn ? _routine(context) : _signIn(context, account),
-              const SizedBox(height: 20),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
-                child: Text(
-                  signedIn ? 'DRILLS' : "TRY A DRILL · RESULTS AREN'T KEPT",
-                  style: Seventh.label,
-                ),
-              ),
+              const SizedBox(height: 16),
+              SectionLabel(signedIn ? 'INDIVIDUAL DRILLS' : "TRY A DRILL · RESULTS AREN'T KEPT"),
+              const SizedBox(height: 6),
               _drills(signedIn),
             ],
           ),
@@ -113,32 +123,203 @@ class TrainScreen extends StatelessWidget {
     );
   }
 
-  Widget _card({required Widget child, Color color = Seventh.card}) => Container(
-        decoration: BoxDecoration(
-            color: color, borderRadius: BorderRadius.circular(Seventh.cardRadius)),
-        clipBehavior: Clip.antiAlias,
-        child: child,
+  Widget _button(String text, VoidCallback? onPressed, {Key? key}) => FilledButton(
+        key: key,
+        style: FilledButton.styleFrom(
+          minimumSize: const Size.fromHeight(Seventh.buttonHeight),
+          backgroundColor: Seventh.accent,
+          foregroundColor: Seventh.onAccent,
+          disabledBackgroundColor: Seventh.raised,
+          disabledForegroundColor: Seventh.muted,
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(Seventh.buttonRadius)),
+        ),
+        onPressed: onPressed,
+        child: Text(text, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
       );
 
   /// Signed out: the routine is an account's.
-  Widget _signIn(BuildContext context, Account? account) => _card(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+  Widget _signIn(BuildContext context, Account? account) => Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+            color: Seventh.card, borderRadius: BorderRadius.circular(Seventh.cardRadius)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('DAILY ROUTINE', style: Seventh.label.copyWith(color: Seventh.muted)),
+            const SizedBox(height: 4),
+            const Text('Sign in to practise daily', style: Seventh.screenTitle),
+            const SizedBox(height: 8),
+            const Text(
+                'Your routine, streak and drill history are kept on your '
+                'account.',
+                style: Seventh.bodyText),
+            if (account != null && account.available) ...[
+              const SizedBox(height: 12),
+              _button(
+                'Sign in',
+                () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => AccountScreen(account: account))),
+                key: const Key('train-sign-in'),
+              ),
+            ],
+          ],
+        ),
+      );
+
+  void _edit(BuildContext context) => Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => RoutineScreen(training: train.training)));
+
+  /// Signed in: today's routine.
+  Widget _routine(BuildContext context) {
+    final t = train.training;
+    final drills = t.routine;
+    final done = t.doneToday;
+    return HeroCard(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
             children: [
-              const Text('DAILY ROUTINE', style: Seventh.label),
-              const SizedBox(height: 4),
-              const Text('Sign in to train daily', style: Seventh.screenTitle),
-              const SizedBox(height: 8),
-              const Text(
-                  'The daily routine and your training history are kept on '
-                  'your account.',
-                  style: Seventh.bodyText),
-              if (account != null && account.available) ...[
-                const SizedBox(height: 12),
+              Expanded(
+                child: Text(done ? 'TODAY · DONE' : 'TODAY · DAILY ROUTINE',
+                    style: Seventh.label),
+              ),
+              TextButton(
+                key: const Key('routine-edit'),
+                style: TextButton.styleFrom(
+                    foregroundColor: Seventh.accent,
+                    minimumSize: const Size(44, 36),
+                    padding: const EdgeInsets.symmetric(horizontal: 8)),
+                onPressed: () => _edit(context),
+                child: const Text('Edit',
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+              ),
+            ],
+          ),
+          Text(
+              drills.isEmpty
+                  ? 'Daily routine'
+                  : '${drills.length} ${drills.length == 1 ? 'drill' : 'drills'}',
+              key: const Key('routine-count'),
+              style: Seventh.screenTitle),
+          const SizedBox(height: 10),
+          if (drills.isEmpty)
+            const Text('Pick the drills for your routine.', style: Seventh.bodyText)
+          else
+            for (final (i, d) in drills.indexed)
+              Padding(
+                key: Key('drill-${d.name}-routine'),
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 24,
+                      height: 24,
+                      alignment: Alignment.center,
+                      decoration: const BoxDecoration(
+                          color: Seventh.raised, shape: BoxShape.circle),
+                      child: Text('${i + 1}',
+                          style: Seventh.mono.copyWith(fontSize: 12, color: Seventh.body)),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(d.title,
+                          style: TextStyle(
+                              fontSize: 15,
+                              color: d.playableOn(train.horn) ? Seventh.text : Seventh.muted)),
+                    ),
+                  ],
+                ),
+              ),
+          const SizedBox(height: 12),
+          drills.isEmpty
+              ? _button('Pick drills', () => _edit(context), key: const Key('train-pick'))
+              : _button(done ? 'Again' : 'Start routine',
+                  t.playableRoutine.isEmpty ? null : onStart,
+                  key: const Key('train-start')),
+        ],
+      ),
+    );
+  }
+
+  Widget _drills(bool signedIn) => Column(
+        children: [
+          for (final (i, d) in listed.indexed) ...[
+            if (i > 0) const SizedBox(height: 8),
+            SeventhEntry(
+              key: Key('drill-${d.name}'),
+              icon: icon(d),
+              title: d.title,
+              sub: d.playableOn(train.horn) ? d.blurb : 'Not on alto',
+              trailing: _new.contains(d)
+                  ? const SeventhTag('NEW',
+                      background: Seventh.mint, foreground: Seventh.onAccent)
+                  : null,
+              onTap: d.playableOn(train.horn) && onDrill != null
+                  ? () => onDrill!(d, kept: signedIn)
+                  : null,
+            ),
+          ],
+        ],
+      );
+}
+
+/// The daily routine's drills: a box each, ticked in, numbered in the order
+/// they play (the drills' own order). Kept on the account.
+class RoutineScreen extends StatelessWidget {
+  final Training training;
+  const RoutineScreen({super.key, required this.training});
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: training,
+        builder: (context, _) {
+          final routine = training.routine;
+          return Scaffold(
+            backgroundColor: Seventh.ground,
+            appBar: AppBar(
+              backgroundColor: Seventh.ground,
+              foregroundColor: Seventh.text,
+              title: const Text('Daily routine', style: Seventh.screenTitle),
+            ),
+            body: ListView(
+              padding: const EdgeInsets.fromLTRB(Seventh.gutter, 0, Seventh.gutter, 24),
+              children: [
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(4, 0, 4, 12),
+                  child: Text(
+                      "Pick the drills for each day's session. They play top to "
+                      'bottom.',
+                      style: Seventh.bodyText),
+                ),
+                Container(
+                  decoration: BoxDecoration(
+                      color: Seventh.card,
+                      borderRadius: BorderRadius.circular(Seventh.cardRadius)),
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    children: [
+                      for (final (i, d) in TrainDrill.values.indexed)
+                        _check(d, routine, first: i == 0),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Text(
+                      routine.isEmpty
+                          ? 'Pick at least one drill.'
+                          : '${routine.length} ${routine.length == 1 ? 'drill' : 'drills'} '
+                              '· saved to your account',
+                      key: const Key('routine-summary'),
+                      style: Seventh.small),
+                ),
+                const SizedBox(height: 16),
                 FilledButton(
-                  key: const Key('train-sign-in'),
+                  key: const Key('routine-done'),
                   style: FilledButton.styleFrom(
                     minimumSize: const Size.fromHeight(Seventh.buttonHeight),
                     backgroundColor: Seventh.accent,
@@ -146,122 +327,58 @@ class TrainScreen extends StatelessWidget {
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(Seventh.buttonRadius)),
                   ),
-                  onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-                      builder: (_) => AccountScreen(account: account))),
-                  child: const Text('Sign in',
+                  onPressed: () => Navigator.of(context).maybePop(),
+                  child: const Text('Done',
                       style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
                 ),
               ],
-            ],
-          ),
-        ),
+            ),
+          );
+        },
       );
 
-  /// Signed in: today's routine.
-  Widget _routine(BuildContext context) {
-    final t = train.training;
-    final drills = t.routine;
-    final done = t.doneToday;
-    return _card(
-      color: Seventh.accentBg,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(done ? 'TODAY · DONE' : 'TODAY',
-                style: Seventh.label.copyWith(color: Seventh.accentSoft)),
-            const SizedBox(height: 4),
-            const Text('Daily routine', style: Seventh.screenTitle),
-            const SizedBox(height: 12),
-            if (drills.isEmpty)
-              const Text('No drills in your routine. Pick them in your '
-                  'profile, under Training.', style: Seventh.bodyText)
-            else
-              _card(
-                child: Column(children: [
-                  for (final (i, d) in drills.indexed)
-                    _row(d, number: i + 1, first: i == 0),
-                ]),
-              ),
-            const SizedBox(height: 12),
-            FilledButton(
-              key: const Key('train-start'),
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(Seventh.buttonHeight),
-                backgroundColor: Seventh.accent,
-                foregroundColor: Seventh.onAccent,
-                disabledBackgroundColor: Seventh.raised,
-                disabledForegroundColor: Seventh.muted,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(Seventh.buttonRadius)),
-              ),
-              onPressed: t.playableRoutine.isEmpty ? null : onStart,
-              child: Text(done ? 'Again' : 'Start session',
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+  Widget _check(TrainDrill d, List<TrainDrill> routine, {required bool first}) {
+    final on = routine.contains(d);
+    final number = on ? routine.indexOf(d) + 1 : null;
+    return MergeSemantics(
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          key: Key('routine-${d.name}'),
+          onTap: () => training.setInRoutine(d, !on),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 60),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              border: first ? null : const Border(top: BorderSide(color: Seventh.line)),
             ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _drills(bool signedIn) => _card(
-        child: Column(children: [
-          for (final (i, d) in TrainDrill.values.indexed)
-            _row(d,
-                first: i == 0,
-                onTap: d.playableOn(train.horn) && onDrill != null
-                    ? () => onDrill!(d, kept: signedIn)
-                    : null),
-        ]),
-      );
-
-  Widget _row(TrainDrill d,
-      {int? number, required bool first, VoidCallback? onTap}) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        key: Key('drill-${d.name}${number == null ? '' : '-routine'}'),
-        onTap: onTap,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 60),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(
-            border: first
-                ? null
-                : const Border(top: BorderSide(color: Seventh.line)),
+            child: Row(
+              children: [
+                Checkbox(
+                  value: on,
+                  onChanged: (v) => training.setInRoutine(d, v ?? false),
+                  activeColor: Seventh.accent,
+                  checkColor: Seventh.onAccent,
+                  side: const BorderSide(color: Seventh.muted, width: 2),
+                ),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(d.title, style: Seventh.heading.copyWith(fontSize: 15)),
+                      const SizedBox(height: 2),
+                      Text(d.blurb, style: Seventh.small),
+                    ],
+                  ),
+                ),
+                if (number != null)
+                  Text('$number',
+                      style: Seventh.mono.copyWith(
+                          fontSize: 13, fontWeight: FontWeight.w600, color: Seventh.accentSoft)),
+              ],
+            ),
           ),
-          child: Row(children: [
-            if (number != null) ...[
-              Container(
-                width: 28,
-                height: 28,
-                alignment: Alignment.center,
-                decoration: const BoxDecoration(
-                    color: Seventh.raised, shape: BoxShape.circle),
-                child: Text('$number',
-                    style: Seventh.mono.copyWith(fontSize: 13, color: Seventh.body)),
-              ),
-              const SizedBox(width: 12),
-            ],
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(d.title, style: Seventh.heading.copyWith(fontSize: 15)),
-                  const SizedBox(height: 2),
-                  Text(d.blurb, style: Seventh.small),
-                ],
-              ),
-            ),
-            if (!d.built)
-              const SeventhTag('Soon')
-            else if (!d.playableOn(train.horn))
-              const SeventhTag('Not on alto')
-            else if (onTap != null)
-              const Icon(Icons.chevron_right, color: Seventh.muted),
-          ]),
         ),
       ),
     );

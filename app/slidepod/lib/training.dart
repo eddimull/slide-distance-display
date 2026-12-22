@@ -24,7 +24,8 @@ enum TrainDrill {
     'The usual position is off: find another',
   ),
   rangeExpansion('Range Expansion', 'Climb or dive, an octave slurred'),
-  slideSpeed('Movement', 'A figure to the click, faster each time');
+  slideSpeed('Movement', 'A figure to the click, faster each time'),
+  clefReading('Clef reading', 'Bass, tenor and alto, against the clock');
 
   final String title, blurb;
   const TrainDrill(this.title, this.blurb);
