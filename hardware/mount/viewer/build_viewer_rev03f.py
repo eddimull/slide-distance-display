@@ -13,7 +13,7 @@ GEN = os.path.join(HERE, '..', 'slidepod_mount_rev03f.py')
 
 ns = {'NO_MAIN': True, '__file__': GEN}
 exec(open(GEN, encoding='utf-8').read(), ns)
-body, refs, info = ns['build'](ns['P'])
+body, refs, info = ns['build'](dict(ns['P'], **ns['ROUND_VARIANT']))   # the round ribbed button set
 
 
 def mesh(shape, tol):
@@ -49,7 +49,9 @@ SWAP = [
      'bell. The second fin holds the sensor level with the board centre, so the pod sits centred '
      'under the tube. It drops in with the board: the sensor and cap windows in the front wall run on down to the cover seam as one notch, so they clear the wall on the way in, and the cover closes the notch; fin slot 0.3 a side. A finger on the cover reaches down the slot onto the fin top edge, beside its flex tail, so the fin cannot ride up. The cover also fills the notch back in: down to the sensor window, and as a skin in front of the caps, level with the sensor face. The cover takes four M2 × 8 machine screws from below, into printed M2 threads, two into each '
      'side block, so it fastens only to the pod. The back wall runs down to the underside, so the brace strap tunnel has a solid floor and the brace rail is tied in top and bottom. '
-     'After a design review: wider side blocks (pod 32 mm wide) so the threaded screw holes have 1.15 mm of wall, 1.0 deep head recesses, 0.25 behind the cover, a 1.3 mm slot under the board lip with a lead-in, two ribs on the -X wall to hold the board for the button, and a wider pin flange. Fits from the rev 0.2 prints: board 0.4 a side, threaded screw holes with a countersink, 1.5 mm cover, button channel 0.6 a side in the body and 0.45 in the cover, with a 7 × 6 mm head outside the wall for the thumb. The pin shaft is 1 mm taller on its body side and the pin sits that much further out, so it cannot drop in its channel and catch its flange on the board. '
+     'After a design review: wider side blocks (pod 32 mm wide) so the threaded screw holes have 1.15 mm of wall, 1.0 deep head recesses, a 1.3 mm slot under the board lip with a lead-in, three ribs on the -X wall to hold the board for the button, and a wider pin flange. Board 0.4 a side, 1.5 mm cover whose outer face arches 1 mm proud at the centre for stiffness. '
+     'The button pin (shown: the round set) has a 3 mm round shaft in a round bore with three 1.2 mm keys, one up into the body and one to each side across the seam, each in its own groove so it cannot turn. Every rib, key and wall is 1 mm or more and the fits are 0.45 to 0.5 a side, since this resin closes a 1.0 groove to 0.6. A 1 mm flange stops it on a ring of wall round the bore. The core runs on 0.5 mm past the flange before the keys start, so the key ends allow 0.85 of press, with the head 1.3 off the wall. The top key stands 0.4 taller than its groove was cut for, to take out the up and down play, and the top of the head grows with it. It sits clear of the board, with a 7 × 6 mm head centred on the shaft for the thumb. '
+     'The cover is placed by its screws alone: 2.6 mm clearance holes, and the notch plug, the fin finger and its back face all clear the body by 0.45 to 0.5. The USB cutout runs out the back of the cover, and the front wall and cover are relieved for the ESP32 antenna, which stands up to 0.8 past the board edge. '
      'The tube strap tunnel is 26 mm wide, for a 1 inch elastic hook-and-loop strap. The brace strap is 1 inch too: the pod is too short for its 26 mm tunnel, so the back wall carries on down the brace as a tab about 11 mm below the underside.'),
     # (no apostrophes: these labels sit inside single-quoted JS strings)
     ('Tray width across the slide (back wall to rim)', 'Pod width across the slide'),

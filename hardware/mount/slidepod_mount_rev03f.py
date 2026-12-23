@@ -123,7 +123,7 @@ P.update(
     LID_BACK_CLR=0.25,      # cover's back face to the body's back wall (was 0.02: it bound)
     BOARD_HOOK_GAP=0.3,     # board face to the underside of the top lip (was 0.1), and a
     HOOK_LEAD=0.4,          # lead-in chamfer on the lip for the board's tipped-in edge
-    # ribs on the -X pocket wall so the board sits 0.1 off it: a button press can't shove the
+    # ribs (three) on the -X pocket wall so the board sits 0.1 off it: a button press can't shove the
     # board 0.4 sideways before the switch moves: (rib proud of the wall, rib z width)
     BOARD_RIBS=(0.3, 1.5),
     PIN_FLANGE=(5.2, 0.8),  # 4.4 left a 0.1 catch in the 0.6-clearance body channel
@@ -140,6 +140,36 @@ P.update(
     # out of it on the switch stem's centre: (z width, height, flange cut back = nub length).
     # Printed 2026-12: it didn't press as well as the flat face, so it's off
     PIN_NUB=None,
+    # round ribbed pin variant (exported as *_round*: its body, cover and button go together):
+    # (core dia, ribs, rib width, rib height, bore clearance to the rib tips, key rib width,
+    # key groove depth past the bore, key clearance a side). None: the rectangular shaft
+    PIN_ROUND=None,
+)
+# the cover had to be sanded to line up with the screw holes: the notch plug, the fin finger
+# and the back face were locating it more tightly than the 0.2 the screws have in their holes.
+# Now they all clear by more than the screws do, so the screws alone place the cover
+P.update(
+    NOTCH_PLUG=0.5,                 # was 0.3 a side
+    FIN_HOLD=(0.15, 0.45, 0.4),     # finger to the fin slot walls 0.45 a side (was 0.25)
+    LID_BACK_CLR=0.45,              # was 0.25
+    SCREW_CLEAR=2.6,                # M2 clearance hole, 0.3 a side (was 2.4)
+    ANT_OVER=0.8,       # the ESP32 module's antenna end stands 0.5-0.8 past the board's front edge
+    LID_CROWN=1.0,      # the cover's outer face arches 1 mm proud at the centre, for stiffness
+)
+# round keyed pin, every feature 1 mm or more (the first round print's 0.5 ribs and 0.05-0.1
+# fits didn't survive the resin): core dia, axis (old x; the seam is 5.7), key width, side keys
+# and top key standing out of the core, clearance a side in the body and the cover, flange's
+# top and bottom edges (old x; the board's face is 4.2, the cover's underside 9.2). Flange 1.0
+# thick; it stops the pin on a ring of wall round the bore, the keys start past it
+# neck: the pin's core runs on 0.5 past the flange before the ribs start (the body and cover
+# are unchanged), for 0.85 of press to the rib stops; the head stands 1.3 off the wall. 1.0
+# worked but poked out too far (2026-12-22). top_key_grow: the pin's top key (and the head's top
+# edge) 0.4 taller in the same groove, for the up-and-down play the 12-23 print showed
+ROUND_VARIANT = dict(
+    PIN_FLANGE=(5.2, 1.0),
+    PIN_ROUND=dict(core=3.0, axis=5.85, key_w=1.2, side_key=1.0, top_key=1.5,
+                   clr_body=0.5, clr_cover=0.45, flange_top=4.8, flange_bot=7.6, neck=0.5,
+                   top_key_grow=0.4),
 )
 
 
@@ -253,7 +283,8 @@ def build(p):
     if br:
         rh, rw = br
         uz1 = p['USB_Z'] + p['USB_HALF']
-        for rz in ((uz1 + pz1) / 2, pz1 - 3.0):
+        # a third rib 1 mm past the USB cutout's edge (2026-12-22)
+        for rz in (uz1 + 1.0 + rw / 2, (uz1 + pz1) / 2, pz1 - 3.0):
             inner = inner.fuse(box(x_board - 0.01, x_board + p['BOARD_T'] + 0.2, py0 - 0.01,
                                    py0 + rh, rz - rw / 2, rz + rw / 2))
     n = 2 ** -0.5
@@ -352,14 +383,17 @@ def build(p):
         np_plug = np_plug.fuse(box(c1 + 0.6, x_top + 0.01, y_mid - 0.01, np_y1, np_z0, np_z1))
         np_skin0 = np_face + p['CAPS_T'] + 0.2
         assert np_z1 - np_skin0 >= 0.5, 'skin over the caps too thin'
-        sk_y0 = max(cy0 - 0.3 + npl, p['SENSOR_Y'] + p['SENSOR_HT'] / 2 + 0.3)
+        # the skin's sensor-side edge: where the caps notch runs into the sensor window there is
+        # no wall to clear, only the sensor
+        merged = cy0 - 0.3 <= p['SENSOR_Y'] + wy
+        sk_y0 = max(cy0 - 0.3 + (0 if merged else npl), p['SENSOR_Y'] + p['SENSOR_HT'] / 2 + 0.3)
         np_plug = np_plug.fuse(box(c0 - 0.3 + npl, c1 + 0.61, sk_y0, np_y1, np_skin0, np_z1))
         lid_old = lid_old.fuse(np_plug)
     fh = p.get('FIN_HOLD')
     if fh:
         hg, hc, ht = fh
         hy0 = p['SENSOR_Y'] + p['TAIL_W'] / 2 + ht
-        hy1 = p['SENSOR_Y'] + p['FIN_UP']
+        hy1 = p['SENSOR_Y'] + p['FIN_UP'] + ff - hc     # hc short of the slot's end too
         assert hy1 - hy0 >= 2.0, 'fin hold-down finger too narrow beside the tail'
         lid_old = lid_old.fuse(box(p['FIN_X1'] + hg, x_top + 0.01, hy0, hy1,
                                    fz0 + hc, fz1 - hc))
@@ -370,8 +404,14 @@ def build(p):
             lid_old = lid_old.fuse(box(p['FIN_X1'] + hg, x_top + 0.01,
                                        p['SENSOR_Y'] - wy + npl, np_y1, fz1 - hc - 0.01,
                                        fz1 + 0.06))
+    # the plug's cutout; run it out the cover's back if it would leave a sliver behind it (a
+    # 0.35 finger there kept snapping off the prints)
+    lid_z0 = pz0 + p.get('LID_BACK_CLR', 0.02)
+    uz0 = p['USB_Z'] - p['USB_HALF']
+    if uz0 - lid_z0 < 2.0:
+        uz0 = lid_z0 - 1
     lid_old = lid_old.cut(box(x_top - 1, lid_out + 1, x_l - TX - 1, py0 + 0.3,
-                              p['USB_Z'] - p['USB_HALF'], p['USB_Z'] + p['USB_HALF']))
+                              uz0, p['USB_Z'] + p['USB_HALF']))
     for lz in (p['LEDS'] if p['LED_HOLES'] else ()):
         lid_old = lid_old.cut(cyl((x_top - 1, p['LED_Y'], lz), (lid_out + 1, p['LED_Y'], lz),
                                   p['LED_HOLE'] / 2))
@@ -383,6 +423,18 @@ def build(p):
                                    p['BOARD_TOP_Y'] - p['POST_Y'][1],
                                    p['BOARD_TOP_Y'] - p['POST_Y'][0], bz_end - k1, bz_end - k0))
     lid = rot(lid_old)
+    # the cover's outer face arches across the pod, LID_CROWN proud at the centre line and
+    # running out flat where the long edges' rounds start: the 1.5 plate over the board was
+    # flimsy, and the arch stiffens it (outward only: the board's parts sit right inside)
+    cr = p.get('LID_CROWN')
+    if cr:
+        a = (x_r - x_l) / 2 - R                     # half span, to the edge rounds
+        xm = (x_r + x_l) / 2
+        rho = (a * a + cr * cr) / (2 * cr)
+        z_l0 = pz0 + p.get('LID_BACK_CLR', 0.02)
+        crown = cyl((xm, y_bot - cr + rho, z_l0), (xm, y_bot - cr + rho, L), rho).common(
+            box(xm - a, xm + a, y_bot - cr - 0.1, y_bot + 0.01, z_l0, L))
+        lid = lid.fuse(crown).removeSplitter()
     # the plug notch through the cover too (the side block's notch, under it)
     lid = lid.cut(box(x_l - 1, x_w + 0.02, y_bot - 1, y_rim + 0.01, p['USB_Z'] - uz / 2,
                       p['USB_Z'] + uz / 2))
@@ -424,8 +476,6 @@ def build(p):
     ya_b, yb_b = ny(pd1 + cb), ny(pd0 - cb)
     pocket_b = box(xe - 0.5, xf1 + p['PIN_FLOAT'], ya_b, yb_b, bz - fw / 2 - cb, bz + fw / 2 + cb)
     shaft_b = box(xf1, x_r + 1, ya_b, yb_b, bz - p['PIN_W'] / 2 - cb, bz + p['PIN_W'] / 2 + cb)
-    body = body.cut(pocket_b).cut(shaft_b).cut(notch)
-    lid = lid.cut(pocket).cut(shaft)
     hd = p['PIN_HEAD']
     x_end = x_r + (hd[3] if hd else p['PIN_PROUD'])      # the shaft's outer end
     g = p.get('PIN_SHAFT_GROW', 0.0)
@@ -438,15 +488,72 @@ def build(p):
     assert sd1 - sd0 < ch1 - ch0, 'pin shaft taller than its channel'
     fd0, fd1 = pd0 + dsh, pd1 + dsh                  # flange, old x (unchanged size)
     sd0, sd1 = sd0 + dsh, sd1 + dsh
-    pin = box(xp0, xf1, ny(fd1), ny(fd0), bz - fw / 2, bz + fw / 2).fuse(
-        box(xf1 - 0.01, x_end + 0.01, ny(sd1), ny(sd0), bz - p['PIN_W'] / 2,
-            bz + p['PIN_W'] / 2))
+    pr = p.get('PIN_ROUND')
+    if pr:
+        # round shaft in a round bore, keyed by three ribs, each in its own groove so the pin
+        # can't turn: one up into the body and one out to each side, across the seam. No rib
+        # down: the cover under the bore is too thin for its groove. The first print (0.5 ribs,
+        # 0.8 keys, 0.05-0.1 fits) showed this resin's limits: a 1.0 groove printed 0.6 and a
+        # 0.8 key 0.9, so every rib, key and wall is 1 mm or more and the fits are the square
+        # pin's (0.45-0.5 a side, about 0.2 once printed)
+        r0, ax_o = pr['core'] / 2, pr['axis']
+        kw, ko, tko = pr['key_w'], pr['side_key'], pr['top_key']
+        yc_s = ny(ax_o)
+        fd0 = pr['flange_top']                           # flange, old x: top (board side) ..
+        fd1 = pr['flange_bot']                           # .. bottom (cover side)
+        assert fd0 - pr['clr_body'] >= x_board + p['BOARD_T'] + 0.05, \
+            'flange can ride up onto the board'
+        assert lid_out - (fd1 + pr['clr_cover']) >= 1.0, 'cover under the flange under 1 mm'
+        # the keys (and their grooves) start well out past the flange's pocket, so the pocket's
+        # outer wall is a whole ring round the bore for the flange to stop on, 1 mm thick before
+        # the grooves open, and the grooves stay 1 mm or more off the board pocket
+        x_wall = nx(py1)                                 # board pocket's +X wall
+        tk0 = max(xf1 + p['PIN_FLOAT'] + 1.0 + 0.5, x_wall + 1.0 + 0.5)   # keys start here
+        x_b0 = xf1 - 0.5                                 # bore from here: 0.15 past the press
+
+        def channel(cl):
+            ch = cyl((x_b0, yc_s, bz), (x_r + 1, yc_s, bz), r0 + cl)
+            ch = ch.fuse(box(tk0 - p["PIN_FLOAT"], x_r + 1, yc_s - kw / 2 - cl, yc_s + kw / 2 + cl,
+                             bz - r0 - ko - cl, bz + r0 + ko + cl))
+            ch = ch.fuse(box(tk0 - p["PIN_FLOAT"], x_r + 1, yc_s, yc_s + r0 + tko + cl,
+                             bz - kw / 2 - cl, bz + kw / 2 + cl))
+            pk = box(xe - 0.5, xf1 + p['PIN_FLOAT'], ny(fd1 + cl),
+                     ny(min(fd0, ax_o - r0) - cl), bz - fw / 2 - cl, bz + fw / 2 + cl)
+            return ch, pk
+        shaft_b, pocket_b = channel(pr['clr_body'])
+        shaft, pocket = channel(pr['clr_cover'])
+        # the pin only: a plain stretch of core between the flange and the ribs, 'neck' long.
+        # The ribs (same section, same length) and the head move out by it, the body and cover
+        # don't, so the rib ends sit 'neck' further from the groove ends: that much more press
+        # (the second print: 0.35 of press wasn't enough to work the switch)
+        nk = pr.get('neck', 0.0)
+        tk0, x_end = tk0 + nk, x_end + nk
+        sh = cyl((xf1 - 0.01, yc_s, bz), (x_end + 0.01, yc_s, bz), r0)
+        sh = sh.fuse(box(tk0, x_end + 0.01, yc_s - kw / 2, yc_s + kw / 2,
+                         bz - r0 - ko, bz + r0 + ko))
+        # the top key only, taller by top_key_grow (its groove unchanged): the print rattled
+        # about 0.4 up and down. The head's top edge grows with it so the key stays flush
+        kg = pr.get('top_key_grow', 0.0)
+        sh = sh.fuse(box(tk0, x_end + 0.01, yc_s, yc_s + r0 + tko + kg, bz - kw / 2, bz + kw / 2))
+        assert lid_out - (ax_o + r0 + pr['clr_cover']) >= 1.0, 'cover under the bore under 1 mm'
+        sd0 = sd1 = ax_o                                 # the head centres on the axis
+        head_up = kg                                     # .. and reaches this much higher
+        pin = box(xp0, xf1, ny(fd1), ny(fd0), bz - fw / 2, bz + fw / 2).fuse(sh)
+    else:
+        pin = box(xp0, xf1, ny(fd1), ny(fd0), bz - fw / 2, bz + fw / 2).fuse(
+            box(xf1 - 0.01, x_end + 0.01, ny(sd1), ny(sd0), bz - p['PIN_W'] / 2,
+                bz + p['PIN_W'] / 2))
+    body = body.cut(pocket_b).cut(shaft_b).cut(notch)
+    lid = lid.cut(pocket).cut(shaft)
     if hd:
         hw, hh, ht, _, hr = hd
-        # centred on the pin, or lifted just enough to stay clear of the pod's rounded bottom
-        yc = max((ny(fd1) + ny(fd0)) / 2, y_bot + p['ROUND'] + 0.5 + hh / 2)
-        assert y_bot + p['ROUND'] + 0.5 <= yc - hh / 2 and yc + hh / 2 <= yT - 0.5,             'button head runs off the pod side (y %.1f..%.1f)' % (yc - hh / 2, yc + hh / 2)
-        head = box(x_end, x_end + ht, yc - hh / 2, yc + hh / 2, bz - hw / 2, bz + hw / 2)
+        # centred on the shaft. It stands off the wall (PIN_HEAD gap), so it may hang over the
+        # pod's rounded bottom edge; it just mustn't reach below the pod's underside
+        yc = (ny(sd0) + ny(sd1)) / 2
+        hu = head_up if pr else 0.0
+        assert y_bot + 0.3 <= yc - hh / 2 and yc + hh / 2 + hu <= yT - 0.5, \
+            'button head runs off the pod side (y %.1f..%.1f)' % (yc - hh / 2, yc + hh / 2)
+        head = box(x_end, x_end + ht, yc - hh / 2, yc + hh / 2 + hu, bz - hw / 2, bz + hw / 2)
         head = head.makeFillet(hr, [e for e in head.Edges if e.BoundBox.XLength > 1e-3])
         face = [e for e in head.Edges if e.BoundBox.XMin > x_end + ht - 0.01]
         head = head.makeFillet(0.6, face)                 # a soft rim on the finger face
@@ -535,6 +642,17 @@ def build(p):
         xc, yc = sg * (hx - rt), t1 + rt
         cut = box(xc, sg * (hx + 1), t1, yc, tz_a, tz_b)
         body = body.cut(cut.cut(cyl((xc, yc, tz_a - 1), (xc, yc, tz_b + 1), rt)))
+    # ESP32 module's antenna end stands past the board's front edge (ANT_OVER); the board can
+    # also slide forward its fit. Relief across the module's width in the body and the cover
+    ao = p.get('ANT_OVER')
+    if ao:
+        mz = pz1 + ao + 0.3                          # board pushed forward + overhang + clearance
+        assert L - mz >= 1.2, 'antenna relief leaves the front wall too thin'
+        m_y1 = p['BOARD_TOP_Y'] - p['MODULE_INSET']
+        rel = rot(box(x_board + p['BOARD_T'] - 0.3, x_board + p['BOARD_T'] + 2.4 + 0.3,
+                      m_y1 - 15.4 - 0.3, m_y1 + 0.3, pz1 - 0.01, mz))
+        body = body.cut(rel)
+        lid = lid.cut(rel)
     lid = lid.removeSplitter()
 
     # --- reference bodies ------------------------------------------------------------------
@@ -547,7 +665,7 @@ def build(p):
         'module': box(x_board + p['BOARD_T'], x_board + p['BOARD_T'] + 2.4,
                       p['BOARD_TOP_Y'] - p['MODULE_INSET'] - 15.4,
                       p['BOARD_TOP_Y'] - p['MODULE_INSET'],
-                      board_z0 + p['BOARD_L'] - 20.5, board_z0 + p['BOARD_L']),
+                      board_z0 + p['BOARD_L'] - 20.5, board_z0 + p['BOARD_L'] + (ao or 0)),
         'battery': box(bat_x0, bat_x1, p['BAT_TOP_Y'] - p['BAT_H'], p['BAT_TOP_Y'],
                        bz0 + p['BAT_FIT'], bz0 + p['BAT_FIT'] + p['BAT_L']),
         'fin': box(p['FIN_X0'], p['FIN_X1'], p['SENSOR_Y'] - p['FIN_DOWN'],
@@ -666,6 +784,21 @@ def main():
         out + '_refs.step')
     print('wrote %s.step, .stl, _cover.step, _cover.stl, _button.step, _button.stl, _refs.step'
           % out)
+
+    # round ribbed button variant: its own body, cover and pin (the bore differs)
+    rb, rr, ri = build(dict(P, **ROUND_VARIANT))
+    rl, rp = rr['lid'], rr['pin']
+    o2 = out + '_round'
+    mp.meshFromShape(Shape=rb, LinearDeflection=0.02, AngularDeflection=0.5).write(o2 + '.stl')
+    mp.meshFromShape(Shape=rl, LinearDeflection=0.02, AngularDeflection=0.2).write(o2 + '_cover.stl')
+    mp.meshFromShape(Shape=rp, LinearDeflection=0.02, AngularDeflection=0.2).write(o2 + '_button.stl')
+    rp.exportStep(o2 + '_button.step')
+    print('round variant: body valid %s, cover valid %s, pin valid %s %d solid; pin overlaps body '
+          '%.3f cover %.3f switch %.3f mm3; gap to the stem %.2f'
+          % (rb.isValid(), rl.isValid(), rp.isValid(), len(rp.Solids), rb.common(rp).Volume,
+             rl.common(rp).Volume, rp.common(rr['button']).Volume,
+             rp.BoundBox.XMin - ri['stem_tip']))
+    print('wrote %s.stl, _cover.stl, _button.stl, _button.step' % o2)
     return body, refs, info
 
 
