@@ -531,6 +531,9 @@ static volatile uint8_t g_ledR = 0, g_ledG = 0, g_ledB = 0;
 // a page-turn key with no keyboard host to send it to.
 static volatile uint32_t g_ledFlashUntil = 0;
 static volatile bool g_ledFlashRed = false;
+// When the button went down, while it's down (0 when up): held long, the
+// LED counts down to the pod turning off (see the LED in loop()).
+static volatile uint32_t g_btnDownAt = 0;
 // LED brightness, 1–100 %, set by the app (see LedLevelWrite) and saved in
 // flash. Scales every colour, the pod's own and the app's.
 static constexpr uint8_t LED_LEVEL_MIN = 1, LED_LEVEL_MAX = 100;
@@ -554,13 +557,14 @@ static volatile uint8_t g_ledLevel = LED_LEVEL_MAX;
 #define SLIDEPOD_KEYS_UUID "d5e4000b-7537-4463-a441-27f2d3140fab"
 
 // Firmware version, reported in the info characteristic.
-#define SLIDEPOD_FW "0.6.13"
+#define SLIDEPOD_FW "0.6.14"
 
 // Longest name, in UTF-8 bytes: fits the scan response (31 bytes) with room
 // to spare, and the app's lists.
 static constexpr size_t POD_NAME_MAX = 20;
 
 #include <NimBLEHIDDevice.h>
+#include "nimble/nimble/host/services/gatt/include/services/gatt/ble_svc_gatt.h"
 #include <Preferences.h>
 #include <Update.h>
 #include <mbedtls/pk.h>
@@ -721,6 +725,12 @@ static bool is_app(uint16_t h) {
 // While any gesture has a key, the pod advertises as a keyboard too, and
 // keeps advertising while one of the two (app, tablet) is connected so the
 // other can join.
+// The keyboard (the HID service, and pairing) is only there while a gesture
+// has a key: an iPhone that finds a keyboard pairs with it and hides its
+// on-screen keyboard while it's connected, and each pairing takes one of the
+// pod's few bond slots (an iPhone whose slot went to another device can't
+// connect until it forgets the pod). Keys turned on or all off, the pod
+// restarts to add or drop it (the app reconnects by itself).
 enum : uint8_t { KEY_NONE = 0, KEY_NEXT = 1, KEY_PREV = 2 };
 static uint8_t g_keys[3] = {KEY_NONE, KEY_NONE, KEY_NONE};
 static uint8_t g_keyStyle = 0;
@@ -729,6 +739,8 @@ static uint16_t g_hidConn = 0xFFFF;        // the keyboard host's connection
 static NimBLEHIDDevice* g_hid = nullptr;
 static NimBLECharacteristic* g_hidInput = nullptr;
 static NimBLECharacteristic* keysChr = nullptr;
+static bool g_hidUp = false;          // the keyboard is there (see hid_init)
+static uint32_t g_keysRebootAt = 0;   // restart to add or drop it (millis())
 
 static bool keys_on() { return g_keys[0] || g_keys[1] || g_keys[2]; }
 
@@ -841,6 +853,12 @@ class KeysWrite : public NimBLECharacteristicCallbacks {
       Serial.printf("# keys: press %u double %u hold %u style %u\n", g_keys[0],
                     g_keys[1], g_keys[2], g_keyStyle);
       ble_adv_refresh();
+      if (keys_on() != g_hidUp) {
+        // Let the write's reply (and the keys' notify) go out first.
+        g_keysRebootAt = millis() + 500;
+        Serial.printf("# keys: restarting to %s the keyboard\n",
+                      keys_on() ? "add" : "drop");
+      }
     }
     keys_publish(false);
   }
@@ -870,6 +888,7 @@ class HidInputCb : public NimBLECharacteristicCallbacks {
 static HidInputCb hidInputCb;
 
 static void hid_init(NimBLEServer* srv) {
+  g_hidUp = true;
   g_hid = new NimBLEHIDDevice(srv);
   g_hidInput = g_hid->inputReport(1);
   g_hidInput->setCallbacks(&hidInputCb);
@@ -1158,6 +1177,7 @@ static void ota_confirm() {
 static void ota_poll() {
   if (g_otaActive && g_otaFailed) ota_fail(g_otaFailed);
   if (g_otaRebootAt && (int32_t)(millis() - g_otaRebootAt) >= 0) ESP.restart();
+  if (g_keysRebootAt && (int32_t)(millis() - g_keysRebootAt) >= 0) ESP.restart();
 }
 
 // An app subscribed to the readings ([on]) or left. The latest is the
@@ -1399,10 +1419,27 @@ static void ble_init() {
     NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_NR
   )->setCallbacks(&otaDataCb);
   svc->start();
-  hid_init(srv);
+  if (keys_on()) hid_init(srv);  // only with keys: see "Page-turn keys"
 
   ble_adv_update();  // see there for what's in it
-  NimBLEDevice::getAdvertising()->start();
+  NimBLEDevice::getAdvertising()->start();  // starts the GATT server too
+  // The layout's changed since the last start (the keyboard added or
+  // dropped, or the first start of firmware that drops it): tell paired
+  // devices to look again, now or when they next connect (NimBLE keeps it
+  // for them). Else an iPhone keeps the layout it saw, keyboard and all,
+  // and goes on connecting to the pod as a keyboard.
+  {
+    Preferences prefs;
+    prefs.begin("slidepod", false);
+    const uint8_t layout = g_hidUp ? 1 : 0;
+    if (prefs.getUChar("gatt", 0xFF) != layout) {
+      ble_svc_gatt_changed(0x0001, 0xFFFF);
+      prefs.putUChar("gatt", layout);
+      Serial.printf("# gatt: layout changed (keyboard %s): told paired devices\n",
+                    g_hidUp ? "on" : "off");
+    }
+    prefs.end();
+  }
   Serial.printf("# %s, serial %s, firmware %s\n", g_name.c_str(), g_serial,
                 SLIDEPOD_FW);
 }
@@ -1472,6 +1509,7 @@ static void load_led_level() {}
 static void led_level_save() {}
 static bool ota_busy() { return false; }
 static bool ble_connected() { return false; }
+static bool app_connected() { return false; }
 static void ota_poll() {}
 static void ota_confirm() {}
 static void ble_notify(uint16_t, uint16_t, uint16_t, uint16_t, uint16_t, uint32_t,
@@ -1488,30 +1526,93 @@ static constexpr float DIST_OPEN   = 550.0f;   // ToF reading at position 7
 static constexpr int LED_PWM_BITS = 12;
 static constexpr int LED_PWM_MAX = (1 << LED_PWM_BITS) - 1;
 
-// One channel's PWM duty for a 0–255 level at the brightness. Brightness
-// goes through a 2.2 gamma so the app's slider looks even to the eye.
-static int led_duty(uint8_t v, float gain) {
-  if (!v) return 0;
-  const int d = (int)(v / 255.0f * gain * LED_PWM_MAX + 0.5f);
+// One channel's PWM duty for a 0–1 level at the brightness.
+static int led_duty(float v, float gain) {
+  if (v <= 0) return 0;
+  const int d = (int)(v * gain * LED_PWM_MAX + 0.5f);
   return d < 1 ? 1 : d;  // dim, not off
 }
 
+// The three LEDs aren't equally bright: red runs at ~1.3 mA (1k), green and
+// blue at several mA (33 R), and green looks brightest to the eye. Each
+// channel's weight, so a mix comes out the colour asked for (all three on
+// reads white, not cyan). Set on the bench by eye ("led gain" on serial).
+static float g_ledWeight[3] = {1.0f, 0.18f, 0.30f};
+
+// Shows (r, g, b) at the brightness: weighted for the LEDs, then scaled
+// back up so the colour's strongest channel is where it asked (a single
+// LED stays at full; a mix is limited by its dimmest part, red).
+// Brightness goes through a 2.2 gamma so the app's slider looks even.
 static void setRgb8(uint8_t r, uint8_t g, uint8_t b) {
-  // Only touch the PWM when the colour or brightness changes.
-  static uint32_t last = UINT32_MAX;
-  const uint8_t level = g_ledLevel;
-  const uint32_t key = ((uint32_t)level << 24) | (r << 16) | (g << 8) | b;
-  if (key == last) return;
-  last = key;
-  const float gain = powf(level / 100.0f, 2.2f);
+  const float gain = powf(g_ledLevel / 100.0f, 2.2f);
+  float c[3] = {r * g_ledWeight[0], g * g_ledWeight[1], b * g_ledWeight[2]};
+  const float top = max(c[0], max(c[1], c[2]));
+  const float want = max(r, max(g, b)) / 255.0f;
+  int d[3] = {0, 0, 0};
+  for (int i = 0; i < 3 && top > 0; i++) d[i] = led_duty(c[i] / top * want, gain);
+  // Only touch the PWM when a duty changes.
+  static int last[3] = {-1, -1, -1};
+  if (d[0] == last[0] && d[1] == last[1] && d[2] == last[2]) return;
+  for (int i = 0; i < 3; i++) last[i] = d[i];
   // Active-low: full scale minus the duty (full scale = steady high = off).
-  analogWrite(PIN_LED_R, LED_PWM_MAX - led_duty(r, gain));
-  analogWrite(PIN_LED_G, LED_PWM_MAX - led_duty(g, gain));
-  analogWrite(PIN_LED_B, LED_PWM_MAX - led_duty(b, gain));
+  analogWrite(PIN_LED_R, LED_PWM_MAX - d[0]);
+  analogWrite(PIN_LED_G, LED_PWM_MAX - d[1]);
+  analogWrite(PIN_LED_B, LED_PWM_MAX - d[2]);
+}
+
+// Bench tuning over USB serial, a line at a time:
+//   led rgb R G B     show that colour (0–255) over everything, until
+//   led off           gives the LED back
+//   led gain R G B    set the channel weights (e.g. led gain 1 0.18 0.3)
+static bool g_ledBench = false;
+static uint8_t g_benchRgb[3] = {0, 0, 0};
+static void led_serial_tick() {
+  static char line[48];
+  static uint8_t n = 0;
+  while (Serial.available()) {
+    const char ch = (char)Serial.read();
+    if (ch != '\n' && ch != '\r') {
+      if (n < sizeof line - 1) line[n++] = ch;
+      continue;
+    }
+    line[n] = 0;
+    n = 0;
+    int r, g, b;
+    float wr, wg, wb;
+    if (sscanf(line, "led rgb %d %d %d", &r, &g, &b) == 3) {
+      g_benchRgb[0] = constrain(r, 0, 255);
+      g_benchRgb[1] = constrain(g, 0, 255);
+      g_benchRgb[2] = constrain(b, 0, 255);
+      g_ledBench = true;
+    } else if (strcmp(line, "led off") == 0) {
+      g_ledBench = false;
+    } else if (sscanf(line, "led gain %f %f %f", &wr, &wg, &wb) == 3) {
+      g_ledWeight[0] = wr;
+      g_ledWeight[1] = wg;
+      g_ledWeight[2] = wb;
+    } else {
+      continue;
+    }
+    Serial.printf("# led: weights %.3f %.3f %.3f%s\n", g_ledWeight[0],
+                  g_ledWeight[1], g_ledWeight[2], g_ledBench ? ", bench colour" : "");
+  }
 }
 
 static void setRgb(bool r, bool g, bool b) {
   setRgb8(r ? 255 : 0, g ? 255 : 0, b ? 255 : 0);
+}
+
+// A slow breath, 0–1, for the pulsing lights (searching, charging).
+static constexpr uint32_t PULSE_MS = 2000;
+static float breath(uint32_t now) {
+  return 0.5f - 0.5f * cosf(2 * PI * (now % PULSE_MS) / PULSE_MS);
+}
+
+// Plugged in, no app: white, pulsing while it charges, steady once (by the
+// estimate) it's full. Never quite out, so it's plainly on.
+static void charge_light(uint32_t now, bool full) {
+  const uint8_t w = full ? 255 : (uint8_t)(25 + 230 * breath(now));
+  setRgb8(w, w, w);
 }
 
 // ── Battery ─────────────────────────────────────────────────────────────
@@ -1651,6 +1752,19 @@ static uint32_t g_lastActivityMs = 0;
 static int g_activityMm = -1;   // the reading at the last movement
 
 static bool button_down();
+static void sleep_now();
+
+// Rev 0.3 has no power switch: off is deep sleep, and plugged in while off
+// it wakes to show it charging, Bluetooth and sensors off (charge_mode).
+// Earlier revisions' switch cuts the chip's power: off is off.
+#if !defined(WOKWI_SIM) && !defined(SLIDEPOD_NO_BLE) && SLIDEPOD_REV >= 3
+#define CHARGE_WHILE_OFF 1
+// Turned off while plugged in: the wake that follows is to show charging.
+RTC_DATA_ATTR static bool g_offOnUsb = false;
+static bool usb_present() { return analogReadMilliVolts(PIN_VBUS_SENSE) > 1500; }
+#else
+#define CHARGE_WHILE_OFF 0
+#endif
 
 // Turns the pod off: deep sleep until the switch (rev 0.3: the button).
 static void power_off() {
@@ -1663,6 +1777,13 @@ static void power_off() {
     setRgb(false, false, false);
     delay(150);
   }
+  sleep_now();
+}
+
+// Deep sleep, the pod off. Rev 0.3: the button wakes it, and so does USB
+// plugged in, to show it charging (see charge_mode); turned off while on
+// USB, it comes straight back to show that.
+static void sleep_now() {
   // High-Z the LED pins so nothing sinks current through the LEDs asleep.
   pinMode(PIN_LED_R, INPUT);
   pinMode(PIN_LED_G, INPUT);
@@ -1677,7 +1798,18 @@ static void power_off() {
   // settle and gives a monitor that is reading the last lines.
   delay(50);
   esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
-#if !defined(WOKWI_SIM) && SLIDEPOD_REV >= 3
+#if CHARGE_WHILE_OFF
+  if (usb_present()) {
+    // Plugged in: back in a moment, only to show it charging.
+    g_offOnUsb = true;
+    esp_sleep_enable_timer_wakeup(10 * 1000);
+  } else {
+    // SW1 pulls IO14 to GND against its 100k board pull-up: wake on low.
+    esp_sleep_enable_ext0_wakeup((gpio_num_t)PIN_BUTTON, 0);
+    // VBUS through 100k/100k on IO10 (an RTC GPIO): wake when plugged in.
+    esp_sleep_enable_ext1_wakeup(1ULL << PIN_VBUS_SENSE, ESP_EXT1_WAKEUP_ANY_HIGH);
+  }
+#elif !defined(WOKWI_SIM) && SLIDEPOD_REV >= 3
   // SW1 pulls IO14 to GND against its 100k board pull-up: wake on low.
   esp_sleep_enable_ext0_wakeup((gpio_num_t)PIN_BUTTON, 0);
 #endif
@@ -1696,13 +1828,18 @@ static void auto_off() {
 // double. A hold counts once the button has been down HOLD_MS, and goes to
 // the app when it's let go; held POWER_OFF_MS, the pod turns off instead
 // (whatever the app has the hold do). The LED flashes white when a gesture
-// registers, and once when a hold is long enough to let go.
+// registers, and once when a hold is long enough to let go; held on past
+// OFF_FADE_FROM_MS, it shines white and fades out by the time the pod turns
+// off, so it's plain what holding on does.
 enum : uint8_t { BTN_PRESS = 1, BTN_DOUBLE = 2, BTN_HOLD = 3 };
 static constexpr uint32_t BTN_DEBOUNCE_MS = 25;
 static constexpr uint32_t BTN_DOUBLE_GAP_MS = 300;
 static constexpr uint32_t BTN_HOLD_MS = 600;
 static constexpr uint32_t BTN_POWER_OFF_MS = 5000;
 static constexpr uint32_t BTN_FLASH_MS = 90;
+// Held this long, the LED starts counting down to off (a hold for the app
+// is let go well before).
+static constexpr uint32_t OFF_FADE_FROM_MS = 1500;
 
 #if SLIDEPOD_BUTTONS
 static bool button_down() { return digitalRead(PIN_USER_BUTTON) == LOW; }
@@ -1758,6 +1895,7 @@ static void button_tick() {
       held = false;
     }
   }
+  g_btnDownAt = down ? (downAt | 1) : 0;  // | 1: never 0 while down
   if (down && !held && now - downAt >= BTN_HOLD_MS && presses == 0) {
     // Long enough for a hold: flash once so the player knows to let go.
     static uint32_t flashedFor = 0;
@@ -1791,6 +1929,33 @@ static void auto_off_tick(int mm) {
   if (now - g_lastActivityMs > AUTO_OFF_MS) auto_off();
 }
 
+#if CHARGE_WHILE_OFF
+// Woken by USB plugged in, or turned off while on it: show it charging,
+// nothing else running. Unplugged, back to sleep; the button starts the
+// pod (returns, and setup goes on).
+static bool charge_only_wake() {
+  const esp_sleep_wakeup_cause_t cause = esp_sleep_get_wakeup_cause();
+  const bool yes = cause == ESP_SLEEP_WAKEUP_EXT1 ||
+                   (cause == ESP_SLEEP_WAKEUP_TIMER && g_offOnUsb);
+  g_offOnUsb = false;
+  return yes;
+}
+
+static void charge_mode() {
+  Serial.println("# off, charging: the button starts it");
+  while (true) {
+    battery_update();
+    if (!g_usbPower) {
+      Serial.println("# unplugged: off");
+      sleep_now();
+    }
+    if (button_down()) return;  // button_tick ignores the press itself
+    charge_light(millis(), g_charged);
+    delay(20);
+  }
+}
+#endif
+
 void setup() {
 #if defined(SLIDEPOD_IMU_CAPTURE) || defined(SLIDEPOD_IMU_TAP)
   // The capture stream (~43 KB/s) overflows the default 256-byte buffer,
@@ -1815,6 +1980,9 @@ void setup() {
 #endif
   analogWriteResolution(LED_PWM_BITS);
   load_led_level();
+#if CHARGE_WHILE_OFF
+  if (charge_only_wake()) charge_mode();
+#endif
 
   setRgb(true, false, false);   // red = booting
 
@@ -1915,15 +2083,34 @@ void loop() {
     ((float)raw - DIST_CLOSED) / (DIST_OPEN - DIST_CLOSED),
     0.0f, 1.0f);
 
-  // LED: a white flash when a button gesture registers; purple, blinking,
-  // while an update comes in; else the app's colour
-  // if it set one (Easy mode), otherwise green at rest and blue when the
-  // slide is out.
-  if (millis() < g_ledFlashUntil)
+  // LED: a white flash when a button gesture registers; the button held
+  // past a hold, white fading out to the pod turning off; purple, blinking,
+  // while an update comes in; with no app connected, white, pulsing, on USB
+  // (steady once full), else blue, pulsing (searching); else the app's
+  // colour if it set one (Easy mode), otherwise green at rest and blue when
+  // the slide is out.
+  const uint32_t nowMs = millis();
+  const uint32_t downAt = g_btnDownAt;
+  const uint32_t heldMs = downAt ? nowMs - downAt : 0;
+  led_serial_tick();
+  if (g_ledBench) {
+    setRgb8(g_benchRgb[0], g_benchRgb[1], g_benchRgb[2]);
+  } else if (nowMs < g_ledFlashUntil) {
     setRgb8(255, g_ledFlashRed ? 0 : 255, g_ledFlashRed ? 0 : 255);  // a gesture
-  else if (ota_busy())
-    setRgb8((millis() / 250) % 2 ? 120 : 0, 0, (millis() / 250) % 2 ? 255 : 0);
-  else if (g_ledFromApp)
+  } else if (heldMs >= OFF_FADE_FROM_MS) {
+    // Turning off: white, dimming to nothing as the 5 s come up.
+    const float left = 1.0f - (float)(heldMs - OFF_FADE_FROM_MS) /
+                                  (BTN_POWER_OFF_MS - OFF_FADE_FROM_MS);
+    const uint8_t w = (uint8_t)(255 * constrain(left, 0.0f, 1.0f));
+    setRgb8(w, w, w);
+  } else if (ota_busy()) {
+    setRgb8((nowMs / 250) % 2 ? 120 : 0, 0, (nowMs / 250) % 2 ? 255 : 0);
+  } else if (!app_connected() && g_usbPower) {
+    charge_light(nowMs, g_charged);  // charging beats searching
+  } else if (!app_connected()) {
+    // Searching: a slow breath, never quite out (so it's plainly on).
+    setRgb8(0, 0, (uint8_t)(25 + 230 * breath(nowMs)));
+  } else if (g_ledFromApp)
     setRgb8(g_ledR, g_ledG, g_ledB);
   else if (pos > 0.03f)
     setRgb(false, false, true);

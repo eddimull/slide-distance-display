@@ -520,6 +520,7 @@ class SlidePodBle implements SlidePodSource {
 
   Future<List<ScanResult>> scan({Duration timeout = const Duration(seconds: 4)}) async {
     if (kIsWeb) return scanWeb();
+    await _bluetoothOn();
     final results = <ScanResult>[];
     final sub = FlutterBluePlus.onScanResults.listen((r) {
       for (final sr in r) {
@@ -552,6 +553,47 @@ class SlidePodBle implements SlidePodSource {
       }
     }
     return withSystemPods(results, system, DateTime.now());
+  }
+
+  /// Waits for the phone to say whether Bluetooth is on: iOS doesn't know
+  /// for a moment after the app starts, and a scan then finds nothing.
+  /// Throws if it's off or not allowed.
+  Future<void> _bluetoothOn() async {
+    BluetoothAdapterState state;
+    try {
+      state = await FlutterBluePlus.adapterState
+          .where((s) =>
+              s != BluetoothAdapterState.unknown &&
+              s != BluetoothAdapterState.turningOn)
+          .first
+          .timeout(const Duration(seconds: 3));
+    } on TimeoutException {
+      return; // let the scan try
+    }
+    switch (state) {
+      case BluetoothAdapterState.on:
+        return;
+      case BluetoothAdapterState.unauthorized:
+        throw Exception('Seventh may not use Bluetooth: allow it in Settings');
+      case BluetoothAdapterState.unavailable:
+        throw Exception('This device has no Bluetooth');
+      default:
+        throw Exception('Bluetooth is off: turn it on');
+    }
+  }
+
+  /// What to tell the player when a connect fails: an iPhone whose
+  /// pairing the pod no longer has (it forgot its paired devices, or made
+  /// room for a newer one) refuses the pod until it's forgotten there too.
+  static String problem(Object e) {
+    final t = '$e';
+    if (defaultTargetPlatform == TargetPlatform.iOS &&
+        (t.contains('pairing') || t.contains('Encryption'))) {
+      return 'This iPhone\'s pairing with the pod is out of date. In '
+          'Settings › Bluetooth, tap ⓘ by the pod, Forget This Device, '
+          'then connect again.';
+    }
+    return t.replaceFirst('Exception: ', '');
   }
 
   /// [scanned] plus pods the phone is connected to already (iOS and macOS,

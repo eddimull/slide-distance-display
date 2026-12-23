@@ -60,6 +60,11 @@ class PodInfo {
   /// Practice sees the horn lowered and raised between shots by it.
   bool get tilt => pitch && firmwareAtLeast(firmware, '0.6.9');
 
+  /// The pod's a Bluetooth keyboard only while a gesture has a page-turn
+  /// key, and restarts to become one or stop (0.6.14+): an iPhone pairs
+  /// with any keyboard and hides its on-screen one.
+  bool get keyboardOnlyWithKeys => firmwareAtLeast(firmware, '0.6.14');
+
   static PodInfo? fromInfo(List<int> info, String name) {
     try {
       final m = jsonDecode(utf8.decode(info)) as Map<String, dynamic>;

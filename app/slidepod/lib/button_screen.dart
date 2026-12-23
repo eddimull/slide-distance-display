@@ -114,14 +114,30 @@ class _ButtonScreenState extends State<ButtonScreen> {
       if (!mounted || !await _confirmNoHost(chosen)) return;
     }
     try {
+      final next = chosen.isKey
+          ? keys!.withKey(b, chosen.pageKey)
+          : keys?.withKey(b, PageKey.none);
       if (chosen.isKey) {
-        await widget.source.setKeys(keys!.withKey(b, chosen.pageKey));
+        await widget.source.setKeys(next!);
         widget.settings.set(b, ButtonAction.none);
       } else {
         widget.settings.set(b, chosen);
         if (keys != null && keys[b] != PageKey.none) {
-          await widget.source.setKeys(keys.withKey(b, PageKey.none));
+          await widget.source.setKeys(next!);
         }
+      }
+      // The first key on, or the last off: the pod restarts to be a
+      // keyboard, or stop being one.
+      if (keys != null &&
+          next != null &&
+          keys.any != next.any &&
+          (widget.source.pod?.keyboardOnlyWithKeys ?? false)) {
+        _say(next.any
+            ? 'The SlidePod restarts as a keyboard too. It reconnects in a '
+                'few seconds; then pair it in your tablet\'s Bluetooth '
+                'settings.'
+            : 'No page turns left: the SlidePod restarts without its '
+                'keyboard. It reconnects in a few seconds.');
       }
     } catch (_) {
       _say('That didn\'t reach the SlidePod. Is it still connected?');
