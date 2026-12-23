@@ -184,6 +184,17 @@ void main() {
       expect(r.step, BuzzStep.buzz);
     });
 
+    test('the horn played while buzzing never counts as the buzz', () {
+      final r = round();
+      for (var t = 0; t <= 3000; t += 100) {
+        // The phone's mic hears the horn too.
+        r.update(t, mic: hz(53), horn: hz(53), hornIsPod: true);
+      }
+      expect(r.step, BuzzStep.buzz);
+      expect(r.hold, 0);
+      expect(r.hornTooSoon, isTrue);
+    });
+
     test('a round is five notes', () {
       final r = BuzzRound(pool: const [[46], [53], [58]], centre: (p, m) => p - 1.0)
         ..start(0);

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:just_audio/just_audio.dart';
 
+import 'sound_uri.dart';
 import 'take.dart';
 
 /// A short tone at an exact pitch, to hear what in tune is. Harmonics fall
@@ -32,17 +33,17 @@ Uint8List referenceToneWav(double freq,
 /// Plays [referenceToneWav]s; one player, made on first use.
 class ReferenceTonePlayer {
   AudioPlayer? _player;
-  final _cache = <(int, int), Uri>{};
+  final _cache = <(int, int), Future<Uri>>{};
 
   /// Plays the equal-tempered note [midi], [cents] off it (for hearing
   /// flat and sharp). Errors (no audio output) are swallowed: the tone is
   /// a convenience.
   Future<void> play(int midi, {int cents = 0}) async {
     try {
-      final uri = _cache[(midi, cents)] ??= Uri.dataFromBytes(
+      final uri = await (_cache[(midi, cents)] ??= wavUri(
           referenceToneWav(
               440.0 * math.pow(2, (midi - 69 + cents / 100) / 12)),
-          mimeType: 'audio/wav');
+          'tone_${midi}_$cents'));
       final p = _player ??= AudioPlayer();
       await p.stop();
       await p.setAudioSource(AudioSource.uri(uri));

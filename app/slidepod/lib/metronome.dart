@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'sound_uri.dart';
 import 'take.dart';
 import 'ui/seventh.dart';
 
@@ -169,7 +170,7 @@ class ClickPlayer {
     final p = AudioPlayer();
     await p.setAudioSource(
       AudioSource.uri(
-        Uri.dataFromBytes(clickWav(accent: accent), mimeType: 'audio/wav'),
+        await wavUri(clickWav(accent: accent), accent ? 'accent' : 'click'),
       ),
     );
     return p;

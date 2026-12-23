@@ -221,8 +221,11 @@ class BuzzRound {
     bool near(double? c) => c != null && c.abs() <= rules.windowCents;
     switch (step) {
       case BuzzStep.buzz:
-        if (hornIsPod && near(hornNow)) hornTooSoon = true;
-        if (near(micNow)) {
+        // The pod hears the slide tube, never the mouthpiece alone: while
+        // it hears a note, the mic is hearing the horn, not a buzz.
+        final podHears = hornIsPod && hornNow != null;
+        if (podHears && near(hornNow)) hornTooSoon = true;
+        if (near(micNow) && !podHears) {
           _held += dt;
           _sum += micNow!;
           _off += micNow!.abs();

@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
+import 'package:audio_session/audio_session.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -61,6 +62,29 @@ const sentryDsn = String.fromEnvironment('SENTRY_DSN');
 const sentryRelease = String.fromEnvironment('SENTRY_RELEASE');
 const sentryDist = String.fromEnvironment('SENTRY_DIST');
 
+/// iOS: one audio session for the whole app, playing and listening at
+/// once. Left alone, the first tone set it to playback only (just_audio's
+/// default), which takes the mic away, and with the mic off it went quiet
+/// with the ringer switch. Out of the speaker, not the earpiece, alongside
+/// other apps' audio. Android keeps its own way (focus per tone).
+Future<void> _setUpIosAudio() async {
+  if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return;
+  WidgetsFlutterBinding.ensureInitialized();
+  try {
+    final session = await AudioSession.instance;
+    await session.configure(AudioSessionConfiguration(
+      avAudioSessionCategory: AVAudioSessionCategory.playAndRecord,
+      avAudioSessionCategoryOptions:
+          AVAudioSessionCategoryOptions.defaultToSpeaker |
+              AVAudioSessionCategoryOptions.allowBluetoothA2dp |
+              AVAudioSessionCategoryOptions.mixWithOthers,
+      avAudioSessionMode: AVAudioSessionMode.defaultMode,
+    ));
+  } catch (_) {
+    // Sound as the player's default has it.
+  }
+}
+
 Future<void> main() async {
   LicenseRegistry.addLicense(() async* {
     for (final (font, file) in [
@@ -72,6 +96,7 @@ Future<void> main() async {
       yield LicenseEntryWithLineBreaks([font], await rootBundle.loadString(file));
     }
   });
+  await _setUpIosAudio();
   if (sentryDsn.isEmpty) {
     runApp(const SlidePodApp());
     return;
@@ -1580,8 +1605,9 @@ class _HomePageState extends State<HomePage> {
         }
       }
     } catch (e) {
-      setState(() => _status = 'Error: $e');
-      _notice('Couldn\'t connect: $e');
+      final problem = SlidePodBle.problem(e);
+      setState(() => _status = 'Error: $problem');
+      _notice('Couldn\'t connect: $problem');
     } finally {
       if (mounted) setState(() => _scanning = false);
     }
