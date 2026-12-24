@@ -541,7 +541,7 @@ class _ProfileTrainingScreenState extends State<ProfileTrainingScreen> {
     TrainDrill.targetPractice => 'Group size',
     TrainDrill.slideSpeed => 'Best round',
     TrainDrill.clefReading => 'Best round',
-    TrainDrill.multitrack => 'Best round',
+    TrainDrill.multitrack || TrainDrill.multitrackF => 'Best round',
   };
 
   /// A trend's value as it reads: a note for Range Expansion.

@@ -1169,11 +1169,12 @@ class _HomePageState extends State<HomePage> {
               onRoundPlayed: () => played = true),
         ));
         if (kept) unawaited(training.load());
-      case TrainDrill.multitrack:
+      case TrainDrill.multitrack || TrainDrill.multitrackF:
         final training = await _openTraining();
         if (!mounted) return false;
         await Navigator.of(context).push(MaterialPageRoute(
           builder: (_) => MultitrackScreen(
+              chorale: drill.chorale!,
               input: MultitrackInput(
                   notes: LongTonesInput(
                       frames: _frames.stream,

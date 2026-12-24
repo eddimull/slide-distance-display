@@ -13,6 +13,7 @@ import 'package:slidepod/multitrack_store.dart';
 import 'package:slidepod/slide_calibration.dart';
 import 'package:slidepod/scrolling_staff.dart';
 import 'package:slidepod/slide_speed.dart';
+import 'package:slidepod/training.dart';
 import 'package:slidepod/ui/seventh.dart';
 
 /// The slide reading (mm) where [cal] puts [semis] out.
@@ -346,6 +347,30 @@ void main() {
       final games = Chorale.all.map((c) => c.game).toSet();
       expect(ids.length, Chorale.all.length);
       expect(games.length, Chorale.all.length);
+    });
+
+    test('the F chorale: Bach\'s, on one tenor, each its own drill', () {
+      final c = Chorale.f;
+      expect(c.game, 'multitrack_f');
+      expect(c.parts.length, 4);
+      for (final p in c.parts) {
+        expect(p.length, MultitrackRules.notes);
+        // E2 to B♭4.
+        expect(p.every((m) => m >= 40 && m <= 70), isTrue);
+      }
+      // No part crosses the one below it.
+      for (var j = 0; j < 5; j++) {
+        for (var i = 0; i < 3; i++) {
+          expect(c.parts[i][j], greaterThanOrEqualTo(c.parts[i + 1][j]));
+        }
+      }
+      // It ends on F major, F in the bass.
+      expect(c.parts.map((p) => p.last % 12).toSet(), {5, 9, 0});
+      expect(c.parts[3].last % 12, 5);
+      expect(TrainDrill.multitrackF.chorale, c);
+      expect(TrainDrill.multitrack.chorale, Chorale.bFlat);
+      expect(TrainDrill.multitrackF.wire, 'multitrack_f');
+      expect(TrainDrill.multitrackF.inDefaultRoutine, isFalse);
     });
 
     test('sharp or flat, by the cent', () {

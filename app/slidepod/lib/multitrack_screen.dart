@@ -156,10 +156,14 @@ class MultitrackScreen extends StatefulWidget {
   final Future<NativeClicks?> Function()? openClicks;
   final Future<MultitrackStore> Function()? openStore;
 
+  /// The chorale recorded: each its own drill.
+  final Chorale chorale;
+
   const MultitrackScreen({
     super.key,
     required this.input,
     required this.pod,
+    this.chorale = Chorale.bFlat,
     this.account,
     this.onRoundPlayed,
     this.prefs,
@@ -173,7 +177,7 @@ class MultitrackScreen extends StatefulWidget {
 }
 
 class _MultitrackScreenState extends State<MultitrackScreen> {
-  MultitrackSession _session = MultitrackSession();
+  late MultitrackSession _session = MultitrackSession(widget.chorale);
 
   /// Each part's kept take's sound (null: none).
   List<Int16List?> _audio = List.filled(4, null);
@@ -199,7 +203,7 @@ class _MultitrackScreenState extends State<MultitrackScreen> {
     }();
     () async {
       final s = await (widget.openStore ?? MultitrackStore.open)();
-      final mixes = await s.list();
+      final mixes = _mine(await s.list());
       if (mounted) {
         setState(() {
           _store = s;
@@ -286,6 +290,12 @@ class _MultitrackScreenState extends State<MultitrackScreen> {
     }
   }
 
+  /// This chorale's mixes, of all those kept.
+  List<MixSummary> _mine(List<MixSummary> all) => [
+    for (final m in all)
+      if (m.chorale == widget.chorale.id) m,
+  ];
+
   /// All four passed: mixed, kept on the phone, posted, and heard.
   Future<void> _finish() async {
     final s = _session;
@@ -342,7 +352,7 @@ class _MultitrackScreenState extends State<MultitrackScreen> {
       ),
     );
     if (!mounted) return;
-    final mixes = await store?.list() ?? _mixes;
+    final mixes = store == null ? _mixes : _mine(await store.list());
     if (!mounted) return;
     setState(() {
       // A new multitrack from scratch.

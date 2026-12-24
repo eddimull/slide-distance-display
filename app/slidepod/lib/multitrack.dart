@@ -57,9 +57,8 @@ class MultitrackRules {
   static const maxTries = 1000;
 }
 
-/// The chorale: I–IV–V7–vi–I in B♭, a part each, top to bottom, every
-/// note on an open tenor (E♭3–G4 above the bass's B♭2–G3). No parallel
-/// fifths or octaves; V7's seventh falls and its third rises.
+/// A chorale: five chords, a part each, top to bottom, every note on a
+/// tenor trombone. Each is its own drill (TrainDrill) and its own game.
 class Chorale {
   /// Which chorale, as a saved mix records it.
   final String id;
@@ -76,6 +75,9 @@ class Chorale {
 
   const Chorale(this.id, this.game, this.title, this.chords, this.parts);
 
+  /// I–IV–V7–vi–I in B♭, on an open tenor (E♭3–G4 above the bass's
+  /// B♭2–G3). No parallel fifths or octaves; V7's seventh falls and its
+  /// third rises.
   static const bFlat = Chorale(
     'bflat',
     'multitrack',
@@ -89,8 +91,25 @@ class Chorale {
     ],
   );
 
+  /// The end of Bach's "Christus, der ist mein Leben" (BWV 281), in F:
+  /// ii7–I6–ii6/5–V–I, as he wrote it but for two passing notes dropped
+  /// (the alto's E on beat 1, the tenor's B♭ on beat 4) and the last
+  /// chord a half note. E2–B♭4 on a tenor.
+  static const f = Chorale(
+    'f',
+    'multitrack_f',
+    'F chorale (Bach)',
+    ['ii7', 'I6', 'ii6/5', 'V', 'I'],
+    [
+      [70, 69, 67, 67, 65], // B♭4 A4 G4 G4 F4
+      [65, 65, 65, 64, 60], // F4 F4 F4 E4 C4
+      [58, 60, 62, 60, 57], // B♭3 C4 D4 C4 A3
+      [43, 45, 46, 48, 41], // G2 A2 B♭2 C3 F2
+    ],
+  );
+
   /// Every chorale, the first the default.
-  static const all = [bFlat];
+  static const all = [bFlat, f];
 
   /// The chorale [id] names; null: none (a newer app's).
   static Chorale? byId(String? id) {
