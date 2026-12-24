@@ -678,6 +678,9 @@ class _SpeedPlayScreenState extends State<SpeedPlayScreen>
   int _figure = 0;
   List<List<SpeedReading>> _readings = [];
 
+  /// The pass's notes played with a valve, in tune there but not open.
+  Set<int> _trigger = {};
+
   /// The pass's slide readings, ms from its first beat, for the travel
   /// times.
   List<({int ms, double mm})> _track = [];
@@ -703,6 +706,9 @@ class _SpeedPlayScreenState extends State<SpeedPlayScreen>
   /// The last pass judged, for the feedback while the next counts in, and
   /// how long each move between its notes took.
   List<SpeedNote>? _last;
+
+  /// The last pass's notes played with a valve (see [_trigger]).
+  Set<int> _lastTrigger = const {};
   List<int?> _lastTravel = const [];
   int? _lastBpm;
   bool _finished = false;
@@ -792,6 +798,7 @@ class _SpeedPlayScreenState extends State<SpeedPlayScreen>
   /// Counts in the next pass at [bpm] from [at] (ms; now if null).
   void _startPass({int? at, int? bpm}) {
     _readings = [for (final _ in _notes) <SpeedReading>[]];
+    _trigger = {};
     _track = [];
     // Not setBpm: the ladder goes past the metronome's own range.
     _m.bpm = bpm ?? _bpm;
@@ -809,6 +816,7 @@ class _SpeedPlayScreenState extends State<SpeedPlayScreen>
   _Played _played() => _Played(
     notes: _notes,
     readings: _readings,
+    trigger: _trigger,
     track: _track,
     start: _passStart,
     msPerBeat: _passMsPerBeat,
@@ -838,6 +846,7 @@ class _SpeedPlayScreenState extends State<SpeedPlayScreen>
     final onOld = old != null && old.beatAt(now) < old.notes.length * _len;
     final notes = onOld ? old.notes : _notes;
     final readings = onOld ? old.readings : _readings;
+    final trigger = onOld ? old.trigger : _trigger;
     final msPerBeat = onOld ? old.msPerBeat : _passMsPerBeat;
     final beat = onOld
         ? old.beatAt(now)
@@ -872,6 +881,16 @@ class _SpeedPlayScreenState extends State<SpeedPlayScreen>
         // with the F trigger) isn't where the note is.
         : mmOff(widget.input.cal, midi, raw, openOnly: true) ??
               double.infinity;
+    // Off the open spot, but in tune there with a valve: it doesn't
+    // count, and the player's told why.
+    if (mm != null &&
+        mm.abs() > SpeedRules.rings.last &&
+        cents != null &&
+        cents.abs() <= 50 &&
+        (mmOff(widget.input.cal, midi, raw!)?.abs() ?? double.infinity) <=
+            SpeedRules.rings.last) {
+      trigger.add(j);
+    }
     final ms = ((beat - j * _len) * msPerBeat).round();
     final r = readings[j];
     if (r.isNotEmpty && ms < r.last.ms) return;
@@ -958,6 +977,7 @@ class _SpeedPlayScreenState extends State<SpeedPlayScreen>
     );
     _passes.add(pass);
     _last = pass;
+    _lastTrigger = p.trigger;
     _lastBpm = p.bpm;
     _lastTravel = travelTimes(p.track, p.msPerBeat, pass, noteBeats: _len);
     if (_free) {
@@ -1115,6 +1135,14 @@ class _SpeedPlayScreenState extends State<SpeedPlayScreen>
               ] else if (last != null) ...[
                 const SizedBox(height: 8),
                 SpeedPassBoxes(pass: last, bpm: lastBpm!, travel: _lastTravel),
+              ],
+              if (last != null && _lastTrigger.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(
+                  triggerMessage(_lastTrigger),
+                  key: const Key('speed-trigger'),
+                  style: Seventh.bodyText.copyWith(color: Seventh.off),
+                ),
               ],
               if (pause != null && !_roundOver) ...[
                 const SizedBox(height: 14),
@@ -2133,6 +2161,7 @@ List<SpeedNote> judgeSpeedPass(
 class _Played {
   final List<int> notes;
   final List<List<SpeedReading>> readings;
+  final Set<int> trigger;
   final List<({int ms, double mm})> track;
 
   /// When its beat 0 was (ms), and its beat's ms.
@@ -2143,6 +2172,7 @@ class _Played {
   _Played({
     required this.notes,
     required this.readings,
+    required this.trigger,
     required this.track,
     required this.start,
     required this.msPerBeat,
@@ -2150,6 +2180,13 @@ class _Played {
   });
 
   double beatAt(int ms) => (ms - start) / msPerBeat;
+}
+
+/// Why notes [played] with a valve (indexes) didn't count.
+String triggerMessage(Set<int> played) {
+  final n = (played.toList()..sort()).map((j) => '${j + 1}').join(', ');
+  return '${played.length == 1 ? 'Note $n was' : 'Notes $n were'} on the '
+      'trigger. Movement takes open positions only.';
 }
 
 /// A note of the pass being played: it fills from the note's beat to
