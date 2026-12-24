@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slidepod/gliss_take.dart' show CalFrame;
+import 'package:slidepod/horn.dart' show Horn;
 import 'package:slidepod/long_tones_screen.dart' show LongTonesInput;
 import 'package:slidepod/metronome.dart';
 import 'package:slidepod/multitrack.dart';
@@ -164,6 +165,9 @@ void main() {
     /// A take's breakdown, its staff, was shown once it was judged.
     var sawBreakdown = false;
 
+    /// Takes the mic missed, as the screen said.
+    var micMissed = 0;
+
     /// Plays part 4 (B♭2 E♭3 F3 G3 B♭2) [lead] beats ahead of the click,
     /// the first [silent] takes not at all; until it's passed. The takes
     /// handed over, and their sound.
@@ -172,18 +176,22 @@ void main() {
       double lead = 0.03,
       int silent = 0,
       String? playBackThen,
+      Chorale chorale = Chorale.bFlat,
+      Horn horn = Horn.tenor,
+      Map<int, double> semis = const {46: 0.0, 51: 2.0, 53: 0.0, 55: 3.0},
+      int micOffFrom = -1,
+      int micOffTo = -1,
     }) async {
       tester.view.physicalSize = const Size(400, 1600);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      final cal = SlideCalibration();
+      final cal = SlideCalibration(horn: horn);
       final frames = StreamController<CalFrame>.broadcast();
       final pcm = StreamController<Uint8List>.broadcast();
       final m = Metronome();
-      final session = MultitrackSession();
+      final session = MultitrackSession(chorale);
       final takes = <(List<SpeedNote>, Int16List?)>[];
       const part = 3;
-      const semis = {46: 0.0, 51: 2.0, 53: 0.0, 55: 3.0};
       var now = 0;
       var closed = false;
       await tester.pumpWidget(
@@ -221,8 +229,9 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.byKey(const Key('multitrack-take')), findsOneWidget);
-      final notes = Chorale.bFlat.parts[part];
+      final notes = chorale.parts[part];
       int? heldAt;
+      micMissed = 0;
       for (var i = 0; i < 5000 && !closed; i++) {
         now += 20;
         final b = m.running ? m.beatAt(now) + lead : -1.0;
@@ -237,7 +246,7 @@ void main() {
           level: null,
         ));
         // 20 ms of sound a frame, at 16 kHz.
-        pcm.add(Uint8List(640));
+        if (i < micOffFrom || i >= micOffTo) pcm.add(Uint8List(640));
         await tester.pump();
         await tester.pump();
         if (find
@@ -248,6 +257,14 @@ void main() {
         }
         // Heard back after the first take: held there, 5 s on still the
         // first take, until 'again' or 'back' is tapped.
+        // The mic missed a take: held until 'Record again'.
+        final again = find.byKey(const Key('multitrack-take-again'));
+        if (playBackThen == null &&
+            find.textContaining("mic didn't record").evaluate().isNotEmpty &&
+            again.evaluate().isNotEmpty) {
+          micMissed++;
+          await tester.tap(again);
+        }
         if (playBackThen != null) {
           final play = find.byKey(const Key('multitrack-take-play'));
           if (heldAt == null &&
@@ -289,6 +306,33 @@ void main() {
       expect(takePassed(takes[0].$1), isFalse);
       expect(takePassed(takes[1].$1), isFalse);
       expect(takePassed(takes[2].$1), isTrue);
+    });
+
+    testWidgets('the mic missed some of a take: not counted, held', (
+      tester,
+    ) async {
+      // 2 s of the first take's notes lost.
+      final takes = await play(tester, micOffFrom: 300, micOffTo: 400);
+      expect(micMissed, 1);
+      // Only the take after, recorded whole, was handed over and kept.
+      expect(takes.length, 1);
+      expect(takePassed(takes.single.$1), isTrue);
+      expect(takes.single.$2, isNotNull);
+    });
+
+    testWidgets('a note with the trigger lands as well as one without', (
+      tester,
+    ) async {
+      // The F chorale's part 4, G2 A2 B♭2 C3 F2, on an F horn: C3 and F2
+      // with the trigger in 1st.
+      final takes = await play(
+        tester,
+        chorale: Chorale.f,
+        horn: Horn.tenorF,
+        semis: const {43: 3.0, 45: 1.0, 46: 0.0, 48: 0.0, 41: 0.0},
+      );
+      expect(takes.length, 1);
+      expect(takePassed(takes.single.$1), isTrue);
     });
 
     testWidgets('played back: held, then again', (tester) async {

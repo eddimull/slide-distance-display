@@ -769,6 +769,10 @@ class _MultitrackTakeScreenState extends State<MultitrackTakeScreen>
   /// what next.
   Int16List? _audio;
   bool _held = false;
+
+  /// The take was judged but the mic didn't record all of it: it isn't
+  /// counted, and waits for the player.
+  bool _micMissed = false;
   final _playback = _MixPlayer();
 
   // The mic's sound: its chunks since the take's count-in, and when its
@@ -777,6 +781,11 @@ class _MultitrackTakeScreenState extends State<MultitrackTakeScreen>
   var _pcm = BytesBuilder(copy: true);
   int _pcmSamples = 0;
   double? _pcmStart;
+
+  // The latest chunk's: where it puts the first sample, and when it came.
+  // Far later than [_pcmStart]: sound went missing in between.
+  double? _pcmLastStart;
+  int? _pcmLastAt;
 
   // Live.
   int? _position;
@@ -834,6 +843,22 @@ class _MultitrackTakeScreenState extends State<MultitrackTakeScreen>
     super.dispose();
   }
 
+  /// The mic on and recording: playing a take back takes Android's audio
+  /// focus and the recorder pauses; held again, it's woken. The new hold
+  /// first, then the old let go, so the mic is never let go between.
+  Future<void> _wakeMic() async {
+    final hold = widget.input.holdMic;
+    if (hold == null) return;
+    final release = await hold();
+    if (!mounted) {
+      release();
+      return;
+    }
+    final old = _releaseMic;
+    _releaseMic = release;
+    old?.call();
+  }
+
   /// The take heard back: no going on by itself after.
   void _playBack() {
     final a = _audio;
@@ -848,8 +873,10 @@ class _MultitrackTakeScreenState extends State<MultitrackTakeScreen>
     );
   }
 
-  void _again() {
-    _playback.stop();
+  Future<void> _again() async {
+    await _playback.stop();
+    await _wakeMic();
+    if (!mounted) return;
     setState(() {
       _held = false;
       _startTake();
@@ -865,15 +892,19 @@ class _MultitrackTakeScreenState extends State<MultitrackTakeScreen>
   void _startTake() {
     _take++;
     _audio = null;
+    _micMissed = false;
+    // Woken for every take after the first (held since initState).
+    if (_take > 1) unawaited(_wakeMic());
     _readings = [for (final _ in _notes) <SpeedReading>[]];
     _judged = null;
     _handed = false;
     _kept = false;
-    // The sound before this take isn't needed: dropped, the first
-    // sample's time moved on past it.
-    if (_pcmStart != null) {
-      _pcmStart = _pcmStart! + _pcmSamples * 1000 / widget.input.sampleRate;
-    }
+    // The sound before this take isn't needed: dropped, and the clock
+    // found again from this take's chunks (the mic may have paused in
+    // between: its old clock would be off by the pause).
+    _pcmStart = null;
+    _pcmLastStart = null;
+    _pcmLastAt = null;
     _pcm = BytesBuilder(copy: true);
     _pcmSamples = 0;
     final from = _now + (_scheduler != null ? Metronome.lookaheadMs : 0);
@@ -886,14 +917,28 @@ class _MultitrackTakeScreenState extends State<MultitrackTakeScreen>
     final rate = widget.input.sampleRate;
     _pcm.add(chunk);
     _pcmSamples += chunk.length ~/ 2;
-    final start = _now - _pcmSamples * 1000 / rate;
+    final now = _now;
+    final start = now - _pcmSamples * 1000 / rate;
     if (_pcmStart == null || start < _pcmStart!) _pcmStart = start;
+    _pcmLastStart = start;
+    _pcmLastAt = now;
   }
 
-  /// The take's sound, around its notes; null: the mic gave none.
+  /// Sound lost in the take, past what chunks coming late explain (ms).
+  static const _pcmGapMs = 250;
+
+  /// The take's sound, around its notes; null: the mic didn't record all
+  /// of it (none, a pause, or it stopped before the end).
   Int16List? _takeAudio() {
     final start = _pcmStart;
-    if (start == null || _pcmSamples == 0) return null;
+    final lastStart = _pcmLastStart, lastAt = _pcmLastAt;
+    if (start == null || lastStart == null || lastAt == null) return null;
+    if (_pcmSamples == 0) return null;
+    // Started after the take's sound begins, or stopped before it ends.
+    if (start > _passStart + takeAudioFromMs + _pcmGapMs) return null;
+    if (lastAt < _passStart + takeAudioToMs) return null;
+    // A gap: the latest chunk puts the start well after the earliest.
+    if (lastStart - start > _pcmGapMs) return null;
     final bytes = _pcm.toBytes();
     final pcm = Int16List.view(bytes.buffer, 0, bytes.length ~/ 2);
     return takeAudio(pcm, widget.input.sampleRate, start.round(), _passStart);
@@ -922,7 +967,9 @@ class _MultitrackTakeScreenState extends State<MultitrackTakeScreen>
     final midi = _notes[j];
     final mm = raw == null || raw > SpeedRules.slideJudgedToMm
         ? null
-        : mmOff(_input.cal, midi, raw, openOnly: true) ?? double.infinity;
+        // Any spot this horn gives the note, a valve's too: on an F horn
+        // C3 is 1st with the trigger as much as 6th without.
+        : mmOff(_input.cal, midi, raw) ?? double.infinity;
     final ms = ((beat - MultitrackRules.startOf(j)) * _m.msPerBeat).round();
     final r = _readings[j];
     if (r.isNotEmpty && ms < r.last.ms) return;
@@ -965,8 +1012,15 @@ class _MultitrackTakeScreenState extends State<MultitrackTakeScreen>
         now >= _passStart + takeAudioToMs + 100) {
       _handed = true;
       _audio = _takeAudio();
-      _kept = widget.onTake(_judged!, _audio);
-      _resultUntil = now + MultitrackTakeScreen.resultMs;
+      if (_audio == null) {
+        // Never a take without its sound: not counted, and nothing goes
+        // on until the player says.
+        _micMissed = true;
+        _held = true;
+      } else {
+        _kept = widget.onTake(_judged!, _audio);
+        _resultUntil = now + MultitrackTakeScreen.resultMs;
+      }
     }
     setState(() {});
   }
@@ -1061,7 +1115,9 @@ class _MultitrackTakeScreenState extends State<MultitrackTakeScreen>
               const SizedBox(height: 12),
               if (judged != null) ...[
                 Text(
-                  passed
+                  _micMissed
+                      ? "The mic didn't record that take, so it doesn't count"
+                      : passed
                       ? _kept || !s.passed(widget.part)
                             ? 'Clean! ${thousands(takePoints(judged))} points'
                             : 'Clean, ${thousands(takePoints(judged))}: '
@@ -1072,7 +1128,11 @@ class _MultitrackTakeScreenState extends State<MultitrackTakeScreen>
                       : 'Not clean. Again…',
                   key: const Key('multitrack-verdict'),
                   style: Seventh.heading.copyWith(
-                    color: passed ? Seventh.inTune : Seventh.close,
+                    color: _micMissed
+                        ? Seventh.off
+                        : passed
+                        ? Seventh.inTune
+                        : Seventh.close,
                   ),
                 ),
                 const SizedBox(height: 8),
