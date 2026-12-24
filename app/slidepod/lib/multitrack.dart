@@ -16,7 +16,6 @@ import 'take_style.dart' show noteName;
 /// App\Scoring\MultitrackScorer). A change to it is a new rules version.
 class MultitrackRules {
   static const version = 1;
-  static const game = 'multitrack';
 
   /// One tempo for every part, so the takes line up.
   static const bpm = 60;
@@ -62,15 +61,24 @@ class MultitrackRules {
 /// note on an open tenor (E♭3–G4 above the bass's B♭2–G3). No parallel
 /// fifths or octaves; V7's seventh falls and its third rises.
 class Chorale {
+  /// Which chorale, as a saved mix records it.
+  final String id;
+
+  /// The server's game it posts as: its own leaderboard
+  /// (seventh-server config/games.php).
+  final String game;
+
   final String title;
   final List<String> chords;
 
   /// Each part's notes (midi), part 1 (the top) first.
   final List<List<int>> parts;
 
-  const Chorale(this.title, this.chords, this.parts);
+  const Chorale(this.id, this.game, this.title, this.chords, this.parts);
 
   static const bFlat = Chorale(
+    'bflat',
+    'multitrack',
     'B♭ chorale',
     ['I', 'IV', 'V7', 'vi', 'I'],
     [
@@ -80,6 +88,20 @@ class Chorale {
       [46, 51, 53, 55, 46], // B♭2 E♭3 F3 G3 B♭2
     ],
   );
+
+  /// Every chorale, the first the default.
+  static const all = [bFlat];
+
+  /// The chorale [id] names; null: none (a newer app's).
+  static Chorale? byId(String? id) {
+    for (final c in all) {
+      if (c.id == id) return c;
+    }
+    return null;
+  }
+
+  /// [game] is one of the chorales'.
+  static bool isGame(String game) => all.any((c) => c.game == game);
 }
 
 /// "F4 G4 E♭4 D4 D4".
@@ -123,8 +145,9 @@ class MultitrackSession {
 
   int pointsOf(int part) => best[part] == null ? 0 : takePoints(best[part]!);
 
-  int get score =>
-      [for (var i = 0; i < best.length; i++) pointsOf(i)].fold(0, (a, b) => a + b);
+  int get score => [
+    for (var i = 0; i < best.length; i++) pointsOf(i),
+  ].fold(0, (a, b) => a + b);
 
   int get totalTries => tries.fold(0, (a, b) => a + b);
 
@@ -152,8 +175,11 @@ class MultitrackSession {
       },
   ];
 
-  static MultitrackSession fromLog(List<Object?> log) {
-    final s = MultitrackSession();
+  static MultitrackSession fromLog(
+    List<Object?> log, [
+    Chorale chorale = Chorale.bFlat,
+  ]) {
+    final s = MultitrackSession(chorale);
     for (final p in log.cast<Map>()) {
       final i = (p['part'] as num).toInt();
       s.tries[i] = (p['tries'] as num).toInt();

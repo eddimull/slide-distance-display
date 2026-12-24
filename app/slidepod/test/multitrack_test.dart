@@ -310,6 +310,7 @@ void main() {
       }
       final m = (
         id: 'x',
+        chorale: 'bflat',
         made: DateTime.utc(2026, 12, 24),
         score: s.score,
         tries: s.totalTries,
@@ -317,7 +318,11 @@ void main() {
       );
       final back = mixFromJson(mixToJson(m));
       expect(back.parts, isNotNull);
-      final again = MultitrackSession.fromLog(back.parts!);
+      expect(back.chorale, 'bflat');
+      final again = MultitrackSession.fromLog(
+        back.parts!,
+        Chorale.byId(back.chorale)!,
+      );
       expect(again.score, s.score);
       expect(again.best[3]![1].arriveMs, 60);
       expect(again.best[3]![1].cents, 12.0);
@@ -326,6 +331,21 @@ void main() {
         '{"id":"y","made":"2026-12-24T00:00:00Z","score":1,"tries":4}',
       );
       expect(old.parts, isNull);
+      // Saved before the chorale was: the B♭, the only one then.
+      expect(old.chorale, 'bflat');
+    });
+
+    test('each chorale: its id and its own game', () {
+      expect(Chorale.byId('bflat'), Chorale.bFlat);
+      expect(Chorale.byId('nope'), isNull);
+      // The B♭ posts as the game the server already has.
+      expect(Chorale.bFlat.game, 'multitrack');
+      expect(Chorale.isGame('multitrack'), isTrue);
+      expect(Chorale.isGame('movement'), isFalse);
+      final ids = Chorale.all.map((c) => c.id).toSet();
+      final games = Chorale.all.map((c) => c.game).toSet();
+      expect(ids.length, Chorale.all.length);
+      expect(games.length, Chorale.all.length);
     });
 
     test('sharp or flat, by the cent', () {

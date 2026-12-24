@@ -299,6 +299,7 @@ class _MultitrackScreenState extends State<MultitrackScreen> {
     final made = DateTime.now();
     final mix = (
       id: TakeStore.newId(made),
+      chorale: s.chorale.id,
       made: made,
       score: s.score,
       tries: s.totalTries,
@@ -321,7 +322,7 @@ class _MultitrackScreenState extends State<MultitrackScreen> {
     await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => MultitrackEndScreen(
-          session: MultitrackSession.fromLog(log),
+          session: MultitrackSession.fromLog(log, s.chorale),
           wav: wav,
           keepNote: signedIn
               ? null
@@ -329,7 +330,7 @@ class _MultitrackScreenState extends State<MultitrackScreen> {
                     "isn't posted.",
           post: signedIn && pod != null
               ? (score) => a.postTraining(
-                  MultitrackRules.game,
+                  s.chorale.game,
                   MultitrackRules.version,
                   log,
                   score,
@@ -345,7 +346,7 @@ class _MultitrackScreenState extends State<MultitrackScreen> {
     if (!mounted) return;
     setState(() {
       // A new multitrack from scratch.
-      _session = MultitrackSession();
+      _session = MultitrackSession(s.chorale);
       _audio = List.filled(4, null);
       _started = DateTime.now();
       _mixes = mixes;
@@ -545,7 +546,10 @@ class _MultitrackScreenState extends State<MultitrackScreen> {
   Future<void> _openMix(MixSummary mix) async {
     final MultitrackSession session;
     try {
-      session = MultitrackSession.fromLog(mix.parts!);
+      // A chorale this app doesn't have: nothing to show it on.
+      final c = Chorale.byId(mix.chorale);
+      if (c == null) return;
+      session = MultitrackSession.fromLog(mix.parts!, c);
     } catch (_) {
       return; // A damaged file: nothing to show.
     }

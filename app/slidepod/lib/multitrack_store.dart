@@ -2,13 +2,16 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'multitrack_store_stub.dart'
-    if (dart.library.io) 'multitrack_store_io.dart' as impl;
+    if (dart.library.io) 'multitrack_store_io.dart'
+    as impl;
 
-/// A finished multitrack: when it was made, its score, its tries, and
-/// each part's kept take as [MultitrackSession.log] gives it (null: a mix
-/// saved before the notes were kept).
+/// A finished multitrack: which chorale ([Chorale.id]; saved before
+/// it was kept: the B♭, the only one then), when it was made, its score,
+/// its tries, and each part's kept take as [MultitrackSession.log] gives
+/// it (null: a mix saved before the notes were kept).
 typedef MixSummary = ({
   String id,
+  String chorale,
   DateTime made,
   int score,
   int tries,
@@ -17,6 +20,7 @@ typedef MixSummary = ({
 
 String mixToJson(MixSummary m) => jsonEncode({
   'id': m.id,
+  'chorale': m.chorale,
   'made': m.made.toUtc().toIso8601String(),
   'score': m.score,
   'tries': m.tries,
@@ -27,6 +31,7 @@ MixSummary mixFromJson(String json) {
   final m = jsonDecode(json) as Map<String, dynamic>;
   return (
     id: m['id'] as String,
+    chorale: m['chorale'] as String? ?? 'bflat',
     made: DateTime.parse(m['made'] as String).toLocal(),
     score: (m['score'] as num).toInt(),
     tries: (m['tries'] as num).toInt(),
