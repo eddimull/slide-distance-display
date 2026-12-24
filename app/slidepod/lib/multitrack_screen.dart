@@ -145,6 +145,65 @@ class MultitrackScore extends StatelessWidget {
   );
 }
 
+/// Multitrack's first step: which key, each a chorale of its own.
+class MultitrackKeysScreen extends StatelessWidget {
+  /// The chorale's screen, once its key is picked.
+  final Widget Function(Chorale chorale) open;
+
+  const MultitrackKeysScreen({super.key, required this.open});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: Seventh.ground,
+    appBar: AppBar(
+      backgroundColor: Seventh.ground,
+      foregroundColor: Seventh.text,
+      title: const Text('Multitrack', style: Seventh.screenTitle),
+    ),
+    body: ListView(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+      children: [
+        const Padding(
+          padding: EdgeInsets.fromLTRB(4, 0, 4, 8),
+          child: Text('CHOOSE YOUR KEY', style: Seventh.label),
+        ),
+        Container(
+          decoration: BoxDecoration(
+            color: Seventh.card,
+            borderRadius: BorderRadius.circular(Seventh.cardRadius),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+              for (final c in Chorale.all)
+                ListTile(
+                  key: Key('multitrack-key-${c.id}'),
+                  leading: SizedBox(
+                    width: 40,
+                    child: Text(
+                      c.keyName,
+                      textAlign: TextAlign.center,
+                      style: Seventh.screenTitle,
+                    ),
+                  ),
+                  title: Text(c.title, style: Seventh.heading),
+                  subtitle: Text(c.chords.join(' – '), style: Seventh.small),
+                  trailing: const Icon(
+                    Icons.chevron_right,
+                    color: Seventh.muted,
+                  ),
+                  onTap: () => Navigator.of(
+                    context,
+                  ).push(MaterialPageRoute<void>(builder: (_) => open(c))),
+                ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 /// Multitrack's home: the chorale, its parts to record, and the mixes made.
 class MultitrackScreen extends StatefulWidget {
   final MultitrackInput input;

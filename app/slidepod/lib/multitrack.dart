@@ -75,6 +75,9 @@ class Chorale {
 
   const Chorale(this.id, this.game, this.title, this.chords, this.parts);
 
+  /// Its key, as the key picker names it: B♭.
+  String get keyName => title.split(' ').first;
+
   /// I–IV–V7–vi–I in B♭, on an open tenor (E♭3–G4 above the bass's
   /// B♭2–G3). No parallel fifths or octaves; V7's seventh falls and its
   /// third rises.

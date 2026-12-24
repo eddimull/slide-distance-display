@@ -5,7 +5,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'account.dart';
 import 'horn.dart';
-import 'multitrack.dart' show Chorale;
 import 'seventh_api.dart';
 
 /// Whether the Train tab is shown: in every build;
@@ -27,8 +26,7 @@ enum TrainDrill {
   rangeExpansion('Range Expansion', 'Climb or dive, an octave slurred'),
   slideSpeed('Movement', 'A figure to the click, faster each time'),
   clefReading('Clef reading', 'Bass, tenor and alto, against the clock'),
-  multitrack('Multitrack · B♭', 'Record four parts, then hear them together'),
-  multitrackF('Multitrack · F', 'Bach: four parts, then hear them together');
+  multitrack('Multitrack', 'Pick a key, record four parts, hear them together');
 
   final String title, blurb;
   const TrainDrill(this.title, this.blurb);
@@ -44,16 +42,9 @@ enum TrainDrill {
     return null;
   }
 
-  /// A Multitrack's chorale (one drill a key); null: not a Multitrack.
-  Chorale? get chorale => switch (this) {
-    multitrack => Chorale.bFlat,
-    multitrackF => Chorale.f,
-    _ => null,
-  };
-
   /// Whether a routine the player hasn't picked has it: every drill but
-  /// the Multitracks, four parts recorded being too long for every day.
-  bool get inDefaultRoutine => chorale == null;
+  /// Multitrack, four parts recorded being too long for every day.
+  bool get inDefaultRoutine => this != multitrack;
 
   /// The routine until the player picks.
   static List<TrainDrill> get defaultRoutine =>

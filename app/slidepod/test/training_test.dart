@@ -50,16 +50,14 @@ void main() {
       final prefs = await SharedPreferences.getInstance();
       final t = Training(prefs, a);
       expect(t.routine, TrainDrill.defaultRoutine);
-      // Every drill but the Multitracks, which the player can add.
+      // Every drill but Multitrack, which the player can add.
       expect(TrainDrill.defaultRoutine, [
         for (final d in TrainDrill.values)
-          if (d != TrainDrill.multitrack && d != TrainDrill.multitrackF) d
+          if (d != TrainDrill.multitrack) d
       ]);
       await t.setInRoutine(TrainDrill.multitrack, true);
-      await t.setInRoutine(TrainDrill.multitrackF, true);
       expect(t.routine.toSet(), TrainDrill.values.toSet());
       await t.setInRoutine(TrainDrill.multitrack, false);
-      await t.setInRoutine(TrainDrill.multitrackF, false);
 
       await t.setInRoutine(TrainDrill.longTones, false);
       expect(t.routine, isNot(contains(TrainDrill.longTones)));
@@ -504,10 +502,8 @@ void main() {
         expect(node.getSemanticsData().flagsCollection.isChecked, CheckedState.isTrue);
       }
       // Not in it until the player adds it.
-      for (final k in ['routine-multitrack', 'routine-multitrackF']) {
-        final m = tester.getSemantics(find.byKey(Key(k)));
-        expect(m.getSemanticsData().flagsCollection.isChecked, CheckedState.isFalse);
-      }
+      final m = tester.getSemantics(find.byKey(const Key('routine-multitrack')));
+      expect(m.getSemanticsData().flagsCollection.isChecked, CheckedState.isFalse);
       handle.dispose();
     });
   });

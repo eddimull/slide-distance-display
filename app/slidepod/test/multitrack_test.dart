@@ -5,7 +5,6 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slidepod/gliss_take.dart' show CalFrame;
-import 'package:slidepod/horn.dart' show Horn;
 import 'package:slidepod/long_tones_screen.dart' show LongTonesInput;
 import 'package:slidepod/metronome.dart';
 import 'package:slidepod/multitrack.dart';
@@ -393,7 +392,7 @@ void main() {
       expect(games.length, Chorale.all.length);
     });
 
-    test('the F chorale: Bach\'s, on one tenor, each its own drill', () {
+    test('the F chorale: Bach\'s, on one tenor, its own board', () {
       final c = Chorale.f;
       expect(c.game, 'multitrack_f');
       expect(c.parts.length, 4);
@@ -411,10 +410,33 @@ void main() {
       // It ends on F major, F in the bass.
       expect(c.parts.map((p) => p.last % 12).toSet(), {5, 9, 0});
       expect(c.parts[3].last % 12, 5);
-      expect(TrainDrill.multitrackF.chorale, c);
-      expect(TrainDrill.multitrack.chorale, Chorale.bFlat);
-      expect(TrainDrill.multitrackF.wire, 'multitrack_f');
-      expect(TrainDrill.multitrackF.inDefaultRoutine, isFalse);
+      expect(TrainDrill.multitrack.inDefaultRoutine, isFalse);
+    });
+
+    testWidgets('one drill: choose your key, then its chorale', (
+      tester,
+    ) async {
+      Chorale? opened;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MultitrackKeysScreen(
+            open: (c) {
+              opened = c;
+              return Text('open ${c.id}');
+            },
+          ),
+        ),
+      );
+      expect(find.text('CHOOSE YOUR KEY'), findsOneWidget);
+      for (final c in Chorale.all) {
+        expect(find.byKey(Key('multitrack-key-${c.id}')), findsOneWidget);
+      }
+      expect(find.text('B♭'), findsOneWidget);
+      expect(find.text('F'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('multitrack-key-f')));
+      await tester.pumpAndSettle();
+      expect(opened, Chorale.f);
+      expect(find.text('open f'), findsOneWidget);
     });
 
     test('sharp or flat, by the cent', () {
