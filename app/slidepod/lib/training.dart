@@ -25,7 +25,8 @@ enum TrainDrill {
   ),
   rangeExpansion('Range Expansion', 'Climb or dive, an octave slurred'),
   slideSpeed('Movement', 'A figure to the click, faster each time'),
-  clefReading('Clef reading', 'Bass, tenor and alto, against the clock');
+  clefReading('Clef reading', 'Bass, tenor and alto, against the clock'),
+  multitrack('Multitrack', 'Record four parts, then hear them together');
 
   final String title, blurb;
   const TrainDrill(this.title, this.blurb);
@@ -40,6 +41,14 @@ enum TrainDrill {
     }
     return null;
   }
+
+  /// Whether a routine the player hasn't picked has it: every drill but
+  /// Multitrack, four parts recorded being too long for every day.
+  bool get inDefaultRoutine => this != multitrack;
+
+  /// The routine until the player picks.
+  static List<TrainDrill> get defaultRoutine =>
+      [for (final d in values) if (d.inDefaultRoutine) d];
 
   /// Whether the drill can be played yet (they arrived one at a time).
   bool get built => true;
@@ -183,12 +192,12 @@ class Training extends ChangeNotifier {
 
   String _key(String what) => _keyOf(what, _player!);
 
-  /// The drills in the daily routine, in the drills' order. Every drill
-  /// until the player picks.
+  /// The drills in the daily routine, in the drills' order. Until the
+  /// player picks, [TrainDrill.defaultRoutine].
   List<TrainDrill> get routine {
     if (_player == null) return const [];
     final saved = prefs.getStringList(_key('routine'));
-    if (saved == null) return TrainDrill.values;
+    if (saved == null) return TrainDrill.defaultRoutine;
     return [
       for (final d in TrainDrill.values)
         if (saved.contains(d.name)) d,

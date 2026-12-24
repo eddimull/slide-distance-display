@@ -823,41 +823,16 @@ class _SpeedPlayScreenState extends State<SpeedPlayScreen>
     return j >= 0 && j < count ? j : null;
   }
 
-  /// The pitch heard, on this screen's clock, when the pod says when its
-  /// sound was ([CalFrame.freqT]): judged against the readings' times at
-  /// the end of a pass (see [_judge]). Empty otherwise.
-  /// With it, how loud ([CalFrame.level]): a tongued note's attack.
-  final _pitches = <({int ms, double? freq, double? level})>[];
-
-  /// Which of [_pitches] is the pitch at [ms] (-1: none, or over 100 ms
-  /// old).
-  int _hopAt(int ms) {
-    var lo = 0, hi = _pitches.length;
-    while (lo < hi) {
-      final mid = (lo + hi) >> 1;
-      if (_pitches[mid].ms <= ms) {
-        lo = mid + 1;
-      } else {
-        hi = mid;
-      }
-    }
-    if (lo == 0) return -1;
-    return ms - _pitches[lo - 1].ms <= 100 ? lo - 1 : -1;
-  }
+  /// The pitch heard, when the pod says its sound was (see
+  /// [SpeedPitchLog]).
+  final _pitches = SpeedPitchLog();
 
   void _frame(CalFrame f) {
     if (_finished || (!_m.running && _judging == null)) return;
     final now =
         (widget.clock == null ? f.t.difference(_epoch).inMilliseconds : _now) -
         widget.delayMs;
-    final ft = f.freqT;
-    if (ft != null) {
-      final pms = now - f.t.difference(ft).inMilliseconds;
-      if (_pitches.isEmpty || pms > _pitches.last.ms) {
-        _pitches.add((ms: pms, freq: f.freq, level: f.level));
-        if (pms - _pitches.first.ms > 20000) _pitches.removeAt(0);
-      }
-    }
+    _pitches.addFrame(f, now);
     // Still the bar just played (its readings come in late), or this one.
     final old = _judging;
     final onOld = old != null && old.beatAt(now) < old.notes.length * _len;
@@ -883,12 +858,12 @@ class _SpeedPlayScreenState extends State<SpeedPlayScreen>
     // Live, the pitch against the note being played (the first while
     // it counts in); another note isn't on the meter.
     final live = notes[j ?? (beat < 0 ? 0 : notes.length - 1)];
-    final c = _centsOff(f.freq, live);
+    final c = speedCentsOff(f.freq, live);
     _cents = c != null && c.abs() <= 50 ? c : null;
     _band.add(f.t, _cents == null ? null : live, _cents);
     if (j == null) return;
     final midi = notes[j];
-    final cents = _centsOff(f.freq, midi);
+    final cents = speedCentsOff(f.freq, midi);
     // Off where this note plays: by how much, or nowhere near it.
     // Past where the slide is judged: no reading (the pitch says).
     final mm = raw == null || raw > SpeedRules.slideJudgedToMm
@@ -901,12 +876,6 @@ class _SpeedPlayScreenState extends State<SpeedPlayScreen>
     final r = readings[j];
     if (r.isNotEmpty && ms < r.last.ms) return;
     r.add((ms: ms, mm: mm, cents: cents));
-  }
-
-  static double? _centsOff(double? freq, int midi) {
-    if (freq == null || freq <= 0) return null;
-    final target = 440.0 * math.pow(2, (midi - 69) / 12);
-    return 1200 * math.log(freq / target) / math.ln2;
   }
 
   void _tick() {
@@ -978,71 +947,15 @@ class _SpeedPlayScreenState extends State<SpeedPlayScreen>
   bool _heard(_Played p) =>
       p.beatAt(_now - _waitMs) >= p.notes.length * _len - _early;
 
-  /// The pod's sound around [p]'s note [j] (its [readings]), from its
-  /// beat, for its attack ([attackOf]). Null without it.
-  List<SpeedSound>? _soundFor(_Played p, int j, List<SpeedReading> readings) {
-    if (_pitches.isEmpty || readings.isEmpty) return null;
-    final at = p.start + (j * _len * p.msPerBeat).round();
-    final from = at + readings.first.ms - SpeedRules.attackLookbackMs;
-    final to = at + readings.last.ms;
-    return [
-      for (final h in _pitches)
-        if (h.ms >= from && h.ms <= to)
-          (
-            ms: h.ms - at,
-            level: h.level,
-            cents: _centsOff(h.freq, p.notes[j]),
-          ),
-    ];
-  }
-
-  /// The note after [notes]' [j] (the pass repeats: after the last, the
-  /// first), in cents from it.
-  static double _nextCents(List<int> notes, int j) =>
-      (notes[(j + 1) % notes.length] - notes[j]) * 100.0;
-
-  /// The note before [notes]' [j] (before the first, the last), in cents
-  /// from it.
-  static double _prevCents(List<int> notes, int j) =>
-      (notes[(j - 1) % notes.length] - notes[j]) * 100.0;
-
   void _judge(_Played p) {
-    // The pitch at each reading's own time, where the pod says when it
-    // heard it: its pitch comes from a window of sound before the
-    // reading's packet, so as it came every pitch was judged 50-70 ms late
-    // (2026-12-20). A pitch is heard every 20 ms and the slide read every
-    // 10: a pitch already given to a reading isn't heard again (one
-    // stray pitch isn't two readings of a note).
-    if (_pitches.isNotEmpty) {
-      for (final (j, r) in p.readings.indexed) {
-        final at = p.start + (j * _len * p.msPerBeat).round();
-        var last = -1;
-        for (var k = 0; k < r.length; k++) {
-          final h = _hopAt(at + r[k].ms);
-          r[k] = (
-            ms: r[k].ms,
-            mm: r[k].mm,
-            cents: h < 0 || h == last
-                ? null
-                : _centsOff(_pitches[h].freq, p.notes[j]),
-          );
-          if (h >= 0) last = h;
-        }
-      }
-    }
-    // As the log has it: a note 40.04 cents off is the 40.0 the server
-    // scores, here too.
-    final pass = [
-      for (final (j, r) in p.readings.indexed)
-        SpeedRound.asLogged(
-          measureSpeedNote(
-            r,
-            sound: _soundFor(p, j, r),
-            next: _nextCents(p.notes, j),
-            prev: _prevCents(p.notes, j),
-          ),
-        ),
-    ];
+    final pass = judgeSpeedPass(
+      p.notes,
+      p.readings,
+      start: p.start,
+      msPerBeat: p.msPerBeat,
+      noteBeats: _len,
+      pitches: _pitches,
+    );
     _passes.add(pass);
     _last = pass;
     _lastBpm = p.bpm;
@@ -1168,7 +1081,7 @@ class _SpeedPlayScreenState extends State<SpeedPlayScreen>
                 ),
               ),
               const SizedBox(height: 12),
-              _LiveCard(
+              SpeedLiveCard(
                 position: _position,
                 speed: _speed.now,
                 peak: _speed.peak,
@@ -1201,7 +1114,7 @@ class _SpeedPlayScreenState extends State<SpeedPlayScreen>
                 h,
               ] else if (last != null) ...[
                 const SizedBox(height: 8),
-                _passRow(last, lastBpm!, _lastTravel),
+                SpeedPassBoxes(pass: last, bpm: lastBpm!, travel: _lastTravel),
               ],
               if (pause != null && !_roundOver) ...[
                 const SizedBox(height: 14),
@@ -1282,21 +1195,37 @@ class _SpeedPlayScreenState extends State<SpeedPlayScreen>
       children: [
         for (final (j, midi) in notes.indexed)
           Expanded(
-            child: _HoldBox(
+            child: SpeedHoldBox(
               key: Key('speed-hold-$j'),
               midi: midi,
               fill: ((b - j * _len) / (_len - _early)).clamp(0.0, 1.0),
               note: measureSpeedNote(
                 readings[j],
-                next: _nextCents(notes, j),
+                next: speedNextCents(notes, j),
               ),
             ),
           ),
       ],
     );
   }
+}
 
-  Widget _passRow(List<SpeedNote> pass, int bpm, List<int?> travel) => Column(
+/// A pass played, note by note: in time and its ring, or what went
+/// wrong; between them, how long the slide took to get there ([travel],
+/// null where it can't be told).
+class SpeedPassBoxes extends StatelessWidget {
+  final List<SpeedNote> pass;
+  final int bpm;
+  final List<int?> travel;
+  const SpeedPassBoxes({
+    super.key,
+    required this.pass,
+    required this.bpm,
+    this.travel = const [],
+  });
+
+  @override
+  Widget build(BuildContext context) => Column(
     children: [
       Row(children: [for (final n in pass) Expanded(child: _noteBox(n, bpm))]),
       // What the two rings in a box are.
@@ -1894,14 +1823,15 @@ class SlideSpeedometer {
 
 /// Live: the position the slide's in, a speedometer, and the tuner's band
 /// against the note to play.
-class _LiveCard extends StatelessWidget {
+class SpeedLiveCard extends StatelessWidget {
   final int? position;
   final double speed, peak;
   final int? lastMove;
   final double? cents;
   final ({double lo, double hi, double mid})? band;
 
-  const _LiveCard({
+  const SpeedLiveCard({
+    super.key,
     required this.position,
     required this.speed,
     required this.peak,
@@ -2081,6 +2011,124 @@ class _DialPainter extends CustomPainter {
   bool shouldRepaint(_DialPainter old) => old.now != now || old.peak != peak;
 }
 
+/// How far [freq] is off [midi] (cents; null: no pitch).
+double? speedCentsOff(double? freq, int midi) {
+  if (freq == null || freq <= 0) return null;
+  final target = 440.0 * math.pow(2, (midi - 69) / 12);
+  return 1200 * math.log(freq / target) / math.ln2;
+}
+
+/// The note after [notes]' [j] (the pass repeats: after the last, the
+/// first), in cents from it.
+double speedNextCents(List<int> notes, int j) =>
+    (notes[(j + 1) % notes.length] - notes[j]) * 100.0;
+
+/// The note before [notes]' [j] (before the first, the last), in cents
+/// from it.
+double speedPrevCents(List<int> notes, int j) =>
+    (notes[(j - 1) % notes.length] - notes[j]) * 100.0;
+
+/// The pitch heard, on a screen's clock, when the pod says its sound was
+/// ([CalFrame.freqT]): judged against the readings' times at the end of a
+/// pass ([judgeSpeedPass]). Empty otherwise. With it, how loud
+/// ([CalFrame.level]): a tongued note's attack.
+class SpeedPitchLog {
+  final _hops = <({int ms, double? freq, double? level})>[];
+
+  bool get isEmpty => _hops.isEmpty;
+
+  /// [f], which came at [now] on the screen's clock (ms).
+  void addFrame(CalFrame f, int now) {
+    final ft = f.freqT;
+    if (ft == null) return;
+    final pms = now - f.t.difference(ft).inMilliseconds;
+    if (_hops.isEmpty || pms > _hops.last.ms) {
+      _hops.add((ms: pms, freq: f.freq, level: f.level));
+      if (pms - _hops.first.ms > 20000) _hops.removeAt(0);
+    }
+  }
+
+  /// Which hop is the pitch at [ms] (-1: none, or over 100 ms old).
+  int hopAt(int ms) {
+    var lo = 0, hi = _hops.length;
+    while (lo < hi) {
+      final mid = (lo + hi) >> 1;
+      if (_hops[mid].ms <= ms) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+    if (lo == 0) return -1;
+    return ms - _hops[lo - 1].ms <= 100 ? lo - 1 : -1;
+  }
+
+  double? freqOf(int hop) => _hops[hop].freq;
+
+  /// The pod's sound around a note of [midi] whose beat was at [at] (ms),
+  /// heard over its [readings], from its beat: for its attack
+  /// ([attackOf]). Null without it.
+  List<SpeedSound>? soundFor(int at, int midi, List<SpeedReading> readings) {
+    if (_hops.isEmpty || readings.isEmpty) return null;
+    final from = at + readings.first.ms - SpeedRules.attackLookbackMs;
+    final to = at + readings.last.ms;
+    return [
+      for (final h in _hops)
+        if (h.ms >= from && h.ms <= to)
+          (ms: h.ms - at, level: h.level, cents: speedCentsOff(h.freq, midi)),
+    ];
+  }
+}
+
+/// A pass of [notes] judged from each note's [readings] (changed in
+/// place), its beat 0 at [start] (ms), each note [noteBeats] long.
+///
+/// The pitch at each reading's own time, where the pod says when it heard
+/// it ([pitches]): its pitch comes from a window of sound before the
+/// reading's packet, so as it came every pitch was judged 50-70 ms late
+/// (2026-12-20). A pitch is heard every 20 ms and the slide read every 10:
+/// a pitch already given to a reading isn't heard again (one stray pitch
+/// isn't two readings of a note). As the log has it: a note 40.04 cents
+/// off is the 40.0 the server scores, here too.
+List<SpeedNote> judgeSpeedPass(
+  List<int> notes,
+  List<List<SpeedReading>> readings, {
+  required int start,
+  required double msPerBeat,
+  int noteBeats = 1,
+  required SpeedPitchLog pitches,
+}) {
+  int beatOf(int j) => start + (j * noteBeats * msPerBeat).round();
+  if (!pitches.isEmpty) {
+    for (final (j, r) in readings.indexed) {
+      final at = beatOf(j);
+      var last = -1;
+      for (var k = 0; k < r.length; k++) {
+        final h = pitches.hopAt(at + r[k].ms);
+        r[k] = (
+          ms: r[k].ms,
+          mm: r[k].mm,
+          cents: h < 0 || h == last
+              ? null
+              : speedCentsOff(pitches.freqOf(h), notes[j]),
+        );
+        if (h >= 0) last = h;
+      }
+    }
+  }
+  return [
+    for (final (j, r) in readings.indexed)
+      SpeedRound.asLogged(
+        measureSpeedNote(
+          r,
+          sound: pitches.soundFor(beatOf(j), notes[j], r),
+          next: speedNextCents(notes, j),
+          prev: speedPrevCents(notes, j),
+        ),
+      ),
+  ];
+}
+
 /// A pass played: what's needed to judge it.
 class _Played {
   final List<int> notes;
@@ -2107,11 +2155,11 @@ class _Played {
 /// A note of the pass being played: it fills from the note's beat to
 /// when it can stop, in the colour of how it's going: on the note,
 /// stopped early, or not there yet.
-class _HoldBox extends StatelessWidget {
+class SpeedHoldBox extends StatelessWidget {
   final int midi;
   final double fill;
   final SpeedNote note;
-  const _HoldBox({
+  const SpeedHoldBox({
     super.key,
     required this.midi,
     required this.fill,
