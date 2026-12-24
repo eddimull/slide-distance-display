@@ -75,6 +75,18 @@ jobs:
           cp .pio/build/slidepod-rev2/firmware.elf "out/slidepod-rev2-$v.elf"
           cp .pio/build/slidepod-rev3/firmware.bin "out/slidepod-rev3-$v.bin"
           cp .pio/build/slidepod-rev3/firmware.elf "out/slidepod-rev3-$v.elf"
+          # A whole flash image for a blank pod (tools/flash_pod.py):
+          # bootloader, partition table, boot_app0 and the app, where
+          # PlatformIO's upload puts them.
+          esptool=~/.platformio/packages/tool-esptoolpy/esptool.py
+          boot_app0=~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin
+          for rev in 1 2 3; do
+            env=slidepod; [ "$rev" = 1 ] || env="slidepod-rev$rev"
+            b=.pio/build/$env
+            python "$esptool" --chip esp32s3 merge_bin -o "out/slidepod-rev$rev-$v-factory.bin" \
+              --flash_mode keep --flash_freq keep --flash_size keep \
+              0x0 "$b/bootloader.bin" 0x8000 "$b/partitions.bin" 0xe000 "$boot_app0" 0x10000 "$b/firmware.bin"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: firmware
@@ -128,11 +140,19 @@ jobs:
           for rev in (1, 2, 3):
               f = f'slidepod-rev{rev}-{v}.bin'
               data = open(f, 'rb').read()
+              factory = open(f'slidepod-rev{rev}-{v}-factory.bin', 'rb').read()
               builds[str(rev)] = {
                   'file': f,
                   'size': len(data),
                   'sha256': hashlib.sha256(data).hexdigest(),
                   'signature': base64.b64encode(open(f + '.sig', 'rb').read()).decode(),
+                  # For flashing a blank pod over USB (tools/flash_pod.py);
+                  # the app and the pods only read the fields above.
+                  'factory': {
+                      'file': f'slidepod-rev{rev}-{v}-factory.bin',
+                      'size': len(factory),
+                      'sha256': hashlib.sha256(factory).hexdigest(),
+                  },
               }
           json.dump({'version': v, 'builds': builds}, open('manifest-beta.json', 'w'), indent=1)
           PY
@@ -159,7 +179,8 @@ jobs:
           gh release view firmware >/dev/null 2>&1 ||
             gh release create firmware --title "SlidePod firmware" --latest=false \
               --notes "Signed firmware for over-the-air updates, served at https://seventh.app/firmware/: manifest-beta.json on every firmware change on main, manifest.json once promoted."
-          gh release upload firmware out/manifest-beta.json out/slidepod-rev*-"$VERSION".bin out/slidepod-rev*-"$VERSION".elf --clobber
+          gh release upload firmware out/manifest-beta.json out/slidepod-rev*-"$VERSION".bin \
+            out/slidepod-rev*-"$VERSION"-factory.bin out/slidepod-rev*-"$VERSION".elf --clobber
       - name: Deploy seventh.app
         id: deploy
         env:
