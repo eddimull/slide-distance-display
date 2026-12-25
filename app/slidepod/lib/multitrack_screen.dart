@@ -161,7 +161,12 @@ class MultitrackKeysScreen extends StatelessWidget {
       title: const Text('Multitrack', style: Seventh.screenTitle),
     ),
     body: ListView(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+      padding: EdgeInsets.fromLTRB(
+        16,
+        4,
+        16,
+        24 + MediaQuery.paddingOf(context).bottom,
+      ),
       children: [
         const Padding(
           padding: EdgeInsets.fromLTRB(4, 0, 4, 8),
@@ -437,7 +442,12 @@ class _MultitrackScreenState extends State<MultitrackScreen> {
         title: const Text('Multitrack', style: Seventh.screenTitle),
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+        padding: EdgeInsets.fromLTRB(
+          16,
+          4,
+          16,
+          24 + MediaQuery.paddingOf(context).bottom,
+        ),
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
