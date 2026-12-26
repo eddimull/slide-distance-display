@@ -1,6 +1,7 @@
 import 'dart:async';
-import 'dart:typed_data';
+import 'dart:io' show Platform;
 
+import 'package:flutter/services.dart';
 import 'package:record/record.dart';
 
 import 'pitch_detector.dart';
@@ -31,9 +32,33 @@ class _MicPitchDetector implements PitchDetector {
   @override
   int get sampleRate => PitchYin.sampleRate.round();
 
+  /// iOS's mic, from the app's own engine (ios/Runner/AppDelegate.swift),
+  /// the one the clicks play from: the record plugin's engine stopped,
+  /// silently, whenever the clicks' stream started (2026-12-26).
+  static const _iosMic = MethodChannel('app.seventh/mic');
+  static const _iosPcm = EventChannel('app.seventh/mic/pcm');
+
   @override
   Future<void> start() async {
     final rec = _recorder ??= AudioRecorder();
+    if (Platform.isIOS) {
+      if (_sub != null) {
+        if (await _iosMic.invokeMethod<bool>('running') ?? false) return;
+        // Stopped underneath: listened to afresh.
+        await _sub?.cancel();
+        _sub = null;
+        _carry = null;
+      }
+      // Asked once; the record plugin asks as the platform wants.
+      if (!await rec.hasPermission()) {
+        throw StateError('Microphone permission denied');
+      }
+      _sub = _iosPcm
+          .receiveBroadcastStream()
+          .map((e) => e as Uint8List)
+          .listen(_onChunk);
+      return;
+    }
     if (_sub != null) {
       // Already on, unless Android took the mic away underneath: playing
       // a take (just_audio) takes audio focus and the recorder pauses.
@@ -94,7 +119,7 @@ class _MicPitchDetector implements PitchDetector {
     _sub?.cancel();
     _sub = null;
     _carry = null;
-    _recorder?.stop();
+    if (!Platform.isIOS) _recorder?.stop();
   }
 
   @override
