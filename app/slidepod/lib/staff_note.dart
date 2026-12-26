@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'clef.dart';
 import 'clef_glyphs.dart';
+import 'key_signature.dart';
 import 'ui/seventh.dart';
 
 export 'clef.dart';
@@ -16,22 +17,41 @@ class StaffRange {
   final double top, bottom;
   const StaffRange(this.top, this.bottom);
 
-  /// The extent of [midis] on any of [clefs].
-  factory StaffRange.of(Iterable<int> midis, Iterable<Clef> clefs) {
+  /// The extent of [midis] on any of [clefs], spelled in [keySig] and its
+  /// signature included (null: none, every black key a flat).
+  factory StaffRange.of(
+    Iterable<int> midis,
+    Iterable<Clef> clefs, {
+    KeySig? keySig,
+  }) {
     var top = 8.0, bottom = 0.0; // the staff itself
+    // An accidental's reach above and below its line or space, in steps.
+    void acc(int alter, num o) {
+      if (alter < 0) {
+        top = math.max(top, o + 3.8);
+        bottom = math.min(bottom, o - 1.1);
+      } else if (alter > 0) {
+        top = math.max(top, o + 2.9);
+        bottom = math.min(bottom, o - 2.9);
+      }
+    }
+
     for (final c in clefs) {
       final g = glyph(c).bounds; // in spaces, down from the clef's line
       top = math.max(top, c.clefLine - g.top * 2);
       bottom = math.min(bottom, c.clefLine - g.bottom * 2);
+      if (keySig != null) {
+        for (final o in keySig.offsets(c)) {
+          acc(keySig.fifths.sign, o);
+        }
+      }
       for (final m in midis) {
-        final o = c.offset(m);
+        final sp = keySig?.spell(m);
+        final o = sp == null ? c.offset(m) : sp.step - c.bottomLine;
         final stem = stemEnd(o);
         top = math.max(top, math.max(o + 1.0, stem.toDouble()));
         bottom = math.min(bottom, math.min(o - 1.0, stem.toDouble()));
-        if (Clef.isFlat(m)) {
-          top = math.max(top, o + 3.8);
-          bottom = math.min(bottom, o - 1.1);
-        }
+        acc(sp?.alter ?? (Clef.isFlat(m) ? -1 : 0), o);
       }
     }
     return StaffRange(top, bottom);
