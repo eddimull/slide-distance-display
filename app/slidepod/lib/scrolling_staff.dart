@@ -50,6 +50,16 @@ class ScrollingStaff extends StatelessWidget {
   /// under it in this colour.
   final Color background;
 
+  /// Upright lines across the staff at their beats, over the notes (where
+  /// a note landed, say).
+  final List<({double beat, Color color})> marks;
+
+  /// Text under the staff, centred on its beat.
+  final List<({double beat, String text, Color color})> labels;
+
+  /// The playhead drawn at [beat]; off for music that holds still.
+  final bool playhead;
+
   const ScrollingStaff({
     super.key,
     required this.events,
@@ -60,7 +70,13 @@ class ScrollingStaff extends StatelessWidget {
     this.beatWidth = 1.35,
     this.range,
     this.background = Seventh.ground,
+    this.marks = const [],
+    this.labels = const [],
+    this.playhead = true,
   });
+
+  /// Room under the staff for [labels].
+  static const labelHeight = 16.0;
 
   /// How [e] is notated: its parts (start, beats, tied on) after splitting
   /// at barlines into values that can be drawn.
@@ -93,7 +109,7 @@ class ScrollingStaff extends StatelessWidget {
     return Semantics(
       label: '${clef.label}, $beatsPerBar/4',
       child: SizedBox(
-        height: r.height(space),
+        height: r.height(space) + (labels.isEmpty ? 0 : labelHeight),
         child: CustomPaint(
           size: Size.infinite,
           painter: _ScrollPainter(this, r),
@@ -224,6 +240,16 @@ class _ScrollPainter extends CustomPainter {
       final x = xOf(down) - (perBeat - _headHalf + reach) / 2;
       canvas.drawLine(Offset(x, yOf(8)), Offset(x, yOf(0)), lineP);
     }
+    // Under the notes, so they still read.
+    final markP = Paint()..strokeWidth = math.max(2, s / 4);
+    for (final m in st.marks) {
+      final x = xOf(m.beat);
+      canvas.drawLine(
+        Offset(x, yOf(8) - s),
+        Offset(x, yOf(0) + s),
+        markP..color = m.color,
+      );
+    }
     final visible = Rect.fromLTRB(head - s * 4, 0, w + s * 4, size.height);
     for (final (i, e) in st.events.indexed) {
       if (xOf(e.end) < visible.left || xOf(e.start) > visible.right) continue;
@@ -282,13 +308,29 @@ class _ScrollPainter extends CustomPainter {
     );
     _timeSig(canvas, s * 4.1, yOf);
 
+    final staffH =
+        size.height - (st.labels.isEmpty ? 0 : ScrollingStaff.labelHeight);
+    for (final l in st.labels) {
+      final x = xOf(l.beat);
+      if (x < head || x > w) continue;
+      final tp = TextPainter(
+        text: TextSpan(
+          text: l.text,
+          style: Seventh.mono.copyWith(fontSize: 11, color: l.color),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, Offset(x - tp.width / 2, staffH + 1));
+    }
+
     // The playhead.
+    if (!st.playhead) return;
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         Rect.fromCenter(
-          center: Offset(playX, size.height / 2),
+          center: Offset(playX, staffH / 2),
           width: 3,
-          height: size.height - 4,
+          height: staffH - 4,
         ),
         const Radius.circular(2),
       ),
@@ -550,6 +592,9 @@ class _ScrollPainter extends CustomPainter {
       old.st.background != st.background ||
       old.st.beatWidth != st.beatWidth ||
       old.st.beatsPerBar != st.beatsPerBar ||
+      old.st.marks != st.marks ||
+      old.st.labels != st.labels ||
+      old.st.playhead != st.playhead ||
       old.range.top != range.top ||
       old.range.bottom != range.bottom;
 }

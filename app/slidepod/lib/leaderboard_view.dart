@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'account.dart';
 import 'account_screen.dart';
 import 'flash_card_screen.dart' show ordinal, thousands;
+import 'multitrack.dart' show Chorale;
 import 'seventh_api.dart';
 import 'take_style.dart';
 import 'ui/seventh.dart';
@@ -201,7 +202,11 @@ class _LeaderboardViewState extends State<LeaderboardView>
                         color: e.displayName == null
                             ? TakeStyle.muted
                             : TakeStyle.text)),
-                Text('${e.found} found · combo ${e.bestCombo}',
+                Text(
+                    // Multitrack posts its tries as found.
+                    Chorale.isGame(widget.gameId)
+                        ? '${e.found} ${e.found == 1 ? 'try' : 'tries'}'
+                        : '${e.found} found · combo ${e.bestCombo}',
                     style:
                         const TextStyle(fontSize: 11, color: TakeStyle.muted)),
               ],

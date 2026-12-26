@@ -686,17 +686,27 @@ void main() {
       List<int>? clicks,
       ClickScheduler? scheduler,
       void Function(int now)? clock,
+      Horn horn = Horn.tenor,
+      Map<int, double> semisFor = const {},
+      Set<String>? said,
     }) async {
       tester.view.physicalSize = const Size(400, 1400);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      final cal = SlideCalibration();
+      final cal = SlideCalibration(horn: horn);
       final frames = StreamController<CalFrame>.broadcast();
       final m = Metronome();
       var now = 0;
       SpeedRound? round;
       var closed = false;
-      const semis = {53: 0.0, 52: 1.0, 51: 2.0, 50: 3.0, 47: 6.0};
+      final semis = {
+        53: 0.0,
+        52: 1.0,
+        51: 2.0,
+        50: 3.0,
+        47: 6.0,
+        ...semisFor,
+      };
       await tester.pumpWidget(
         MaterialApp(
           home: Builder(
@@ -781,6 +791,13 @@ void main() {
         ));
         await tester.pump();
         await tester.pump();
+        if (said != null) {
+          for (final w in tester.widgetList<Text>(
+            find.byKey(const Key('speed-trigger')),
+          )) {
+            said.add(w.data!);
+          }
+        }
         // A new figure starts back at 60.
         if (m.bpm < lastBpm) figure++;
         lastBpm = m.bpm;
@@ -812,6 +829,30 @@ void main() {
         }
       }
       expect(r.score, onTheNote(r));
+    });
+
+    testWidgets("on the trigger: doesn't count, and says so", (tester) async {
+      // E♭3–B2 on a tenor with an F trigger, B2 with the trigger in 2nd:
+      // in tune there, but Movement's figures are open-slide moves.
+      final said = <String>{};
+      final r = await play(
+        tester,
+        const [12],
+        lead: 0.2,
+        horn: Horn.tenorF,
+        semisFor: const {47: 1.0},
+        said: said,
+      );
+      expect(r.figures.single.passes.length, 1);
+      expect(r.figures.single.top, isNull);
+      expect(said, {
+        'Note 2 was on the trigger. Movement takes open positions only.',
+      });
+      // Played open (7th), the same figure counts, and nothing's said.
+      said.clear();
+      final open = await play(tester, const [12], lead: 0.2, said: said);
+      expect(open.figures.single.top, isNotNull);
+      expect(said, isEmpty);
     });
 
     testWidgets('tongued: arrives at the attack, not when the pitch is found', (

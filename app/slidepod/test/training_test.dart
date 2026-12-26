@@ -49,7 +49,15 @@ void main() {
       final (a, _) = await signedInAccount();
       final prefs = await SharedPreferences.getInstance();
       final t = Training(prefs, a);
-      expect(t.routine, TrainDrill.values);
+      expect(t.routine, TrainDrill.defaultRoutine);
+      // Every drill but Multitrack, which the player can add.
+      expect(TrainDrill.defaultRoutine, [
+        for (final d in TrainDrill.values)
+          if (d != TrainDrill.multitrack) d
+      ]);
+      await t.setInRoutine(TrainDrill.multitrack, true);
+      expect(t.routine.toSet(), TrainDrill.values.toSet());
+      await t.setInRoutine(TrainDrill.multitrack, false);
 
       await t.setInRoutine(TrainDrill.longTones, false);
       expect(t.routine, isNot(contains(TrainDrill.longTones)));
@@ -130,7 +138,7 @@ void main() {
       server.routes['GET /api/me/training'] = (200, {'routine': null});
       final t = Training(await SharedPreferences.getInstance(), a, now: now);
       await t.load();
-      expect(t.routine, TrainDrill.values);
+      expect(t.routine, TrainDrill.defaultRoutine);
     });
 
     test('changes are sent; made offline, they go with the next load',
@@ -187,7 +195,7 @@ void main() {
       await t.setInRoutine(TrainDrill.longTones, false);
       server.routes['GET /api/me/training'] = (200, {'routine': null});
       await t.load();
-      expect(t.routine, TrainDrill.values);
+      expect(t.routine, TrainDrill.defaultRoutine);
     });
 
     test('an edit made while loading isn\'t undone by the load', () async {
@@ -394,7 +402,7 @@ void main() {
           home: TrainScreen(train: trainContext(t), onStart: () => started++)));
 
       expect(find.text('TODAY · DAILY ROUTINE'), findsOneWidget);
-      expect(find.text('${TrainDrill.values.length - 1} drills'), findsOneWidget);
+      expect(find.text('${TrainDrill.defaultRoutine.length - 1} drills'), findsOneWidget);
       expect(find.text('INDIVIDUAL DRILLS'), findsOneWidget);
       expect(find.byKey(const Key('drill-targetPractice-routine')), findsOneWidget);
       expect(find.byKey(const Key('drill-longTones-routine')), findsNothing);
@@ -405,6 +413,9 @@ void main() {
       await tester.tap(find.byKey(const Key('routine-edit')));
       await tester.pumpAndSettle();
       expect(find.byType(RoutineScreen), findsOneWidget);
+      await tester.scrollUntilVisible(
+          find.byKey(const Key('routine-done')), 200,
+          scrollable: find.byType(Scrollable).last);
       await tester.tap(find.byKey(const Key('routine-done')));
       await tester.pumpAndSettle();
 
@@ -485,11 +496,14 @@ void main() {
       final (a, _) = await signedInAccount();
       final t = Training(await SharedPreferences.getInstance(), a);
       await tester.pumpWidget(MaterialApp(home: RoutineScreen(training: t)));
-      for (final (i, d) in TrainDrill.values.indexed) {
+      for (final (i, d) in TrainDrill.defaultRoutine.indexed) {
         final node = tester.getSemantics(find.byKey(Key('routine-${d.name}')));
         expect(node.label, '${d.title}\n${d.blurb}\n${i + 1}');
         expect(node.getSemanticsData().flagsCollection.isChecked, CheckedState.isTrue);
       }
+      // Not in it until the player adds it.
+      final m = tester.getSemantics(find.byKey(const Key('routine-multitrack')));
+      expect(m.getSemanticsData().flagsCollection.isChecked, CheckedState.isFalse);
       handle.dispose();
     });
   });

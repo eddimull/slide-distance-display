@@ -73,6 +73,7 @@ class TrainScreen extends StatelessWidget {
 
   /// The drills as the tab lists them: the newest first.
   static const listed = [
+    TrainDrill.multitrack,
     TrainDrill.clefReading,
     TrainDrill.targetPractice,
     TrainDrill.longTones,
@@ -82,9 +83,13 @@ class TrainScreen extends StatelessWidget {
   ];
 
   /// Marked NEW in the list.
-  static const _new = {TrainDrill.clefReading};
+  static const _new = {
+    TrainDrill.multitrack,
+    TrainDrill.clefReading,
+  };
 
   static IconData icon(TrainDrill d) => switch (d) {
+        TrainDrill.multitrack => Icons.layers_outlined,
         TrainDrill.clefReading => Icons.queue_music,
         TrainDrill.targetPractice => Icons.track_changes,
         TrainDrill.longTones => Icons.horizontal_rule,

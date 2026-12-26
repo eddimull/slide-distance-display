@@ -49,6 +49,7 @@ import 'trombone_chart.dart';
 import 'calibration_keeper.dart';
 import 'cents_band.dart';
 import 'clef_reading_screen.dart';
+import 'multitrack_screen.dart';
 import 'ui/seventh.dart';
 import 'ui/top_bar.dart';
 
@@ -1168,6 +1169,29 @@ class _HomePageState extends State<HomePage> {
               onRoundPlayed: () => played = true),
         ));
         if (kept) unawaited(training.load());
+      case TrainDrill.multitrack:
+        final training = await _openTraining();
+        if (!mounted) return false;
+        await Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) => MultitrackKeysScreen(
+            open: (chorale) => MultitrackScreen(
+              chorale: chorale,
+              input: MultitrackInput(
+                  notes: LongTonesInput(
+                      frames: _frames.stream,
+                      cal: _cal,
+                      ensureMic: _ensurePitch,
+                      // As Movement: dated readings and the pod's own pitch.
+                      timed: () => _podTimed && _podHears),
+                  pcm: _pitchDetector.pcmStream,
+                  sampleRate: _pitchDetector.sampleRate,
+                  holdMic: _holdMic),
+              pod: () => _source.isMock ? null : _source.pod,
+              account: kept ? account : null,
+              onRoundPlayed: () => played = true),
+          ),
+        ));
+        if (kept) unawaited(training.load());
     }
     return played;
   }
@@ -1309,9 +1333,13 @@ class _HomePageState extends State<HomePage> {
       if (!held) return;
       held = false;
       _micHolds--;
-      if (_micHolds == 0 && mounted && _podHears && _micActive && !_recording) {
-        _toggleMic();
-      }
+      // Let go from a screen's dispose, mid-frame: the mic's turned off
+      // once the frame's done, when this can rebuild.
+      scheduleMicrotask(() {
+        if (_micHolds == 0 && mounted && _podHears && _micActive && !_recording) {
+          _toggleMic();
+        }
+      });
     };
   }
 
