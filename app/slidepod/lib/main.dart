@@ -1338,6 +1338,10 @@ class _HomePageState extends State<HomePage> {
       scheduleMicrotask(() {
         if (_micHolds == 0 && mounted && _podHears && _micActive && !_recording) {
           _toggleMic();
+        } else if (_micActive && mounted) {
+          // Staying on: woken, in case a sound the screen played (a take
+          // heard back, the mix) paused the recorder on its way out.
+          unawaited(_pitchDetector.start().catchError((_) {}));
         }
       });
     };

@@ -44,8 +44,8 @@ void main() {
       final c = Chorale.bFlat;
       expect(c.parts.length, 4);
       expect(c.parts.every((p) => p.length == MultitrackRules.notes), isTrue);
-      expect(partNotes(c.parts[0]), 'F4 G4 E♭4 D4 D4');
-      expect(partNotes(c.parts[3]), 'B♭2 E♭3 F3 G3 B♭2');
+      expect(c.partNotes(0), 'F4 G4 E♭4 D4 D4');
+      expect(c.partNotes(3), 'B♭2 E♭3 F3 G3 B♭2');
       // No lower than E2 (7th), no higher than G4.
       for (final p in c.parts) {
         expect(p.every((m) => m >= 40 && m <= 67), isTrue);
@@ -411,6 +411,52 @@ void main() {
       expect(c.parts.map((p) => p.last % 12).toSet(), {5, 9, 0});
       expect(c.parts[3].last % 12, 5);
       expect(TrainDrill.multitrack.inDefaultRoutine, isFalse);
+    });
+
+    test('every key: a chorale on one tenor, ending on its tonic', () {
+      expect(Chorale.all.map((c) => c.keyName), [
+        'C', 'F', 'B♭', 'E♭', 'A♭', 'D♭', 'G♭', 'G', 'D', 'A', 'E', 'B', //
+      ]);
+      for (final c in Chorale.all) {
+        final tonic = (7 * c.keySig.fifths) % 12;
+        expect(c.chords.length, MultitrackRules.notes, reason: c.id);
+        expect(c.parts.length, 4, reason: c.id);
+        for (final p in c.parts) {
+          expect(p.length, MultitrackRules.notes, reason: c.id);
+          // E2 to B♭4.
+          expect(p.every((m) => m >= 40 && m <= 70), isTrue, reason: c.id);
+        }
+        for (var j = 0; j < 5; j++) {
+          for (var i = 0; i < 3; i++) {
+            expect(
+              c.parts[i][j],
+              greaterThanOrEqualTo(c.parts[i + 1][j]),
+              reason: '${c.id}: part ${i + 1}, note ${j + 1}',
+            );
+          }
+        }
+        // The tonic's major triad, the tonic in the bass.
+        expect(
+          c.parts.map((p) => (p.last - tonic) % 12).toSet().difference({
+            0,
+            4,
+            7,
+          }),
+          isEmpty,
+          reason: c.id,
+        );
+        expect(c.parts[3].last % 12, tonic, reason: c.id);
+        // Its own game: multitrack_<id> (the B♭ was first: multitrack).
+        expect(c.game, c == Chorale.bFlat ? 'multitrack' : 'multitrack_${c.id}');
+      }
+    });
+
+    test('spelled in the key: sharps in sharp keys, flats in flat ones', () {
+      expect(Chorale.d.partNotes(0), 'E4 F♯4 G4 G4 F♯4');
+      expect(Chorale.b.partNotes(1), 'F♯3 E♯3 F♯3 A♯3 B3');
+      expect(Chorale.gFlat.partNotes(1), 'C♭4 C♭4 B♭3 D♭4 D♭4');
+      // V of vi in C: G♯, not A♭.
+      expect(Chorale.c.partNotes(3), 'G2 G♯2 A2 B2 C3');
     });
 
     testWidgets('one drill: choose your key, then its chorale', (

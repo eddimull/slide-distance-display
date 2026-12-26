@@ -131,7 +131,10 @@ class MultitrackScore extends StatelessWidget {
                   child: ScrollingStaff(
                     events: eventsOf(part),
                     beat: beat,
-                    range: StaffRange.of(part, [Clef.bass]),
+                    range: StaffRange.of(part, [
+                      Clef.bass,
+                    ], keySig: chorale.keySig),
+                    keySig: chorale.keySig,
                     background: Seventh.card,
                     space: 8,
                     beatWidth: 1.75,
@@ -573,7 +576,7 @@ class _MultitrackScreenState extends State<MultitrackScreen> {
                       'Part ${i + 1}',
                       style: Seventh.heading.copyWith(fontSize: 15),
                     ),
-                    Text(partNotes(part), style: Seventh.small),
+                    Text(_session.chorale.partNotes(i), style: Seventh.small),
                   ],
                 ),
               ),
@@ -1382,7 +1385,10 @@ class MultitrackBreakdown extends StatelessWidget {
                         // The notes and the bar's rest: no count-in.
                         events: MultitrackScore.eventsOf(part).sublist(1),
                         beat: first - 0.35,
-                        range: StaffRange.of(part, [Clef.bass]),
+                        range: StaffRange.of(part, [
+                          Clef.bass,
+                        ], keySig: chorale.keySig),
+                        keySig: chorale.keySig,
                         background: Seventh.card,
                         space: 8,
                         beatWidth: 2.2,

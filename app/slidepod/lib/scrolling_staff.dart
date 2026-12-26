@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'key_signature.dart';
 import 'staff_note.dart';
 import 'ui/seventh.dart';
 
@@ -60,6 +61,10 @@ class ScrollingStaff extends StatelessWidget {
   /// The playhead drawn at [beat]; off for music that holds still.
   final bool playhead;
 
+  /// The key signature, after the clef, and the notes spelled in its key;
+  /// null: none, every black key a flat.
+  final KeySig? keySig;
+
   const ScrollingStaff({
     super.key,
     required this.events,
@@ -73,6 +78,7 @@ class ScrollingStaff extends StatelessWidget {
     this.marks = const [],
     this.labels = const [],
     this.playhead = true,
+    this.keySig,
   });
 
   /// Room under the staff for [labels].
@@ -85,8 +91,8 @@ class ScrollingStaff extends StatelessWidget {
       _ScrollPainter(this, _range)._pieces(e,
           e.midi == null ? _ScrollPainter._restValues : _ScrollPainter._noteValues);
 
-  /// The accidental each note event is drawn with ('flat', 'natural' or
-  /// 'none'), by index.
+  /// The accidental each note event is drawn with ('flat', 'natural',
+  /// 'sharp' or 'none'), by index.
   @visibleForTesting
   Map<int, String> accidentals() => _ScrollPainter(this, _range)
       ._accidentals()
@@ -100,6 +106,7 @@ class ScrollingStaff extends StatelessWidget {
             if (e.midi != null) e.midi!,
         ],
         [clef],
+        keySig: keySig,
       );
 
   @override
@@ -124,7 +131,7 @@ class ScrollingStaff extends StatelessWidget {
 typedef _Piece = ({double start, double beats, bool tied});
 
 /// The accidental a note is drawn with.
-enum _Acc { none, flat, natural }
+enum _Acc { none, flat, natural, sharp }
 
 class _ScrollPainter extends CustomPainter {
   final ScrollingStaff st;
@@ -132,6 +139,25 @@ class _ScrollPainter extends CustomPainter {
   _ScrollPainter(this.st, this.range);
 
   double get s => st.space;
+
+  /// [m] as written: in the key, or (no key) a flat for a black key.
+  Spelled _spell(int m) =>
+      st.keySig?.spell(m) ??
+      (step: Clef.diatonic(m), alter: Clef.isFlat(m) ? -1 : 0);
+
+  /// Where [m] is written: steps above the bottom line.
+  int _offset(int m) => _spell(m).step - st.clef.bottomLine;
+
+  /// The key signature's accidental on [step]'s letter.
+  int _keyAlter(int step) => st.keySig?.alterOf(step % 7) ?? 0;
+
+  /// The key signature's width.
+  double get _sigWidth {
+    final n = st.keySig?.letters.length ?? 0;
+    return n == 0 ? 0 : n * s * _sigStep + s * 0.4;
+  }
+
+  static const _sigStep = 1.05;
 
   /// Note values that can be drawn, longest first, in beats: whole, dotted
   /// half, half, quarter (rests: no dotted half).
@@ -164,13 +190,13 @@ class _ScrollPainter extends CustomPainter {
     ];
   }
 
-  /// The accidental each note event is drawn with, by index. A flat holds
-  /// for its line or space until the barline, so a later natural note
-  /// there in the same bar needs a natural sign. Every event is walked,
-  /// on screen or not, so the bar's state is right.
+  /// The accidental each note event is drawn with, by index. An
+  /// accidental holds for its line or space until the barline, so a later
+  /// note there in the same bar as the key has it needs a sign back. Every
+  /// event is walked, on screen or not, so the bar's state is right.
   Map<int, _Acc> _accidentals() {
     final out = <int, _Acc>{};
-    final held = <int, bool>{}; // staff step -> flat in force
+    final held = <int, int>{}; // staff step -> accidental in force
     var bar = -1;
     for (final (i, e) in st.events.indexed) {
       final b = e.start ~/ st.beatsPerBar;
@@ -180,15 +206,16 @@ class _ScrollPainter extends CustomPainter {
       }
       final m = e.midi;
       if (m == null) continue;
-      final step = Clef.diatonic(m);
-      final flat = Clef.isFlat(m);
-      final was = held[step] ?? false;
-      out[i] = flat == was
+      final (:step, :alter) = _spell(m);
+      final was = held[step] ?? _keyAlter(step);
+      out[i] = alter == was
           ? _Acc.none
-          : flat
-          ? _Acc.flat
-          : _Acc.natural;
-      held[step] = flat;
+          : switch (alter) {
+              -1 => _Acc.flat,
+              1 => _Acc.sharp,
+              _ => _Acc.natural,
+            };
+      held[step] = alter;
       // Tied over the barline, the accidental holds for the tied note
       // only: the next bar starts clear.
       final endBar = (e.end - 1e-6) ~/ st.beatsPerBar;
@@ -210,7 +237,7 @@ class _ScrollPainter extends CustomPainter {
       ..strokeWidth = math.max(1, s / 8);
 
     // The fixed head: clef and time signature.
-    final head = s * 6;
+    final head = s * 6 + _sigWidth;
     final playX = head + s * 5;
     final perBeat = s * st.beatWidth * 2;
     // A note's head is centred on its beat: it reaches the playhead on it.
@@ -259,7 +286,7 @@ class _ScrollPainter extends CustomPainter {
         }
         continue;
       }
-      final o = st.clef.offset(e.midi!);
+      final o = _offset(e.midi!);
       final pieces = _pieces(e, _noteValues);
       Offset? last;
       for (final p in pieces) {
@@ -281,7 +308,7 @@ class _ScrollPainter extends CustomPainter {
       if (e.slurToNext && i + 1 < st.events.length) {
         final n = st.events[i + 1];
         if (n.midi != null) {
-          final o2 = st.clef.offset(n.midi!);
+          final o2 = _offset(n.midi!);
           _arc(
             canvas,
             last!,
@@ -306,7 +333,18 @@ class _ScrollPainter extends CustomPainter {
       StaffRange.glyph(st.clef).at(s * 0.3, yOf(st.clef.clefLine), s),
       ink,
     );
-    _timeSig(canvas, s * 4.1, yOf);
+    final sig = st.keySig;
+    if (sig != null) {
+      for (final (i, o) in sig.offsets(st.clef).indexed) {
+        final x = s * 3.9 + i * s * _sigStep;
+        if (sig.fifths > 0) {
+          _sharp(canvas, x, yOf(o));
+        } else {
+          _flat(canvas, x, yOf(o));
+        }
+      }
+    }
+    _timeSig(canvas, s * 4.1 + _sigWidth, yOf);
 
     final staffH =
         size.height - (st.labels.isEmpty ? 0 : ScrollingStaff.labelHeight);
@@ -371,7 +409,7 @@ class _ScrollPainter extends CustomPainter {
   /// quarter space).
   double get _accGap => s * 0.2;
 
-  static const _flatWidth = 0.95, _naturalWidth = 0.6;
+  static const _flatWidth = 0.95, _naturalWidth = 0.6, _sharpWidth = 0.85;
 
   /// How far left of its note's centre [a] reaches.
   double _accReach(_Acc a) =>
@@ -381,6 +419,7 @@ class _ScrollPainter extends CustomPainter {
           switch (a) {
             _Acc.flat => _flatWidth,
             _Acc.natural => _naturalWidth,
+            _Acc.sharp => _sharpWidth,
             _Acc.none => 0,
           };
 
@@ -399,7 +438,10 @@ class _ScrollPainter extends CustomPainter {
     final ledger = Paint()
       ..color = Seventh.muted
       ..strokeWidth = math.max(1.2, s / 8);
-    for (final l in st.clef.ledgers(midi)) {
+    for (final l in [
+      for (var l = 10; l <= o; l += 2) l,
+      for (var l = -2; l >= o; l -= 2) l,
+    ]) {
       canvas.drawLine(
         Offset(x - s * 1.05, yOf(l)),
         Offset(x + s * 1.05, yOf(l)),
@@ -481,28 +523,9 @@ class _ScrollPainter extends CustomPainter {
     final fx = x - _accReach(acc);
     switch (acc) {
       case _Acc.flat:
-        canvas.drawPath(
-          Path()
-            ..moveTo(fx, y - s * 1.9)
-            ..lineTo(fx, y + s * 0.55)
-            ..cubicTo(
-              fx + s * 0.85,
-              y + s * 0.1,
-              fx + s * 0.95,
-              y - s * 0.55,
-              fx + s * 0.35,
-              y - s * 0.55,
-            )
-            ..cubicTo(
-              fx + s * 0.15,
-              y - s * 0.55,
-              fx,
-              y - s * 0.35,
-              fx,
-              y - s * 0.15,
-            ),
-          _stroke,
-        );
+        _flat(canvas, fx, y);
+      case _Acc.sharp:
+        _sharp(canvas, fx, y);
       case _Acc.natural:
         final nx = fx, nw = s * _naturalWidth;
         canvas.drawPath(
@@ -518,6 +541,48 @@ class _ScrollPainter extends CustomPainter {
           _stroke,
         );
       case _Acc.none:
+    }
+  }
+
+  /// A flat whose left edge is at [x], its bowl on [y].
+  void _flat(Canvas canvas, double x, double y) => canvas.drawPath(
+    Path()
+      ..moveTo(x, y - s * 1.9)
+      ..lineTo(x, y + s * 0.55)
+      ..cubicTo(
+        x + s * 0.85,
+        y + s * 0.1,
+        x + s * 0.95,
+        y - s * 0.55,
+        x + s * 0.35,
+        y - s * 0.55,
+      )
+      ..cubicTo(x + s * 0.15, y - s * 0.55, x, y - s * 0.35, x, y - s * 0.15),
+    _stroke,
+  );
+
+  /// A sharp whose left edge is at [x], centred on [y]: two uprights, two
+  /// thick bars rising to the right.
+  void _sharp(Canvas canvas, double x, double y) {
+    final w = s * _sharpWidth;
+    canvas.drawPath(
+      Path()
+        ..moveTo(x + w * 0.3, y - s * 1.35)
+        ..lineTo(x + w * 0.3, y + s * 1.45)
+        ..moveTo(x + w * 0.7, y - s * 1.45)
+        ..lineTo(x + w * 0.7, y + s * 1.35),
+      _stroke,
+    );
+    final bar = Paint()
+      ..color = Seventh.text
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = s * 0.3;
+    for (final dy in [-s * 0.45, s * 0.45]) {
+      canvas.drawLine(
+        Offset(x, y + dy + s * 0.15),
+        Offset(x + w, y + dy - s * 0.15),
+        bar,
+      );
     }
   }
 
@@ -595,6 +660,7 @@ class _ScrollPainter extends CustomPainter {
       old.st.marks != st.marks ||
       old.st.labels != st.labels ||
       old.st.playhead != st.playhead ||
+      old.st.keySig != st.keySig ||
       old.range.top != range.top ||
       old.range.bottom != range.bottom;
 }
